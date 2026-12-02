@@ -21,6 +21,7 @@ export function resolveGitRepoDir(upd) {
         const src = path.resolve(meta.sourceRepoDir);
         candidates.push(src);
         const parent = path.dirname(src);
+        candidates.push(path.join(parent, 'Agy-Prism-Workbench'));
         candidates.push(path.join(parent, 'obsidian-prism'));
       }
     } catch {}

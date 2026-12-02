@@ -407,7 +407,7 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     assert.equal(hitStats.compileUnifiedRuns, 0);
     assert.equal(hitStats.channelDiskHits, 9);
     assert.equal(hitStats.channelCompileRuns, 0);
-    assert.deepEqual(hitStats.channelHitsByName, { omni: 1, sidebar: 1, hostI18n: 1, swarmI18n: 0, thought: 1, inlineDiff: 1, wallpaper: 0, periodicPicker: 1, settings: 1, mascot: 1, suggester: 0, homeStudio: 1, telemetry: 0, effortSlider: 0, workbenchEnhancer: 0, contextMenu: 0, projectPartitions: 0 });
+    assert.deepEqual(hitStats.channelHitsByName, { omni: 1, sidebar: 1, hostI18n: 1, swarmI18n: 0, thought: 1, inlineDiff: 1, wallpaper: 0, periodicPicker: 1, settings: 1, mascot: 1, suggester: 0, homeStudio: 1, telemetry: 0, effortSlider: 0, workbenchEnhancer: 0, contextMenu: 0, projectPartitions: 0, wbStream: 0, wbSidebarFooter: 0, wbOverview: 0, wbWorkspace: 0, wbSettingsUi: 0 });
     assert.ok(hitMs < coldMs, `Expected Channel 2~6 + 8~10 + 12 cache hit (${hitMs.toFixed(1)}ms) faster than cold compile (${coldMs.toFixed(1)}ms)`);
 
     // 3) P2-7a: Repeated warm-base-hit config updates defer 676KB exprSha256 until actual flush
@@ -1247,7 +1247,7 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
             tag_name: 'v1.0.6',
             draft: false,
             prerelease: false,
-            html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.6',
+            html_url: 'https://github.com/zhangyxXyz/Agy-Prism-Workbench/releases/tag/v1.0.6',
             assets: [],
           }),
         };
@@ -1261,7 +1261,7 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
               tag_name: 'v1.0.7-beta.1',
               draft: false,
               prerelease: true,
-              html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.7-beta.1',
+              html_url: 'https://github.com/zhangyxXyz/Agy-Prism-Workbench/releases/tag/v1.0.7-beta.1',
               assets: [],
             },
           ],

@@ -1,22 +1,24 @@
+> Forked from [**RMvdesi/obsidian-prism**](https://github.com/RMvdesi/obsidian-prism)
+
 <div align="center">
 
-<img src="../assets/logo.svg" width="96" height="96" alt="Obsidian Prism Logo" />
+<img src="../assets/logo.svg" width="96" height="96" alt="Agy-Prism-Workbench Logo" />
 
-# Obsidian Prism · 黑曜棱镜
+# Agy-Prism-Workbench
 
-**为 Google Antigravity 打造的原生光学界面套件**
+**基于 [Obsidian Prism](https://github.com/RMvdesi/obsidian-prism) 的 Google Antigravity Craft / Cyber 双模工作台分支**
 
 [English](../README.md) | **简体中文 (当前)**
 
 四套深浅配色 · 默认 2D 扁平周期表（可选 3D 键盘模式）· 会呼吸的 512K 上下文试管 · 推理等级滑块 · 像素伙伴 · 自定义动静态壁纸（Beta）· Chat 对话模式（Beta）
 
-[**路线图与通道预约 (Roadmap)**](./ROADMAP.md) · [**宿主兼容矩阵 (Host Matrix)**](./host-compat/matrix.md) · [**更新日志 (CHANGELOG)**](../CHANGELOG.md) · [**下载安装包 (Releases)**](https://github.com/RMvdesi/obsidian-prism/releases) · [**社区讨论 (Discussions)**](https://github.com/RMvdesi/obsidian-prism/discussions) · [**问题反馈 (Issues)**](https://github.com/RMvdesi/obsidian-prism/issues)
+[**路线图与通道预约 (Roadmap)**](./ROADMAP.md) · [**宿主兼容矩阵 (Host Matrix)**](./host-compat/matrix.md) · [**更新日志 (CHANGELOG)**](../CHANGELOG.md) · [**下载安装包 (Releases)**](https://github.com/zhangyxXyz/Agy-Prism-Workbench/releases) · [**社区讨论 (Discussions)**](https://github.com/zhangyxXyz/Agy-Prism-Workbench/discussions) · [**问题反馈 (Issues)**](https://github.com/zhangyxXyz/Agy-Prism-Workbench/issues)
 
 <p>
-  <a href="https://github.com/RMvdesi/obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/RMvdesi/obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-1.0.9--beta.2-0f172a?style=flat-square" alt="Version 1.0.9-beta.2" />
+  <a href="https://github.com/zhangyxXyz/Agy-Prism-Workbench/releases"><img src="https://img.shields.io/github/v/release/zhangyxXyz/Agy-Prism-Workbench?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Version-1.1.0--beta.1-0f172a?style=flat-square" alt="Version 1.1.0-beta.1" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20Universal%20%7C%20Linux-1e293b?style=flat-square" alt="Platform" />
-  <a href="https://github.com/RMvdesi/obsidian-prism/actions"><img src="https://img.shields.io/github/actions/workflow/status/RMvdesi/obsidian-prism/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
+  <a href="https://github.com/zhangyxXyz/Agy-Prism-Workbench/actions"><img src="https://img.shields.io/github/actions/workflow/status/zhangyxXyz/Agy-Prism-Workbench/ci.yml?branch=dev&style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="../NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -25,7 +27,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/hero-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="../assets/screenshots/hero-light.webp" />
-  <img src="../assets/screenshots/hero-dark.webp" width="100%" alt="Obsidian Prism v1.0.9-beta.2 界面演示" />
+  <img src="../assets/screenshots/hero-dark.webp" width="100%" alt="Obsidian Prism v1.1.0-beta.1 界面演示" />
 </picture>
 
 <sub>以上画面由离线渲染舞台直接运行本仓库前端源码逐帧录制，示例工作区与对话内容均为虚构。</sub>
@@ -106,7 +108,7 @@
 <details>
 <summary><strong>技术细节：性能、安全边界、遥测与配置（点击展开）</strong></summary>
 
-**Obsidian Prism (`v1.0.9-beta.2`)** 在不改动宿主业务逻辑、不触碰外部插件锁文件的前提下，通过模块化按需加载插件架构为 Antigravity 桌面端提供 Smoked Obsidian 视觉界面、工作台交互与行内 Diff 增强、侧边栏内置浏览器与多格式流式检视台、模型配额遥测、思考过程转译及实验性动静态壁纸（Beta）：
+**Obsidian Prism (`v1.1.0-beta.1`)** 在不改动宿主业务逻辑、不触碰外部插件锁文件的前提下，通过模块化按需加载插件架构为 Antigravity 桌面端提供 Smoked Obsidian 视觉界面、工作台交互与行内 Diff 增强、侧边栏内置浏览器与多格式流式检视台、模型配额遥测、思考过程转译及实验性动静态壁纸（Beta）：
 
 - **四套深浅配色与细节微调**：内置深色（`obsidian` 深空黑曜、`warm` 暖炭玄岩）与浅色（`crystal` 白昼冷晶、`alabaster` 暖白画册）共四套主题，支持跟随系统/宿主亮暗切换；统一 Smoked Obsidian 烟熏黑曜切面；提供 5 档工业强调色（跟随模型 / 钴蓝 `cobalt` / 鸢尾紫 `iris` / 琥珀金 `amber` / 纯银钛单色 `mono`）、3 档全局圆角、4 档代码等宽字体与连字开关、环境光浓度调节。
 - **Wave P3 300Hz 零降质性能优化、五级水墨流式淡入与 `0fps` 语义余晖**：坚持零砍画质——保留核心浮层毛玻璃质感与丝滑 GPU 合成动画，通过作用域 `WeakMap` 可见性缓存与 `ResizeObserver` 消除交互回流（鼠标连续扫过 `92.7 → 300.0 fps`），加载期展开顶层 `:is()`（Blink `universal-via-:is` `230 → 0`、总通用规则 `-85.93%`），将 `overview-panel` 毛玻璃解耦至独立静态 `::before` 层，采用线性光 `lmix()` + 3 通道 TPDF 抖动消除暗部色带；流式吐字基于 `CSS.highlights` 五级水墨淡入（零 DOM 包裹、零回流），推理稳态背景极光限频 `~30fps` 并在空闲 `1.2s` 后进入 `0fps` 休眠。
@@ -201,7 +203,7 @@ npm run build:macos            # 编译 macOS Universal 安装包 (.dmg)
 #### 仓库核心目录结构
 ```text
 obsidian-prism/
-├── plugin.json                         # Antigravity 原生插件清单 (obsidian-prism@1.0.9-beta.2)
+├── plugin.json                         # Antigravity 原生插件清单 (obsidian-prism@1.1.0-beta.1)
 ├── LICENSE / NOTICE / CITATION.cff     # GPL-3.0 许可证、附加署名声明与仓库引用元数据
 ├── THIRD_PARTY_NOTICES.md              # 吸收整合的上游 MIT 项目完整版权与许可声明
 ├── assets/                             # 插件矢量图标与说明文档截图资源
@@ -255,7 +257,7 @@ obsidian-prism/
   author       = {RMvdesi},
   title        = {{Obsidian Prism: Modular Optical UI, Workbench Enhancements, Omni File Viewer, Quota Telemetry & Thought Translator for Antigravity}},
   year         = {2026},
-  version      = {1.0.9-beta.2},
+  version      = {1.1.0-beta.1},
   license      = {GPL-3.0-only},
   url          = {https://github.com/RMvdesi/obsidian-prism}
 }
@@ -293,3 +295,9 @@ obsidian-prism/
 - **代码签名计划与策略**：完整签名范围、公开 CI 双步签名流程与团队审签治理请见 [**`docs/CODE_SIGNING_POLICY.md`**](./CODE_SIGNING_POLICY.md)。Windows 官方发版产物（`obsidian-prism-watcher.exe` 与 `obsidian-prism-installer.exe`）计划采用 [SignPath.io](https://signpath.io/) 提供的免费开源代码签名服务，并由 [SignPath Foundation](https://signpath.org/) 颁发证书，**待公开仓库 CI 签名管道启用后于官方公开标签发版生效**（在签名管道正式启用前，未签名构建仍可能触发系统初次运行提示）。
 - **开源协议、项目成员与安全政策**：本项目采用 **[`GPL-3.0-only`](../LICENSE)** 开源许可（附 [`NOTICE`](../NOTICE) 归属声明），全部源码公开可审计且零运行期外部 npm 依赖；项目维护者与社区贡献者名单见 [`docs/CONTRIBUTORS.md`](./CONTRIBUTORS.md)，安全漏洞披露与证书撤销机制见 [`.github/SECURITY.md`](../.github/SECURITY.md)。
 - **发版产物验真**：每次 GitHub Release 均附带由公开 CI 生成的 `SHA256SUMS.txt` 校验清单；用户可随时核对文件 SHA-256 哈希，并在签名管道启用后通过 PowerShell `Get-AuthenticodeSignature` 核验 Authenticode 数字签名。
+
+---
+
+## Thanks / 致谢
+
+特别感谢上游项目 [@RMvdesi](https://github.com/RMvdesi)（[RMvdesi/obsidian-prism](https://github.com/RMvdesi/obsidian-prism)）与 [@hongqi7](https://github.com/hongqi7)（[hongqi7/Anti-Claude](https://github.com/hongqi7/Anti-Claude)）。

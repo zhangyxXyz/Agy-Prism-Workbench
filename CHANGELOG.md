@@ -5,6 +5,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.1.0-beta.1] - 2026-12-03
+
+### English Summary
+
+**Agy-Prism-Workbench `v1.1.0-beta.1`** introduces the Workbench Suite (`wbStream`, `wbSidebarFooter`, `wbOverview`, `wbWorkspace`, `wbSettingsUi`) on top of Obsidian Prism `v1.0.9-beta.2`, alongside Craft / Cyber dual visual styles, 4-slot font customization, and self-hosted fork update routing (`zhangyxXyz/Agy-Prism-Workbench`).
+
+- **Workbench Suite & Craft / Cyber Dual Mode**: Added five modular opt-in Workbench channels with unified Cyber obsidian-glass styling for Ask-Question cards, expanded tool groups, changed-files cards, code blocks, tables, and running indicators, plus smooth Chat Home glow/grid & WebGL2 ripple integration.
+- **Typography, Quota & Picker Polish**: Extended 4-slot font controls across Markdown previews, Review Diffs, and floating Radix popovers; prioritized `5h xxx%` display in compact quota mode when 5h quota is available; kept Periodic Model Picker effort levels in English (`Off`–`Max`); eliminated initial `Claude` → `Claude/GPT` tab flash; fixed duplicate sidebar project button guards.
+- **Fork Identity & Update Routing**: Switched release update checks (`update-service.mjs`), addon registry allowlist (`addon-registry.mjs`), `settings-panel.js` About header / release link whitelist, `package.json`, and README documentation to `zhangyxXyz/Agy-Prism-Workbench` while preserving upstream `GPL-3.0` + `NOTICE` credits.
+
+---
+
+### 中文更新摘要
+
+**Agy-Prism-Workbench `v1.1.0-beta.1`** 在 Obsidian Prism `v1.0.9-beta.2` 基础上集成完整工作台套件（`wbStream` / `wbSidebarFooter` / `wbOverview` / `wbWorkspace` / `wbSettingsUi`），引入 Craft / Cyber 双模视觉体系，并将更新源与项目元数据切换至本分支仓库（`zhangyxXyz/Agy-Prism-Workbench`）：
+
+- **工作台套件与 Craft / Cyber 双模视觉**：新增 5 条模块化工作台按需通道，补全 Cyber 黑曜玻璃态对问答卡片、工具组、变更文件卡片、代码块、Markdown 表格与运行指示器的统一包装，并将 Chat Home 接入平滑氛围光感与 WebGL2 波纹。
+- **字体、配额与交互细节打磨**：扩展四槽位字体至 Markdown 预览、Review Diff 与浮层菜单；紧凑配额条优先展示 `5h xxx%`（无 5h 额度时回退周额度）；周期表推理等级保留英文刻度；消除配额源标签初次渲染的闪烁跳变并增加侧栏重复项目按钮防抖。
+- **分支身份与更新源切换**：将自动更新服务、扩展注册表白名单、设置面板关于页与下载链接白名单、包元数据及中英文 README 统一指向 `zhangyxXyz/Agy-Prism-Workbench`，同时完整保留上游 `GPL-3.0` 与 `NOTICE` 归属链。
+
 ## [1.0.9-beta.2] - 2026-12-01
 
 ### English Summary
