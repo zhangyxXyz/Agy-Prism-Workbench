@@ -1,0 +1,747 @@
+// Ch33 Prism Workbench Productivity Client: Inline Undo, Drag-@Mention, Projects & Customizations (<= 800 lines, 0 innerHTML)
+(function (root, factory) {
+  try {
+    const prev = (typeof window !== 'undefined' && window.__agPrismWbWorkspace) || (root && root.__agPrismWbWorkspace);
+    if (prev && typeof prev.destroy === 'function') prev.destroy();
+  } catch {}
+  const api = factory(root);
+  if (root) root.__agPrismWbWorkspace = api;
+  if (typeof window !== 'undefined' && window && window !== root) {
+    window.__agPrismWbWorkspace = api;
+  }
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : window, function (G) {
+  'use strict';
+
+  const STYLE_ID = 'ag-prism-wb-css';
+  const PROJ_NAV_ID = 'ag-prism-wb-proj-nav';
+  const PROJ_DRAWER_ID = 'ag-prism-wb-proj-drawer';
+  const CUST_BAR_ID = 'ag-prism-wb-cust-bar';
+  const WB_BINDING = '__agPrismWbCall';
+  const COMPOSER_SEL = '[data-testid="agent-input-box"], [id="antigravity.agentSidePanelInputBox"]';
+
+  const CSS_TEXT = [
+    '.ag-cs-inline-edit-box{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:12px 14px 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 11%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 92%,var(--background,#212120));box-shadow:0 8px 24px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.04);transition:border-color .16s ease;}',
+    '.ag-cs-inline-edit-box:focus-within{border-color:rgba(108,166,240,.42);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-inline-edit-box{background:#FFFFFF;border-color:rgba(20,20,19,.12);box-shadow:0 6px 20px rgba(15,23,42,.08);}',
+    '.ag-cs-inline-edit-ta,.ag-cs-inline-edit-ta:focus,.ag-cs-inline-edit-ta:focus-visible{width:100%;min-height:48px;max-height:220px;padding:0;margin:0;border:0 !important;border-radius:0 !important;background:transparent !important;color:var(--foreground,#ECECEA);font-family:var(--font-sans,inherit);font-size:13.5px;line-height:1.6;resize:none;outline:none !important;box-shadow:none !important;appearance:none;}',
+    '.ag-cs-inline-edit-acts{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:4px;}',
+    '.ag-cs-inline-edit-hint{margin-right:auto;font-size:11px;color:var(--muted-foreground,#8E8D88);opacity:.8;}',
+    '.ag-cs-wb-btn{height:27px;padding:0 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 11%,transparent);background:color-mix(in srgb,var(--foreground,#ECECEA) 5%,transparent);color:var(--secondary-foreground,#B8B7B2);font-size:12px;font-weight:500;cursor:pointer;transition:background-color .14s ease,color .14s ease,border-color .14s ease;}',
+    '.ag-cs-wb-btn:hover{background:color-mix(in srgb,var(--foreground,#ECECEA) 10%,transparent);color:var(--foreground,#ECECEA);}',
+    '.ag-cs-wb-btn[data-primary="1"]{background:#2F71E3;border-color:rgba(108,166,240,.35);color:#fff;}',
+    '.ag-cs-wb-btn[data-primary="1"]:hover{background:#2563EB;color:#fff;}',
+    '.ag-cs-drop-highlight{outline:2px dashed #4285F4 !important;outline-offset:2px !important;}',
+    '.ag-cs-proj-nav-chev{margin-left:auto;width:13px;height:13px;opacity:.48;flex-shrink:0;transition:opacity .14s ease;}',
+    `#${PROJ_NAV_ID}:hover .ag-cs-proj-nav-chev,#${PROJ_NAV_ID}[data-active="1"] .ag-cs-proj-nav-chev{opacity:.92;}`,
+    `#${PROJ_NAV_ID}[data-active="1"]{background:color-mix(in srgb,var(--foreground,#ECECEA) 8%,transparent) !important;color:var(--foreground,#ECECEA) !important;}`,
+    `#${PROJ_DRAWER_ID}{position:fixed;left:256px;top:36px;right:0;bottom:0;background:var(--background,#212120);color:var(--foreground,#ECECEA);z-index:9400;display:flex;flex-direction:column;overflow-y:auto;font-family:var(--font-sans,inherit);}`,
+    `html[data-ag-cs-theme="light"] #${PROJ_DRAWER_ID}{background:var(--background,#F6F6F4);color:#141413;}`,
+    '.ag-cs-pd-wrap{width:100%;max-width:860px;margin:0 auto;padding:34px 28px 64px;display:flex;flex-direction:column;gap:18px;box-sizing:border-box;}',
+    '.ag-cs-pd-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}',
+    '.ag-cs-pd-title{font-size:18px;font-weight:600;letter-spacing:-.01em;color:var(--foreground,#ECECEA);}',
+    '.ag-cs-pd-actions{display:inline-flex;align-items:center;gap:8px;}',
+    '.ag-cs-pd-search{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 10%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 70%,var(--background,#212120));transition:border-color .15s ease;}',
+    '.ag-cs-pd-search:focus-within{border-color:rgba(108,166,240,.45);}',
+    '.ag-cs-pd-search input,.ag-cs-pd-search input:focus{flex:1 1 auto;min-width:0;border:0 !important;outline:none !important;box-shadow:none !important;background:transparent !important;color:var(--foreground,#ECECEA);font-size:13px;font-family:inherit;}',
+    '.ag-cs-pd-sec-hdr{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:4px;}',
+    '.ag-cs-pd-sec-title{font-size:13.5px;font-weight:600;color:var(--foreground,#ECECEA);}',
+    '.ag-cs-pd-sec-sub{font-size:11.5px;color:var(--muted-foreground,#8E8D88);}',
+    '.ag-cs-pd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}',
+    '@media (max-width:760px){.ag-cs-pd-grid{grid-template-columns:1fr;}}',
+    '.ag-cs-pd-card{padding:14px 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 9%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 88%,var(--background,#212120));cursor:pointer;display:flex;align-items:center;gap:12px;transition:border-color .15s ease,background-color .15s ease;}',
+    '.ag-cs-pd-card:hover{border-color:color-mix(in srgb,var(--primary,#669DF6) 50%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 100%,var(--foreground,#ECECEA) 3%);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-pd-card{background:#FFFFFF;border-color:rgba(20,20,19,.09);}',
+    '.ag-cs-pd-ico{width:34px;height:34px;border-radius:9px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:rgba(96,165,250,.13);color:#60A5FA;}',
+    'html[data-ag-cs-theme="light"] .ag-cs-pd-ico{background:rgba(47,117,195,.10);color:#2F75C3;}',
+    '.ag-cs-pd-meta{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px;}',
+    '.ag-cs-pd-name-row{display:flex;align-items:center;gap:7px;min-width:0;}',
+    '.ag-cs-pd-name{font-size:13.5px;font-weight:600;color:var(--foreground,#ECECEA);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.ag-cs-pd-badge{flex-shrink:0;font-size:10.5px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--foreground,#ECECEA) 7%,transparent);color:var(--muted-foreground,#8E8D88);}',
+    '.ag-cs-pd-path{font-size:11.5px;color:var(--muted-foreground,#8E8D88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.ag-cs-pd-addbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 10%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 84%,var(--background,#212120));}',
+    '.ag-cs-pd-inp{height:30px;padding:0 10px;border-radius:7px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 11%,transparent);background:color-mix(in srgb,var(--background,#212120) 70%,transparent);color:var(--foreground,#ECECEA);font-size:12.5px;flex:1 1 auto;min-width:0;outline:none;}',
+    '.ag-cs-pd-editor-card{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 9%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 90%,var(--background,#212120));}',
+    '.ag-cs-pd-editor-ta{width:100%;min-height:360px;padding:10px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 10%,transparent);background:color-mix(in srgb,var(--background,#212120) 72%,transparent);color:var(--foreground,#ECECEA);font-family:var(--font-mono,monospace);font-size:12.5px;line-height:1.6;resize:vertical;outline:none;box-sizing:border-box;}',
+    `#${CUST_BAR_ID}{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:0 0 10px;border-radius:10px;border:1px solid var(--ag-cs-border-1,rgba(148,163,184,.22));background:var(--ag-cs-tonal-1,rgba(148,163,184,.06));}`,
+    '.ag-cs-cust-tabs{display:inline-flex;gap:4px;}',
+  ].join('\n');
+
+  let activeCfg = null;
+  let destroyed = false;
+  let mo = null;
+  let syncTimer = null;
+  let isMutating = false;
+  let listenersBound = false;
+  let draggingMention = null;
+  let rpcSeq = 0;
+  const pending = new Map();
+
+  const isOn = (cfg, key, def = true) => !cfg || cfg[key] === undefined ? def : (cfg[key] !== 'off' && cfg[key] !== false);
+  const getDoc = () => (typeof document !== 'undefined' ? document : null);
+  const mk = (doc, tag, cls, txt) => {
+    const el = doc.createElement(tag);
+    if (cls) el.className = cls;
+    if (txt !== undefined && txt !== null) el.textContent = String(txt);
+    return el;
+  };
+
+  function ensureStyle(doc) {
+    if (!doc || !doc.head) return;
+    let st = doc.getElementById(STYLE_ID);
+    if (!st) {
+      st = doc.createElement('style');
+      st.id = STYLE_ID;
+      st.setAttribute('data-ag-prism-owned', '1');
+      st.textContent = CSS_TEXT;
+      doc.head.appendChild(st);
+    } else if (st.textContent !== CSS_TEXT) {
+      st.textContent = CSS_TEXT;
+    }
+  }
+
+  function receiveRpcResponse(res) {
+    if (!res || typeof res !== 'object') return;
+    const cb = pending.get(String(res.id || ''));
+    if (!cb) return;
+    pending.delete(String(res.id || ''));
+    try { cb(res); } catch {}
+  }
+
+  function callRpc(action, params) {
+    return new Promise((resolve) => {
+      const fn = (typeof window !== 'undefined' && window[WB_BINDING]) || G[WB_BINDING];
+      if (typeof fn !== 'function') { resolve({ ok: false, error: 'no_bridge' }); return; }
+      const id = `wb_${Date.now()}_${++rpcSeq}`;
+      const timer = setTimeout(() => { pending.delete(id); resolve({ ok: false, error: 'timeout' }); }, 6000);
+      pending.set(id, (res) => { clearTimeout(timer); resolve(res); });
+      try { fn(JSON.stringify({ id, action, params: params || {} })); }
+      catch { clearTimeout(timer); pending.delete(id); resolve({ ok: false, error: 'send_failed' }); }
+    });
+  }
+
+  function insertTextIntoComposer(doc, text) {
+    const editor = doc.querySelector(`${COMPOSER_SEL} [contenteditable="true"], ${COMPOSER_SEL} textarea`);
+    if (!editor) return false;
+    editor.focus();
+    try {
+      if (editor.tagName === 'TEXTAREA') {
+        editor.value = `${editor.value}${text}`;
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+      } else if (typeof doc.execCommand === 'function') {
+        doc.execCommand('insertText', false, text);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // 1. Inline Undo & Re-Edit + auto-close Projects full-pane view when navigating elsewhere in sidebar
+  function onDocumentClick(ev) {
+    if (destroyed) return;
+    const doc = getDoc();
+    const projView = doc && doc.getElementById(PROJ_DRAWER_ID);
+    if (projView && ev.target && ev.target.closest) {
+      const inNav = ev.target.closest('[role="navigation"], .bg-sidebar');
+      if (inNav && !ev.target.closest(`#${PROJ_NAV_ID}, #ag-prism-wb-sidebar-footer, #ag-prism-wb-quota-popover`)) {
+        const navAction = ev.target.closest('button, a, [role="tab"], [data-testid="conversation-row-sidebar"]');
+        if (navAction) closeProjectsView(doc);
+      }
+    }
+    if (!isOn(activeCfg, 'wbInlineUndo', true)) return;
+    const target = ev.target && ev.target.closest ? ev.target.closest('button[aria-label*="Undo" i], button[title*="Undo" i], button[data-testid*="undo"]') : null;
+    if (!target) return;
+    const bubble = target.closest('[data-testid="user-message"], .agy-user-bubble');
+    if (!bubble || bubble.querySelector('.ag-cs-inline-edit-box')) return;
+    const textNode = bubble.querySelector('[data-testid="user-message-content"]') || bubble;
+    const origText = (textNode.textContent || '').trim();
+    if (!origText) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+
+    if (!doc) return;
+    const box = mk(doc, 'div', 'ag-cs-inline-edit-box');
+    box.setAttribute('data-ag-prism-owned', '1');
+    const ta = mk(doc, 'textarea', 'ag-cs-inline-edit-ta');
+    ta.value = origText;
+    ta.rows = Math.min(6, Math.max(2, origText.split('\n').length));
+    const acts = mk(doc, 'div', 'ag-cs-inline-edit-acts');
+    const isZh = /^zh/i.test(String(doc.documentElement?.getAttribute('data-ag-cs-lang') || navigator.language || 'zh'));
+    acts.appendChild(mk(doc, 'span', 'ag-cs-inline-edit-hint', isZh ? 'Esc \u53d6\u6d88 \u00b7 Ctrl+Enter \u586b\u5165' : 'Esc cancel \u00b7 Ctrl+Enter apply'));
+    const cancelBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u53d6\u6d88' : 'Cancel');
+    cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', () => box.remove());
+    const sendBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u586b\u5165\u8f93\u5165\u6846' : 'Copy to Composer');
+    sendBtn.type = 'button';
+    sendBtn.setAttribute('data-primary', '1');
+    const submitEdit = () => {
+      insertTextIntoComposer(doc, ta.value.trim());
+      box.remove();
+    };
+    sendBtn.addEventListener('click', submitEdit);
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); box.remove(); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitEdit(); }
+    });
+    acts.appendChild(cancelBtn);
+    acts.appendChild(sendBtn);
+    box.appendChild(ta);
+    box.appendChild(acts);
+    bubble.appendChild(box);
+    ta.focus();
+  }
+
+  // 2. Sidebar Drag-to-@Mention
+  function onDragStart(ev) {
+    if (destroyed || !isOn(activeCfg, 'wbDragMention', true) || ev.altKey) return;
+    const row = ev.target && ev.target.closest ? ev.target.closest('[data-testid="conversation-row-sidebar"], aside a[href^="/c/"]') : null;
+    if (!row) return;
+    const title = (row.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!title) return;
+    draggingMention = `@${title} `;
+    try { ev.dataTransfer?.setData('text/plain', draggingMention); } catch {}
+  }
+
+  function onDragOver(ev) {
+    if (!draggingMention) return;
+    const box = ev.target && ev.target.closest ? ev.target.closest(COMPOSER_SEL) : null;
+    if (!box) return;
+    ev.preventDefault();
+    box.classList.add('ag-cs-drop-highlight');
+  }
+
+  function onDragLeave(ev) {
+    const box = ev.target && ev.target.closest ? ev.target.closest(COMPOSER_SEL) : null;
+    if (box) box.classList.remove('ag-cs-drop-highlight');
+  }
+
+  function onDrop(ev) {
+    if (!draggingMention) return;
+    const doc = getDoc();
+    const box = ev.target && ev.target.closest ? ev.target.closest(COMPOSER_SEL) : null;
+    if (box) box.classList.remove('ag-cs-drop-highlight');
+    const text = draggingMention;
+    draggingMention = null;
+    if (box && doc) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      insertTextIntoComposer(doc, text);
+    }
+  }
+
+  // 3. Projects Workspace Drawer (auto-discovers all live native Antigravity workspace projects + custom folders)
+  function decodeProjectUri(raw) {
+    if (typeof raw !== 'string' || !raw.trim()) return '';
+    let s = raw.trim();
+    if (s.startsWith('file:///')) {
+      s = decodeURIComponent(s.slice(7));
+      if (/^\/[A-Za-z]:\//.test(s)) s = s.slice(1);
+    }
+    return s;
+  }
+
+  function collectNativeOpenProjects(doc) {
+    const out = [];
+    const seen = new Set();
+    try {
+      const rootEl = doc.getElementById('root');
+      const fk = rootEl && Object.keys(rootEl).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
+      let store = null;
+      const visited = new Set();
+      const walk = (node, depth) => {
+        if (!node || typeof node !== 'object' || depth > 28 || store || visited.has(node)) return;
+        visited.add(node);
+        const p = node.memoizedProps;
+        if (p && p.store && typeof p.store.getState === 'function') { store = p.store; return; }
+        const mv = p && p.value;
+        if (mv && mv.store && typeof mv.store.getState === 'function') { store = mv.store; return; }
+        if (node.child) walk(node.child, depth + 1);
+        if (node.sibling && depth < 10) walk(node.sibling, depth + 1);
+      };
+      if (fk) walk(rootEl[fk], 0);
+      if (store) {
+        const st = store.getState();
+        const summaries = st?.trajectorySummaries?.summaries || {};
+        const countByPid = new Map();
+        const dirByPid = new Map();
+        for (const sum of Object.values(summaries)) {
+          if (!sum) continue;
+          const pid = sum.projectId || sum.trajectoryMetadata?.projectId || '';
+          if (pid) countByPid.set(pid, (countByPid.get(pid) || 0) + 1);
+          const ws = (sum.workspaces && sum.workspaces[0]) || (sum.trajectoryMetadata?.workspaces && sum.trajectoryMetadata.workspaces[0]);
+          const u = typeof ws === 'string' ? ws : (ws?.workspaceFolderAbsoluteUri || ws?.uri || '');
+          const dp = decodeProjectUri(u);
+          if (pid && dp && !dirByPid.has(pid)) dirByPid.set(pid, dp);
+        }
+        const rawProjs = st?.sidebarProjects?.projects || [];
+        for (const rp of rawProjs) {
+          if (!rp) continue;
+          const rawP = rp.workspaceFolderAbsoluteUri || rp.path || rp.uri || (Array.isArray(rp.workspaces) && rp.workspaces[0]?.uri) || dirByPid.get(rp.id) || '';
+          const dir = decodeProjectUri(rawP);
+          const name = String(rp.name || (dir ? dir.split(/[\\/]/).pop() : '') || '').trim();
+          if (!name && !dir) continue;
+          const key = (dir || name).toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({
+            id: rp.id || key,
+            name: name || dir,
+            dir,
+            convCount: countByPid.get(rp.id) || 0,
+            isNative: true,
+          });
+        }
+      }
+    } catch {}
+    return out;
+  }
+
+  function positionProjectsView(doc, view) {
+    if (!view || !view.isConnected) return;
+    try {
+      const mainHost = doc.querySelector('[data-main-content-body], [data-testid="overview-panel-host"]');
+      const nav = doc.querySelector('[role="navigation"], .bg-sidebar');
+      const mr = mainHost && mainHost.getBoundingClientRect ? mainHost.getBoundingClientRect() : null;
+      const nr = nav && nav.getBoundingClientRect ? nav.getBoundingClientRect() : null;
+      const left = mr && mr.width > 200 ? Math.max(0, Math.round(mr.left)) : (nr && nr.width > 40 ? Math.round(nr.right) : 0);
+      const top = mr && mr.height > 200 ? Math.max(0, Math.round(mr.top)) : 36;
+      view.style.left = `${left}px`;
+      view.style.top = `${top}px`;
+    } catch {}
+  }
+
+  function closeProjectsView(doc) {
+    const d = doc || getDoc();
+    if (!d) return;
+    try { d.getElementById(PROJ_DRAWER_ID)?.remove(); } catch {}
+    const navBtn = d.getElementById(PROJ_NAV_ID);
+    if (navBtn) navBtn.removeAttribute('data-active');
+  }
+
+  function makeFolderSvg(doc) {
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    for (const [k, v] of [['width', '17'], ['height', '17'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) svg.setAttribute(k, v);
+    const p = doc.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z');
+    svg.appendChild(p);
+    return svg;
+  }
+
+  function makeSearchSvg(doc) {
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    for (const [k, v] of [['width', '14'], ['height', '14'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) svg.setAttribute(k, v);
+    svg.style.opacity = '0.55';
+    const c = doc.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', '11'); c.setAttribute('cy', '11'); c.setAttribute('r', '7');
+    const l = doc.createElementNS(SVG_NS, 'path');
+    l.setAttribute('d', 'M20 20l-3.5-3.5');
+    svg.appendChild(c); svg.appendChild(l);
+    return svg;
+  }
+
+  async function openProjectsDrawer(doc) {
+    const existing = doc.getElementById(PROJ_DRAWER_ID);
+    if (existing) { closeProjectsView(doc); return; }
+    const isZh = /^zh/i.test(String(doc.documentElement?.getAttribute('data-ag-cs-lang') || navigator.language || 'zh'));
+
+    const view = mk(doc, 'section');
+    view.id = PROJ_DRAWER_ID;
+    view.setAttribute('data-ag-prism-owned', '1');
+    view.setAttribute('data-ag-no-i18n', '1');
+    view.setAttribute('aria-label', isZh ? '\u9879\u76ee' : 'Projects');
+
+    const wrap = mk(doc, 'div', 'ag-cs-pd-wrap');
+    view.appendChild(wrap);
+    doc.body.appendChild(view);
+    positionProjectsView(doc, view);
+    const navBtn = doc.getElementById(PROJ_NAV_ID);
+    if (navBtn) navBtn.setAttribute('data-active', '1');
+
+    let queryText = '';
+    let showAddBar = false;
+    let cachedProjects = [];
+
+    async function loadProjects() {
+      const nativeList = collectNativeOpenProjects(doc);
+      const res = await callRpc('projects-list', {});
+      const manualList = Array.isArray(res?.projects) ? res.projects : [];
+      const merged = [...nativeList];
+      const seenDirs = new Set(nativeList.map((x) => (x.dir || x.name).toLowerCase()));
+      for (const mp of manualList) {
+        const k = String(mp.dir || mp.name || '').toLowerCase();
+        if (k && !seenDirs.has(k)) {
+          seenDirs.add(k);
+          merged.push({ ...mp, convCount: 0, isNative: false });
+        }
+      }
+      cachedProjects = merged;
+      return merged;
+    }
+
+    function renderGrid(gridHost) {
+      gridHost.replaceChildren();
+      const q = queryText.trim().toLowerCase();
+      const items = q
+        ? cachedProjects.filter((p) => String(p.name || '').toLowerCase().includes(q) || String(p.dir || '').toLowerCase().includes(q))
+        : cachedProjects;
+      if (items.length === 0) {
+        gridHost.appendChild(mk(doc, 'div', 'ag-cs-pd-sec-sub', q
+          ? (isZh ? '\u672a\u627e\u5230\u5339\u914d\u7684\u9879\u76ee\u3002' : 'No matching projects.')
+          : (isZh ? '\u6682\u65e0\u6253\u5f00\u7684\u5de5\u4f5c\u533a\u9879\u76ee\uff0c\u53ef\u70b9\u51fb\u53f3\u4e0a\u89d2\u300c+ \u6dfb\u52a0\u9879\u76ee\u300d\u3002' : 'No workspace projects found yet.')));
+        return;
+      }
+      const grid = mk(doc, 'div', 'ag-cs-pd-grid');
+      for (const proj of items) {
+        const card = mk(doc, 'div', 'ag-cs-pd-card');
+        const ico = mk(doc, 'div', 'ag-cs-pd-ico');
+        ico.appendChild(makeFolderSvg(doc));
+        const meta = mk(doc, 'div', 'ag-cs-pd-meta');
+        const nameRow = mk(doc, 'div', 'ag-cs-pd-name-row');
+        nameRow.appendChild(mk(doc, 'span', 'ag-cs-pd-name', proj.name));
+        nameRow.appendChild(mk(doc, 'span', 'ag-cs-pd-badge', proj.convCount ? `${proj.convCount} \u4f1a\u8bdd` : (proj.isNative ? '\u5de5\u4f5c\u533a' : '\u81ea\u5b9a\u4e49')));
+        meta.appendChild(nameRow);
+        meta.appendChild(mk(doc, 'span', 'ag-cs-pd-path', (proj.dir || '').replace(/\\/g, '/') || (isZh ? '\u672a\u7ed1\u5b9a\u672c\u5730\u8def\u5f84' : 'No local path')));
+        const arrow = mk(doc, 'span', 'ag-cs-pd-sec-sub', '\u203a');
+        arrow.style.fontSize = '16px';
+        card.appendChild(ico);
+        card.appendChild(meta);
+        card.appendChild(arrow);
+        if (proj.dir) card.addEventListener('click', () => renderProjectDetail(proj));
+        grid.appendChild(card);
+      }
+      gridHost.appendChild(grid);
+    }
+
+    async function renderList() {
+      wrap.replaceChildren();
+      const head = mk(doc, 'div', 'ag-cs-pd-head');
+      head.appendChild(mk(doc, 'h1', 'ag-cs-pd-title', isZh ? '\u9879\u76ee' : 'Projects'));
+      const acts = mk(doc, 'div', 'ag-cs-pd-actions');
+      const toggleAddBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '+ \u6dfb\u52a0\u9879\u76ee' : '+ Add Project');
+      toggleAddBtn.type = 'button';
+      toggleAddBtn.setAttribute('data-primary', '1');
+      toggleAddBtn.addEventListener('click', () => { showAddBar = !showAddBar; renderList(); });
+      const closeBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u8fd4\u56de\u5bf9\u8bdd' : 'Back');
+      closeBtn.type = 'button';
+      closeBtn.addEventListener('click', () => closeProjectsView(doc));
+      acts.appendChild(toggleAddBtn);
+      acts.appendChild(closeBtn);
+      head.appendChild(acts);
+      wrap.appendChild(head);
+
+      const searchBox = mk(doc, 'div', 'ag-cs-pd-search');
+      searchBox.appendChild(makeSearchSvg(doc));
+      const searchInp = doc.createElement('input');
+      searchInp.type = 'text';
+      searchInp.value = queryText;
+      searchInp.placeholder = isZh ? '\u641c\u7d22\u9879\u76ee\u540d\u79f0\u6216\u672c\u5730\u8def\u5f84...' : 'Search projects or paths...';
+      searchBox.appendChild(searchInp);
+      wrap.appendChild(searchBox);
+
+      if (showAddBar) {
+        const addBar = mk(doc, 'div', 'ag-cs-pd-addbar');
+        const dirInp = mk(doc, 'input', 'ag-cs-pd-inp');
+        dirInp.placeholder = isZh ? '\u7c98\u8d34\u672c\u5730\u9879\u76ee\u76ee\u5f55\u8def\u5f84...' : 'Paste local project folder path...';
+        const confirmBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u786e\u8ba4\u6dfb\u52a0' : 'Add');
+        confirmBtn.type = 'button';
+        confirmBtn.setAttribute('data-primary', '1');
+        confirmBtn.addEventListener('click', async () => {
+          if (!dirInp.value.trim()) return;
+          await callRpc('projects-add', { dir: dirInp.value.trim() });
+          showAddBar = false;
+          renderList();
+        });
+        addBar.appendChild(dirInp);
+        addBar.appendChild(confirmBtn);
+        wrap.appendChild(addBar);
+      }
+
+      const secHdr = mk(doc, 'div', 'ag-cs-pd-sec-hdr');
+      secHdr.appendChild(mk(doc, 'span', 'ag-cs-pd-sec-title', isZh ? '\u5de5\u4f5c\u533a\u9879\u76ee' : 'Workspace Projects'));
+      const countEl = mk(doc, 'span', 'ag-cs-pd-sec-sub', '');
+      secHdr.appendChild(countEl);
+      wrap.appendChild(secHdr);
+
+      const gridHost = mk(doc, 'div');
+      wrap.appendChild(gridHost);
+      searchInp.addEventListener('input', () => { queryText = searchInp.value; renderGrid(gridHost); });
+
+      await loadProjects();
+      countEl.textContent = isZh ? `\u5171 ${cachedProjects.length} \u4e2a\u9879\u76ee` : `${cachedProjects.length} projects`;
+      renderGrid(gridHost);
+    }
+
+    async function renderProjectDetail(proj) {
+      wrap.replaceChildren();
+      const head = mk(doc, 'div', 'ag-cs-pd-head');
+      const backBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u2190 \u8fd4\u56de\u9879\u76ee\u5217\u8868' : '\u2190 Back to Projects');
+      backBtn.type = 'button';
+      backBtn.addEventListener('click', renderList);
+      const acts = mk(doc, 'div', 'ag-cs-pd-actions');
+      if (proj.dir) {
+        const openBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u8d44\u6e90\u7ba1\u7406\u5668 \u2197' : 'Open Folder \u2197');
+        openBtn.type = 'button';
+        openBtn.addEventListener('click', () => { void callRpc('overview-open-dir', { dir: proj.dir }); });
+        acts.appendChild(openBtn);
+      }
+      if (!proj.isNative) {
+        const delBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u79fb\u9664\u9879\u76ee' : 'Remove');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', async () => {
+          await callRpc('projects-remove', { dir: proj.dir });
+          renderList();
+        });
+        acts.appendChild(delBtn);
+      }
+      head.appendChild(backBtn);
+      head.appendChild(acts);
+      wrap.appendChild(head);
+
+      const info = mk(doc, 'div');
+      info.appendChild(mk(doc, 'h1', 'ag-cs-pd-title', proj.name));
+      info.appendChild(mk(doc, 'div', 'ag-cs-pd-path', (proj.dir || '').replace(/\\/g, '/')));
+      wrap.appendChild(info);
+
+      const edCard = mk(doc, 'div', 'ag-cs-pd-editor-card');
+      edCard.appendChild(mk(doc, 'span', 'ag-cs-pd-sec-title', 'AGENTS.md'));
+      const ta = mk(doc, 'textarea', 'ag-cs-pd-editor-ta');
+      const loaded = await callRpc('projects-read-agents', { dir: proj.dir });
+      ta.value = String(loaded?.content || '');
+      edCard.appendChild(ta);
+
+      const saveRow = mk(doc, 'div', 'ag-cs-inline-edit-acts');
+      const statusEl = mk(doc, 'span', 'ag-cs-pd-sec-sub', '');
+      statusEl.style.marginRight = 'auto';
+      const saveBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u4fdd\u5b58 AGENTS.md' : 'Save AGENTS.md');
+      saveBtn.type = 'button';
+      saveBtn.setAttribute('data-primary', '1');
+      saveBtn.addEventListener('click', async () => {
+        const r = await callRpc('projects-save-agents', { dir: proj.dir, content: ta.value });
+        statusEl.textContent = r?.ok ? (isZh ? '\u5df2\u4fdd\u5b58' : 'Saved') : (isZh ? '\u4fdd\u5b58\u5931\u8d25' : 'Save failed');
+      });
+      saveRow.appendChild(statusEl);
+      saveRow.appendChild(saveBtn);
+      edCard.appendChild(saveRow);
+      wrap.appendChild(edCard);
+    }
+
+    renderList();
+  }
+
+  function syncProjectsNav(doc) {
+    if (!isOn(activeCfg, 'wbProjects', true)) {
+      try { doc.getElementById(PROJ_NAV_ID)?.remove(); } catch {}
+      try { doc.getElementById(PROJ_DRAWER_ID)?.remove(); } catch {}
+      return;
+    }
+    const autoBtn = doc.querySelector('[data-testid="automations-button"]');
+    if (!autoBtn || !autoBtn.parentElement) return;
+    const navParent = autoBtn.parentElement;
+    const skillsAnchor =
+      navParent.querySelector('a[href="/customizations"], [data-testid="customizations-button"]') || autoBtn;
+
+    doc.querySelectorAll('button[data-ag-prism-owned="1"] .ag-cs-proj-nav-chev').forEach((ch) => {
+      const btn = ch.closest('button');
+      if (btn && btn.id !== PROJ_NAV_ID) try { btn.remove(); } catch {}
+    });
+    let navBtn = doc.getElementById(PROJ_NAV_ID);
+    if (!navBtn) {
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const isZh = /^zh/i.test(String(doc.documentElement?.getAttribute('data-ag-cs-lang') || navigator.language || 'zh'));
+      navBtn = doc.createElement('button');
+      navBtn.id = PROJ_NAV_ID;
+      navBtn.type = 'button';
+      navBtn.className = autoBtn.className;
+      navBtn.setAttribute('data-ag-prism-owned', '1');
+      navBtn.setAttribute('data-ag-no-i18n', '1');
+
+      const iconWrap = mk(doc, 'span', 'shrink-0 flex items-center');
+      const iconSvg = doc.createElementNS(SVG_NS, 'svg');
+      iconSvg.setAttribute('width', '16');
+      iconSvg.setAttribute('height', '16');
+      iconSvg.setAttribute('viewBox', '0 0 24 24');
+      iconSvg.setAttribute('fill', 'none');
+      iconSvg.setAttribute('stroke', 'currentColor');
+      iconSvg.setAttribute('stroke-width', '1.75');
+      iconSvg.setAttribute('stroke-linecap', 'round');
+      iconSvg.setAttribute('stroke-linejoin', 'round');
+      for (const [x, y] of [['3', '3'], ['13.5', '3'], ['3', '13.5'], ['13.5', '13.5']]) {
+        const cell = doc.createElementNS(SVG_NS, 'rect');
+        cell.setAttribute('x', x); cell.setAttribute('y', y);
+        cell.setAttribute('width', '7.5'); cell.setAttribute('height', '7.5'); cell.setAttribute('rx', '1.8');
+        iconSvg.appendChild(cell);
+      }
+      iconWrap.appendChild(iconSvg);
+
+      const lbl = mk(doc, 'span', 'truncate', isZh ? '\u9879\u76ee' : 'Projects');
+
+      const chevSvg = doc.createElementNS(SVG_NS, 'svg');
+      chevSvg.setAttribute('class', 'ag-cs-proj-nav-chev');
+      chevSvg.setAttribute('viewBox', '0 0 12 12');
+      chevSvg.setAttribute('fill', 'none');
+      const cp = doc.createElementNS(SVG_NS, 'path');
+      cp.setAttribute('d', 'M4.5 2.75 7.75 6 4.5 9.25');
+      cp.setAttribute('stroke', 'currentColor');
+      cp.setAttribute('stroke-width', '1.5');
+      cp.setAttribute('stroke-linecap', 'round');
+      cp.setAttribute('stroke-linejoin', 'round');
+      chevSvg.appendChild(cp);
+
+      navBtn.appendChild(iconWrap);
+      navBtn.appendChild(lbl);
+      navBtn.appendChild(chevSvg);
+      navBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openProjectsDrawer(doc);
+      });
+    }
+    if (navBtn.previousElementSibling !== skillsAnchor) {
+      skillsAnchor.insertAdjacentElement('afterend', navBtn);
+    }
+  }
+
+  // 4. Customizations / Skills Page Bar
+  function syncCustomizationsBar(doc) {
+    if (!isOn(activeCfg, 'wbCustomizations', true)) {
+      try { doc.getElementById(CUST_BAR_ID)?.remove(); } catch {}
+      return;
+    }
+    const page = doc.querySelector('[data-testid="customizations-page"], [data-testid="skills-page"]');
+    if (!page || doc.getElementById(CUST_BAR_ID)) return;
+    const bar = mk(doc, 'div');
+    bar.id = CUST_BAR_ID;
+    bar.setAttribute('data-ag-prism-owned', '1');
+    bar.setAttribute('data-ag-no-i18n', '1');
+    const nameInp = mk(doc, 'input', 'ag-cs-pd-inp');
+    nameInp.placeholder = 'New skill slug (e.g. my-helper)';
+    const addBtn = mk(doc, 'button', 'ag-cs-wb-btn', '+ Create Skill');
+    addBtn.type = 'button';
+    addBtn.setAttribute('data-primary', '1');
+    const msg = mk(doc, 'span', '', '');
+    msg.style.fontSize = '11px';
+    addBtn.addEventListener('click', async () => {
+      if (!nameInp.value.trim()) return;
+      const r = await callRpc('skills-create', { name: nameInp.value.trim() });
+      msg.textContent = r?.ok ? `Created: ${r.slug}` : 'Invalid name';
+      if (r?.ok) nameInp.value = '';
+    });
+    bar.appendChild(nameInp);
+    bar.appendChild(addBtn);
+    bar.appendChild(msg);
+    page.insertBefore(bar, page.firstChild);
+  }
+
+  function onWindowResize() {
+    const doc = getDoc();
+    const view = doc && doc.getElementById(PROJ_DRAWER_ID);
+    if (view) positionProjectsView(doc, view);
+  }
+
+  function onKeyDown(ev) {
+    if (ev.key !== 'Escape') return;
+    const doc = getDoc();
+    const view = doc && doc.getElementById(PROJ_DRAWER_ID);
+    if (!view) return;
+    const tag = String(ev.target?.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    closeProjectsView(doc);
+  }
+
+  function runSync() {
+    syncTimer = null;
+    if (destroyed || !activeCfg || isMutating) return;
+    const doc = getDoc();
+    if (!doc) return;
+    isMutating = true;
+    try {
+      syncProjectsNav(doc);
+      syncCustomizationsBar(doc);
+      const pv = doc.getElementById(PROJ_DRAWER_ID);
+      if (pv) positionProjectsView(doc, pv);
+      if (isOn(activeCfg, 'wbDragMention', true)) {
+        doc.querySelectorAll('[data-testid="conversation-row-sidebar"]').forEach((r) => {
+          if (r.getAttribute('draggable') !== 'true') r.setAttribute('draggable', 'true');
+        });
+      }
+    } finally {
+      isMutating = false;
+    }
+  }
+
+  function scheduleSync() {
+    if (destroyed || isMutating || syncTimer) return;
+    syncTimer = setTimeout(runSync, 350);
+  }
+
+  function sync(cfg) {
+    destroyed = false;
+    activeCfg = Object.assign({}, cfg || {});
+    const anyOn =
+      isOn(activeCfg, 'wbInlineUndo', true) ||
+      isOn(activeCfg, 'wbDragMention', true) ||
+      isOn(activeCfg, 'wbProjects', true) ||
+      isOn(activeCfg, 'wbCustomizations', true);
+    if (!anyOn) {
+      destroy();
+      return false;
+    }
+    const doc = getDoc();
+    if (!doc) return false;
+    ensureStyle(doc);
+    if (!listenersBound) {
+      doc.addEventListener('click', onDocumentClick, true);
+      doc.addEventListener('keydown', onKeyDown, true);
+      doc.addEventListener('dragstart', onDragStart, true);
+      doc.addEventListener('dragover', onDragOver, true);
+      doc.addEventListener('dragleave', onDragLeave, true);
+      doc.addEventListener('drop', onDrop, true);
+      if (typeof window !== 'undefined') window.addEventListener('resize', onWindowResize);
+      listenersBound = true;
+    }
+    if (!mo && typeof MutationObserver === 'function' && doc.body) {
+      mo = new MutationObserver(() => scheduleSync());
+      mo.observe(doc.body, { childList: true, subtree: true });
+    }
+    runSync();
+    return true;
+  }
+
+  function destroy() {
+    destroyed = true;
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (mo) { try { mo.disconnect(); } catch {} mo = null; }
+    pending.clear();
+    draggingMention = null;
+    const doc = getDoc();
+    if (doc) {
+      if (listenersBound) {
+        doc.removeEventListener('click', onDocumentClick, true);
+        doc.removeEventListener('keydown', onKeyDown, true);
+        doc.removeEventListener('dragstart', onDragStart, true);
+        doc.removeEventListener('dragover', onDragOver, true);
+        doc.removeEventListener('dragleave', onDragLeave, true);
+        doc.removeEventListener('drop', onDrop, true);
+        if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowResize);
+        listenersBound = false;
+      }
+      try { doc.getElementById(STYLE_ID)?.remove(); } catch {}
+      try { doc.getElementById(PROJ_NAV_ID)?.remove(); } catch {}
+      try { doc.getElementById(PROJ_DRAWER_ID)?.remove(); } catch {}
+      try { doc.getElementById(CUST_BAR_ID)?.remove(); } catch {}
+      doc.querySelectorAll('.ag-cs-inline-edit-box').forEach((n) => n.remove());
+    }
+  }
+
+  return {
+    sync,
+    destroy,
+    receiveRpcResponse,
+    getStatus: () => ({ status: destroyed ? 'destroyed' : 'active' }),
+  };
+});

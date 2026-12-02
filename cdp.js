@@ -20,6 +20,7 @@ const shortcutGuard = require('./src/platform/shortcut-guard.cjs');
 const { createLocaleDialog } = require('./src/platform/locale-dialog.cjs');
 const { createHostRelaunch } = require('./src/platform/host-relaunch.cjs');
 const { createRelaunchHelper } = require('./src/platform/relaunch-helper.cjs');
+const wbSuiteStore = require('./src/platform/workbench-suite-store.cjs');
 const { minifyCss } = require('./src/compiler/css-pack.cjs');
 const { minifyGlsl } = require('./src/compiler/glsl-minifier.cjs');
 const { minifyJs } = require('./src/compiler/js-string-pool.cjs');
@@ -36,6 +37,7 @@ const { createI18nChannelBuilders } = require('./src/channels/builders-i18n.cjs'
 const { createStudioChannelBuilders } = require('./src/channels/builders-studio.cjs');
 const { createAddonChannelBuilders } = require('./src/channels/builders-addons.cjs');
 const { createRuntimeChannelBuilders } = require('./src/channels/builders-runtime.cjs');
+const { createWorkbenchChannelBuilders } = require('./src/channels/builders-workbench.cjs');
 const { createChannelRegistry } = require('./src/channels/registry.cjs');
 
 const PLUGIN_VERSION = fsSafe.readPkgVersionSafe(ROOT_DIR);
@@ -102,8 +104,9 @@ const addonBuilders = createAddonChannelBuilders({
   bundleCache,
 });
 const runtimeBuilders = createRuntimeChannelBuilders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
+const wbBuilders = createWorkbenchChannelBuilders({ rootDir: ROOT_DIR, readSuiteConfig: wbSuiteStore.readWorkbenchSuiteConfig });
 const channelRegistry = createChannelRegistry({
-  builders: { ...coreBuilders, ...i18nBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders },
+  builders: { ...coreBuilders, ...i18nBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders, ...wbBuilders },
   readConfig: configStore.readConfig,
 });
 
@@ -134,6 +137,7 @@ module.exports = {
   WALLPAPER_BINDING: schema.WALLPAPER_BINDING,
   SUGGESTER_BINDING: schema.SUGGESTER_BINDING,
   PARTITIONS_BINDING: schema.PARTITIONS_BINDING,
+  WORKBENCH_SUITE_BINDING: schema.WORKBENCH_SUITE_BINDING,
   PORT_FILE: fsSafe.PORT_FILE,
   PID_FILE,
   CONFIG_FILE: configStore.CONFIG_FILE,
@@ -253,6 +257,7 @@ module.exports = {
   DEFERRED_ROOT_MODULES: partPreprocess.DEFERRED_ROOT_MODULES,
   ...publicTeardown,
   ...runtimeBuilders,
+  ...wbBuilders,
   ...publicChannelRegistry,
 };
 

@@ -699,6 +699,8 @@
 
     rootEl.__extBeta4Sig = extSig;
     rootEl.__extBeta4Vals = { perfMode, ignoreRm, chatFont, chatFontCustom, codeFont, codeFontCustom, telQuotaMode };
+    const wbSettingsUiCtl = (win && win.__agPrismWbSettingsUi) || G.__agPrismWbSettingsUi;
+    if (wbSettingsUiCtl && typeof wbSettingsUiCtl.sync === 'function') wbSettingsUiCtl.sync(rootEl, ctx);
     return true;
   }
 

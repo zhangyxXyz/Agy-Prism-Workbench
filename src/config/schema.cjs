@@ -12,6 +12,7 @@ const INLINE_DIFF_BINDING = '__agPrismInlineDiffCall';
 const WALLPAPER_BINDING = '__agPrismWallpaperCall';
 const SUGGESTER_BINDING = '__agPrismSuggestCall';
 const PARTITIONS_BINDING = '__agPrismPartitionsCall';
+const WORKBENCH_SUITE_BINDING = '__agPrismWbCall';
 
 const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
 const ON_OFF_VALUES = Object.freeze(['on', 'off']);
@@ -304,6 +305,7 @@ module.exports = {
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
   PARTITIONS_BINDING,
+  WORKBENCH_SUITE_BINDING,
   CONFIG_SCHEMA,
   DEFAULT_CONFIG,
   VALIDATORS,

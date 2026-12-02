@@ -43,6 +43,8 @@
   function resolveTarget() {
     const d = docOf();
     if (!d) return null;
+    const chatHome = d.querySelector('.ag-prism-chat-home[data-visible="1"]');
+    if (chatHome) { const wf = fAll(); return wf ? { mode: 'home', root: chatHome, level: 'off', wf, wg: false } : null; }
     const home = d.querySelector('.agy-home');
     if (home) { const wf = fAll(), wg = gAll(); return wf || wg ? { mode: 'home', root: home, level: 'off', wf, wg } : null; }
     const lv = convLv();

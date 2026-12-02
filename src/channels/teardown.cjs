@@ -95,6 +95,11 @@ const REMOVE_EXPRESSION = `(() => {
   try { (window.__agPrismFontCustomizer || globalThis.__agPrismFontCustomizer)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrismReducedMotionGuard || globalThis.__agPrismReducedMotionGuard)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrismSettingsExtBeta4 || globalThis.__agPrismSettingsExtBeta4)?.dispose?.(document); } catch (e) {}
+  try { (window.__agPrismWbSettingsUi || globalThis.__agPrismWbSettingsUi)?.dispose?.(document); } catch (e) {}
+  try { (window.__agPrismWbStream || globalThis.__agPrismWbStream)?.destroy?.(); } catch (e) {}
+  try { (window.__agPrismWbSidebarFooter || globalThis.__agPrismWbSidebarFooter)?.destroy?.(); } catch (e) {}
+  try { (window.__agPrismWbOverview || globalThis.__agPrismWbOverview)?.destroy?.(); } catch (e) {}
+  try { (window.__agPrismWbWorkspace || globalThis.__agPrismWbWorkspace)?.destroy?.(); } catch (e) {}
   try { (window.__agPrismRippleWorker || globalThis.__agPrismRippleWorker)?.disposeAll?.(); } catch (e) {}
   try {
     if (window.__agPrism && typeof window.__agPrism.destroy === 'function') {

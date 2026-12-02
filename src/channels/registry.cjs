@@ -448,6 +448,73 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     defaultShouldEnable: (cfg) => cfg?.projectPartitions === 'on' || cfg?.projectPartitions === true,
     cfgSig: (cfg) => (cfg?.projectPartitions === 'on' || cfg?.projectPartitions === true ? 'on' : 'off'),
   }),
+  defineSpec({
+    id: 'wbStream', channelNumber: 30, order: 300, tier: 'addon', topLevelPack: true,
+    label: 'Workbench Text & Process Stream',
+    configKeys: [],
+    files: ['vendor/wb-stream/stream-css.js', 'vendor/wb-stream/stream-client.js'],
+    mountGlobal: '__agPrismWbStream', budgetBytes: 96 * 1024,
+    probeLines: [
+      "hasWbStream: Boolean((window.__agPrismWbStream || globalThis.__agPrismWbStream) && (window.__agPrismWbStream || globalThis.__agPrismWbStream).getStatus?.()?.status !== 'destroyed')",
+      "wbStreamCodeHash: String((window.__agPrismWbStream || globalThis.__agPrismWbStream)?.__prismCodeHash || '')",
+    ],
+    defaultShouldEnable: (cfg) => cfg?.wbStream === 'on' || cfg?.wbStream === true,
+    cfgSig: (cfg) => (cfg?.wbStream === 'on' || cfg?.wbStream === true
+      ? [cfg?.workbenchStyleMode, cfg?.wbStepUnfold, cfg?.wbTurnEndFold, cfg?.wbGridBg, cfg?.wbChatFreeResize, cfg?.wbChatWidth, cfg?.cjkFontScale].join(':')
+      : 'off'),
+  }),
+  defineSpec({
+    id: 'wbSidebarFooter', channelNumber: 31, order: 310, tier: 'addon', topLevelPack: true,
+    label: 'Workbench Sidebar Profile & Folder Badges',
+    configKeys: [],
+    files: ['vendor/wb-sidebar-footer/footer-client.js'],
+    mountGlobal: '__agPrismWbSidebarFooter', budgetBytes: 64 * 1024,
+    probeLines: [
+      "hasWbSidebarFooter: Boolean((window.__agPrismWbSidebarFooter || globalThis.__agPrismWbSidebarFooter) && (window.__agPrismWbSidebarFooter || globalThis.__agPrismWbSidebarFooter).getStatus?.()?.status !== 'destroyed')",
+      "wbSidebarFooterCodeHash: String((window.__agPrismWbSidebarFooter || globalThis.__agPrismWbSidebarFooter)?.__prismCodeHash || '')",
+    ],
+    defaultShouldEnable: (cfg) => (cfg?.wbSidebarFooter === 'on' || cfg?.wbSidebarFooter === true) || (cfg?.wbFolderStatus === 'on' || cfg?.wbFolderStatus === true),
+    cfgSig: (cfg) => `${cfg?.wbSidebarFooter === 'on' || cfg?.wbSidebarFooter === true ? '1' : '0'}:${cfg?.wbFolderStatus === 'on' || cfg?.wbFolderStatus === true ? '1' : '0'}`,
+  }),
+  defineSpec({
+    id: 'wbOverview', channelNumber: 32, order: 320, tier: 'addon', topLevelPack: true,
+    label: 'Workbench Right Overview Cards',
+    configKeys: [],
+    files: ['vendor/wb-overview/overview-client.js'],
+    mountGlobal: '__agPrismWbOverview', budgetBytes: 96 * 1024,
+    probeLines: [
+      "hasWbOverview: Boolean((window.__agPrismWbOverview || globalThis.__agPrismWbOverview) && (window.__agPrismWbOverview || globalThis.__agPrismWbOverview).getStatus?.()?.status !== 'destroyed')",
+      "wbOverviewCodeHash: String((window.__agPrismWbOverview || globalThis.__agPrismWbOverview)?.__prismCodeHash || '')",
+    ],
+    defaultShouldEnable: (cfg) => cfg?.wbOverviewPanel === 'on' || cfg?.wbOverviewPanel === true,
+    cfgSig: (cfg) => (cfg?.wbOverviewPanel === 'on' || cfg?.wbOverviewPanel === true ? 'on' : 'off'),
+  }),
+  defineSpec({
+    id: 'wbWorkspace', channelNumber: 33, order: 330, tier: 'addon', topLevelPack: true,
+    label: 'Workbench Productivity & Projects',
+    configKeys: [],
+    files: ['vendor/wb-workspace/workbench-client.js'],
+    mountGlobal: '__agPrismWbWorkspace', budgetBytes: 128 * 1024,
+    probeLines: [
+      "hasWbWorkspace: Boolean((window.__agPrismWbWorkspace || globalThis.__agPrismWbWorkspace) && (window.__agPrismWbWorkspace || globalThis.__agPrismWbWorkspace).getStatus?.()?.status !== 'destroyed')",
+      "wbWorkspaceCodeHash: String((window.__agPrismWbWorkspace || globalThis.__agPrismWbWorkspace)?.__prismCodeHash || '')",
+    ],
+    defaultShouldEnable: (cfg) => (cfg?.wbInlineUndo === 'on' || cfg?.wbInlineUndo === true) || (cfg?.wbDragMention === 'on' || cfg?.wbDragMention === true) || (cfg?.wbProjects === 'on' || cfg?.wbProjects === true) || (cfg?.wbCustomizations === 'on' || cfg?.wbCustomizations === true),
+    cfgSig: (cfg) => [cfg?.wbInlineUndo, cfg?.wbDragMention, cfg?.wbProjects, cfg?.wbCustomizations].map((v) => (v === 'on' || v === true ? '1' : '0')).join(':'),
+  }),
+  defineSpec({
+    id: 'wbSettingsUi', channelNumber: 34, order: 340, tier: 'addon', topLevelPack: true,
+    label: 'Workbench Suite Settings Extension',
+    configKeys: [],
+    files: ['vendor/wb-settings-ui/settings-ui.js'],
+    mountGlobal: '__agPrismWbSettingsUi', budgetBytes: 64 * 1024,
+    probeLines: [
+      'hasWbSettingsUi: Boolean(window.__agPrismWbSettingsUi || globalThis.__agPrismWbSettingsUi)',
+      "wbSettingsUiCodeHash: String((window.__agPrismWbSettingsUi || globalThis.__agPrismWbSettingsUi)?.__prismCodeHash || '')",
+    ],
+    defaultShouldEnable: (cfg) => cfg?.wbSettingsUi === 'on' || cfg?.wbSettingsUi === true,
+    cfgSig: (cfg) => (cfg?.wbSettingsUi === 'on' || cfg?.wbSettingsUi === true ? 'on' : 'off'),
+  }),
 ]);
 
 // 从唯一真相源自动派生：磁盘缓存键清单、缓存格式映射、Runtime 下沉通道 ID 清单
@@ -556,6 +623,11 @@ function createChannelRegistry({ builders, readConfig }) {
     bindEntry('workbenchEnhancer', builders.shouldEnableWorkbenchEnhancer, builders.buildWorkbenchEnhancerChannelExpression),
     bindEntry('contextMenu', builders.shouldEnableContextMenu, builders.buildContextMenuChannelExpression),
     bindEntry('projectPartitions', builders.shouldEnableProjectPartitions, builders.buildProjectPartitionsExpression),
+    bindEntry('wbStream', builders.shouldEnableWbStream, builders.buildWbStreamExpression, (cfg, opts) => builders.buildWbStreamExpression({ ...(cfg || {}), wbStream: 'on' }, opts)),
+    bindEntry('wbSidebarFooter', builders.shouldEnableWbSidebarFooter, builders.buildWbSidebarFooterExpression, (cfg, opts) => builders.buildWbSidebarFooterExpression({ ...(cfg || {}), wbSidebarFooter: 'on' }, opts)),
+    bindEntry('wbOverview', builders.shouldEnableWbOverview, builders.buildWbOverviewExpression, (cfg, opts) => builders.buildWbOverviewExpression({ ...(cfg || {}), wbOverviewPanel: 'on' }, opts)),
+    bindEntry('wbWorkspace', builders.shouldEnableWbWorkspace, builders.buildWbWorkspaceExpression, (cfg, opts) => builders.buildWbWorkspaceExpression({ ...(cfg || {}), wbInlineUndo: 'on' }, opts)),
+    bindEntry('wbSettingsUi', builders.shouldEnableWbSettingsUi, builders.buildWbSettingsUiExpression, (cfg, opts) => builders.buildWbSettingsUiExpression({ ...(cfg || {}), wbSettingsUi: 'on' }, opts)),
   ]);
 
   const registryById = new Map(CHANNEL_REGISTRY.map((ch) => [ch.id, ch]));

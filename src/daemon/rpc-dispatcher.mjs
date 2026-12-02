@@ -11,6 +11,7 @@ import {
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
   PARTITIONS_BINDING,
+  WORKBENCH_SUITE_BINDING,
   WALLPAPER_MAX_PAYLOAD_BYTES,
   WALLPAPER_ALLOWED_ACTIONS,
   SUGGESTER_MAX_PAYLOAD_BYTES,
@@ -23,6 +24,7 @@ import { readSafeInlineDiff } from './inline-diff-service.mjs';
 import { deliverPeriodicPickerFullToEntry } from './channel-sync-engine.mjs';
 import { buildMetricsBindingReply } from './metrics-delta.mjs';
 import { handleProjectPartitionsBinding } from './project-partitions-rpc.mjs';
+import { handleWorkbenchSuiteBinding } from './workbench-suite-rpc.mjs';
 
 // 统一 Fire-and-Forget 回调派发：强制 returnByValue:false / awaitPromise:false 且表达式末尾 ;void 0，防 V8 Inspector objectId 泄漏
 function sendFireAndForgetEval(session, expr, executionContextId = null, timeoutMs = 0, { rethrow = false } = {}) {
@@ -785,6 +787,9 @@ export class RpcDispatcher {
     }
     if (name === (cdp?.PARTITIONS_BINDING || PARTITIONS_BINDING)) {
       return dispatchProjectPartitionsBinding(this, entry, payload, executionContextId);
+    }
+    if (name === (cdp?.WORKBENCH_SUITE_BINDING || WORKBENCH_SUITE_BINDING)) {
+      return handleWorkbenchSuiteBinding(this, entry, payload, executionContextId, { isTrustedHostContext, sendFireAndForgetEval });
     }
     const handler = STATIC_BINDING_TABLE[name];
     if (typeof handler === 'function') {

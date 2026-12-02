@@ -7,6 +7,7 @@ import {
   USAGE_BINDING,
   INLINE_DIFF_BINDING,
   SIDEBAR_BINDING,
+  WORKBENCH_SUITE_BINDING,
   isEligibleTarget,
 } from './constants.mjs';
 import {
@@ -472,6 +473,7 @@ export class SessionRegistry {
         addUniqueBinding(THOUGHT_BINDING),
         addUniqueBinding(USAGE_BINDING),
         addUniqueBinding(INLINE_DIFF_BINDING),
+        addUniqueBinding(WORKBENCH_SUITE_BINDING, true),
         omniEnabled ? addUniqueBinding(OMNI_BINDING) : null,
         sidebarEnabled ? addUniqueBinding(SIDEBAR_BINDING) : null,
       ].filter(Boolean);

@@ -515,7 +515,7 @@ const fl=gE('context-fill');if(fl?.style)fl.style.width=`${pct}%`;
 gE('context-ring')?.style?.setProperty?.('--used-angle',`${rd(uf*360)}deg`);
 const qGs=Array.isArray(sn?.groups)&&(sn.groups.length||sn.connection!==LE)?(it.lastGroups=sn.groups):it.lastGroups;
 const g=qGrp(qGs,model,gW()),gn=g?.name||g?.id||'',w5=qWin(g?.windows?.['5h']||g?.fiveHour),wW=qWin(g?.windows?.weekly||g?.weekly);
-let s5=!!w5,sW=!!wW;if(qm!=='both'&&w5&&wW){if(wW.r<w5.r)s5=false;else sW=false;}
+let s5=!!w5,sW=!!wW;if(qm!=='both'&&w5&&wW)sW=false;
 const setQ=(chip,id,w0,lbl,vis)=>{
 if(!chip)return;
 if(!w0){chip.hidden=true;rA(chip,DW);rA(chip,'title');sT(id,'—');return;}

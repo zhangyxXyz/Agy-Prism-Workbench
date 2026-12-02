@@ -193,6 +193,11 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
     'workbenchEnhancer',
     'contextMenu',
     'projectPartitions',
+    'wbStream',
+    'wbSidebarFooter',
+    'wbOverview',
+    'wbWorkspace',
+    'wbSettingsUi',
   ];
 
   const descriptors = cdp.getChannelDescriptors();
