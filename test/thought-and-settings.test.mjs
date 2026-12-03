@@ -369,7 +369,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.getAttribute('data-agy-no-translate'), 'true');
     assert.equal(sec.getAttribute('data-antigravity-zh-skip'), '1');
     const allRows = sec.querySelectorAll('[data-ag-cs-row]');
-    assert.equal(allRows.length, 38, 'Must render all 38 setting rows');
+    assert.equal(allRows.length, 37, 'Must render all 37 setting rows');
     const interactionGrp = sec.querySelector('[data-ag-cs-group="interaction"]');
     const interactionRowKeys = interactionGrp.querySelectorAll('[data-ag-cs-row]').map((r) => r.getAttribute('data-ag-cs-row'));
     assert.ok(interactionRowKeys.includes('sidebarNavFold'), 'interaction group must include sidebarNavFold');
@@ -379,9 +379,9 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     const betaGrp = sec.querySelector('[data-ag-cs-group="beta"]');
     assert.ok(betaGrp, 'Beta features group must mount');
     const betaRowKeys = betaGrp.querySelectorAll('[data-ag-cs-row]').map((r) => r.getAttribute('data-ag-cs-row'));
-    assert.deepEqual(betaRowKeys, ['sidebarStudio']);
+    assert.deepEqual(betaRowKeys, []);
 
-    // 2. Toggle omniModule='off' -> linkTarget row dims to 0.55; toggle linkTarget='external'; toggle omniModule='on' -> restores full opacity; toggle sidebarStudio
+    // 2. Toggle omniModule='off' -> linkTarget row dims to 0.55; toggle linkTarget='external'; toggle omniModule='on' -> restores full opacity
     const findSegBtn = (key, val) =>
       sec.querySelectorAll(`button[data-ag-cs-key="${key}"]`).find((b) => b.getAttribute('data-ag-cs-val') === JSON.stringify(val));
     const omniOffBtn = findSegBtn('omniModule', 'off');
@@ -400,13 +400,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(state.omniModule, 'on');
     assert.equal(linkRow.style.opacity, '');
 
-    const sidebarOffBtn = findSegBtn('sidebarStudio', 'off');
-    const sidebarOnBtn = findSegBtn('sidebarStudio', 'on');
-    assert.ok(sidebarOffBtn && sidebarOnBtn, 'sidebarStudio on/off buttons must mount');
-    sidebarOffBtn.click();
-    assert.equal(state.sidebarStudio, 'off');
-    sidebarOnBtn.click();
-    assert.equal(state.sidebarStudio, 'on');
+    assert.equal(findSegBtn('sidebarStudio', 'on'), undefined, 'legacy Beta Chat row must be removed from Beta tab');
 
     const sbFoldOnBtn = findSegBtn('sidebarNavFold', 'on');
     const sbFoldOffBtn = findSegBtn('sidebarNavFold', 'off');
@@ -454,7 +448,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(exportedObj.settings.hostLocalization, 'auto');
     assert.equal(exportedObj.settings.omniModule, 'on');
     assert.equal(exportedObj.settings.linkTarget, 'external');
-    assert.equal(exportedObj.settings.sidebarStudio, 'on');
+    assert.equal(exportedObj.settings.sidebarStudio, 'off');
     assert.equal(exportedObj.thought.stylePreset, 'technical');
     assert.equal(clipboardWrites[0].includes('SECRETKEY123'), false);
     assert.equal(clipboardWrites[0].includes('PRIVATE999'), false);
@@ -696,11 +690,11 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
     assert.equal(foldBody.children.length, 0);
     assert.equal(matchCalls, 0);
 
-    // First click on foldHead lazily constructs all 38 rows and 6 groups
+    // First click on foldHead lazily constructs all 37 rows and 6 groups
     foldHead.click();
     assert.equal(sec.getAttribute('data-open'), '1');
     assert.equal(sec.getAttribute('data-body-built'), '1');
-    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 38);
+    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 37);
     assert.equal(sec.querySelectorAll('.ag-cs-settings-group').length, 6);
     assert.equal(sec.querySelector('button[data-ag-cs-repo-sync]')?.getAttribute('data-tone'), 'secondary');
     assert.equal(sec.querySelector('button[data-ag-cs-update-check]')?.getAttribute('data-tone'), null);

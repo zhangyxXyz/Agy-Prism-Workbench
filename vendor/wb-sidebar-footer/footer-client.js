@@ -399,7 +399,12 @@
           const activeId = st?.conversation?.activeConversationId || st?.conversation?.currentConversationId || '';
           const localViews = st?.conversation?.localLastViewedTimes || {};
           const hasFocus = typeof doc.hasFocus === 'function' ? doc.hasFocus() : true;
-          const sbOwnerFn = typeof G.__agPrismSidebar?.getSessionOwnerMode === 'function' ? G.__agPrismSidebar.getSessionOwnerMode : null;
+          const sbOwnerFn =
+            typeof G.__agPrismWbChat?.getSessionOwnerMode === 'function'
+              ? G.__agPrismWbChat.getSessionOwnerMode
+              : typeof G.__agPrismSidebar?.getSessionOwnerMode === 'function'
+                ? G.__agPrismSidebar.getSessionOwnerMode
+                : null;
           for (const cid of Object.keys(summaries)) {
             const s = summaries[cid];
             if (!s || s.archived || s.annotations?.archived || hasIdx(idxs.archived, cid)) continue;

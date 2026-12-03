@@ -33,6 +33,7 @@ const DEFAULT_WORKBENCH_SUITE_CONFIG = Object.freeze({
   wbDragMention: 'on',
   wbProjects: 'on',
   wbCustomizations: 'on',
+  wbChatMode: 'on',
 });
 
 const ON_OFF_KEYS = new Set([
@@ -52,6 +53,7 @@ const ON_OFF_KEYS = new Set([
   'wbDragMention',
   'wbProjects',
   'wbCustomizations',
+  'wbChatMode',
 ]);
 
 let cachedKey = '';

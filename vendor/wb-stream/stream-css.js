@@ -39,7 +39,7 @@
   const NH = 'body:not([data-has-browser-hole="true"]):not([data-has-drawer-browser-hole="true"])';
   const GH = ':is([data-ag-cs-conv-ripple-host="1"] [data-testid="overview-panel-host"],[data-testid="overview-panel-host"],.agy-home,.ag-prism-chat-home)';
   const SPN = '[data-testid="status-loading-spinner"]';
-  const CSPN = ':is(.ag-wb-tab-dot4,.ag-ov-sub-spin)';
+  const CSPN = ':is(.ag-wb-tab-dot4,.ag-ov-sub-spin,.ag-wb-chat-dot4)';
   const UB = ':is([data-testid="user-message-bubble"],.agy-user-bubble)';
   const CW = ':is([data-ag-code-wrap],[data-testid="planner-response-text"] pre > div,[data-markdown-root] pre > div)';
   const MDT = ':is([data-testid="planner-response-text"],[data-markdown-root],.select-text,.prose,.markdown)';

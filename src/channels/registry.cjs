@@ -514,6 +514,19 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     defaultShouldEnable: (cfg) => cfg?.wbSettingsUi === 'on' || cfg?.wbSettingsUi === true,
     cfgSig: (cfg) => (cfg?.wbSettingsUi === 'on' || cfg?.wbSettingsUi === true ? 'on' : 'off'),
   }),
+  defineSpec({
+    id: 'wbChat', channelNumber: 35, order: 350, tier: 'addon', topLevelPack: true,
+    label: 'Workbench Standalone Chat Mode',
+    configKeys: [],
+    files: ['vendor/wb-chat/chat-client.js'],
+    mountGlobal: '__agPrismWbChat', budgetBytes: 64 * 1024,
+    probeLines: [
+      "hasWbChat: Boolean((window.__agPrismWbChat || globalThis.__agPrismWbChat) && (window.__agPrismWbChat || globalThis.__agPrismWbChat).getStatus?.()?.status !== 'destroyed')",
+      "wbChatCodeHash: String((window.__agPrismWbChat || globalThis.__agPrismWbChat)?.__prismCodeHash || '')",
+    ],
+    defaultShouldEnable: (cfg) => cfg?.wbChatMode === 'on' || cfg?.wbChatMode === true,
+    cfgSig: (cfg) => (cfg?.wbChatMode === 'on' || cfg?.wbChatMode === true ? 'on' : 'off'),
+  }),
 ]);
 
 // 从唯一真相源自动派生：磁盘缓存键清单、缓存格式映射、Runtime 下沉通道 ID 清单
@@ -627,6 +640,7 @@ function createChannelRegistry({ builders, readConfig }) {
     bindEntry('wbOverview', builders.shouldEnableWbOverview, builders.buildWbOverviewExpression, (cfg, opts) => builders.buildWbOverviewExpression({ ...(cfg || {}), wbOverviewPanel: 'on' }, opts)),
     bindEntry('wbWorkspace', builders.shouldEnableWbWorkspace, builders.buildWbWorkspaceExpression, (cfg, opts) => builders.buildWbWorkspaceExpression({ ...(cfg || {}), wbInlineUndo: 'on' }, opts)),
     bindEntry('wbSettingsUi', builders.shouldEnableWbSettingsUi, builders.buildWbSettingsUiExpression, (cfg, opts) => builders.buildWbSettingsUiExpression({ ...(cfg || {}), wbSettingsUi: 'on' }, opts)),
+    bindEntry('wbChat', builders.shouldEnableWbChat, builders.buildWbChatExpression, (cfg, opts) => builders.buildWbChatExpression({ ...(cfg || {}), wbChatMode: 'on' }, opts)),
   ]);
 
   const registryById = new Map(CHANNEL_REGISTRY.map((ch) => [ch.id, ch]));

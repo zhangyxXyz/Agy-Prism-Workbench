@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { createSettingsMiniDom } from './helpers/mini-dom.mjs';
 import { buildOverviewSnapshot, buildOverviewSnapshotAsync, clearOverviewSnapshotCache } from '../vendor/wb-overview/overview-service.mjs';
 import {
   listProjects,
@@ -90,8 +91,8 @@ test('Stage 2: 4-slot font CSS, VS Code paste strip, CJK optical height scale & 
   }
 });
 
-test('Stages 3-6: Ch30-Ch34 channels register in CHANNEL_REGISTRY and guarantee 0 B when off', () => {
-  const ids = ['wbStream', 'wbSidebarFooter', 'wbOverview', 'wbWorkspace', 'wbSettingsUi'];
+test('Stages 3-6: Ch30-Ch35 channels register in CHANNEL_REGISTRY and guarantee 0 B when off', () => {
+  const ids = ['wbStream', 'wbSidebarFooter', 'wbOverview', 'wbWorkspace', 'wbSettingsUi', 'wbChat'];
   for (const id of ids) {
     const ch = cdp.findChannel(id);
     assert.ok(ch, `Channel ${id} must be registered`);
@@ -109,8 +110,9 @@ test('Stages 3-6: Ch30-Ch34 channels register in CHANNEL_REGISTRY and guarantee 
     wbDragMention: 'off',
     wbProjects: 'off',
     wbCustomizations: 'off',
+    wbChatMode: 'off',
   };
-  for (const id of ['wbStream', 'wbSidebarFooter', 'wbOverview', 'wbWorkspace']) {
+  for (const id of ['wbStream', 'wbSidebarFooter', 'wbOverview', 'wbWorkspace', 'wbChat']) {
     const ch = cdp.findChannel(id);
     assert.equal(ch.shouldEnable(offCfg), false, `${id} should be disabled`);
     assert.equal(ch.build(offCfg, { noDiskCache: true }), '', `${id} must compile to 0 B when off`);
@@ -927,4 +929,203 @@ test('Overview inventory paths, safe reveal/open validation, unified hover tip c
     clearOverviewSnapshotCache();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('Ch35 wbChat: standalone Chat mode removes Beta pill, opens outside-of-project on New Chat, filters Code list, and lives under Workbench settings tab', () => {
+  const chatSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-chat/chat-client.js'), 'utf8');
+  const setUiSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-settings-ui/settings-ui.js'), 'utf8');
+
+  assert.equal(/\binnerHTML\b/.test(chatSrc), false, 'wb-chat must not use innerHTML');
+  assert.equal(/:has\(/.test(chatSrc), false, 'wb-chat must not use :has()');
+  assert.match(setUiSrc, /\['wbChatMode'/, 'Workbench settings tab must expose wbChatMode toggle');
+  assert.equal(/sparkRoot/.test(setUiSrc), false, 'Workbench settings tab must remove legacy sparkRoot directory config');
+  assert.equal(/knowledgeRoot/.test(setUiSrc), false, 'Workbench settings tab must remove legacy knowledgeRoot directory config');
+
+  const { doc } = createSettingsMiniDom();
+  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.addEventListener = () => {};
+  doc.removeEventListener = () => {};
+  const origCreate = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = origCreate(tag);
+    el.insertBefore = (node, ref) => {
+      if (node.parentElement) {
+        const prevIdx = node.parentElement.children.indexOf(node);
+        if (prevIdx >= 0) node.parentElement.children.splice(prevIdx, 1);
+      }
+      node.parentElement = el;
+      node.parentNode = el;
+      const idx = ref ? el.children.indexOf(ref) : -1;
+      if (idx >= 0) el.children.splice(idx, 0, node);
+      else el.children.push(node);
+      return node;
+    };
+    Object.defineProperty(el, 'nextSibling', {
+      get() {
+        if (!el.parentElement) return null;
+        const i = el.parentElement.children.indexOf(el);
+        return i >= 0 ? el.parentElement.children[i + 1] || null : null;
+      },
+    });
+    const origQsa = el.querySelectorAll.bind(el);
+    el.querySelectorAll = (sel) => {
+      const m = typeof sel === 'string' ? sel.match(/^a\[href\*="([^"]+)"\]$/) : null;
+      if (m) {
+        return origQsa('a').filter((a) => String(a.getAttribute('href') || '').includes(m[1]));
+      }
+      return origQsa(sel);
+    };
+    el.replaceChildren = (...nodes) => {
+      el.children.length = 0;
+      for (const n of nodes) el.appendChild(n);
+    };
+    el.contains = (target) => {
+      let cur = target;
+      while (cur) {
+        if (cur === el) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+    return el;
+  };
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+  const rootEl = doc.createElement('div');
+  rootEl.id = 'root';
+  doc.body.appendChild(rootEl);
+
+  const nav = doc.createElement('div');
+  nav.setAttribute('role', 'navigation');
+  nav.setAttribute('aria-label', 'Sidebar');
+  const topHeader = doc.createElement('div');
+  const nativeList = doc.createElement('div');
+  nativeList.setAttribute('data-testid', 'conversation-list-sidebar');
+  const codeRow = doc.createElement('div');
+  codeRow.setAttribute('data-testid', 'conversation-row-sidebar');
+  codeRow.setAttribute('data-cascade-id', 'code-1');
+  const chatRow = doc.createElement('div');
+  chatRow.setAttribute('data-testid', 'conversation-row-sidebar');
+  chatRow.setAttribute('data-cascade-id', 'chat-1');
+  const oopGroup = doc.createElement('div');
+  const oopHeader = doc.createElement('div');
+  oopHeader.setAttribute('data-testid', 'project-header-container');
+  const oopLink = doc.createElement('a');
+  oopLink.setAttribute('href', '/?project=outside-of-project');
+  oopHeader.appendChild(oopLink);
+  oopGroup.appendChild(oopHeader);
+  nativeList.appendChild(codeRow);
+  nativeList.appendChild(chatRow);
+  nativeList.appendChild(oopGroup);
+
+  const sep = doc.createElement('div');
+  const footer = doc.createElement('div');
+  footer.id = 'ag-prism-wb-sidebar-footer';
+  nav.appendChild(topHeader);
+  nav.appendChild(nativeList);
+  nav.appendChild(sep);
+  nav.appendChild(footer);
+  doc.body.appendChild(nav);
+
+  const navCalls = [];
+  const fakeStore = {
+    getState: () => ({
+      trajectorySummaries: {
+        summaries: {
+          'code-1': {
+            summary: 'Repo Bug Fix',
+            trajectoryMetadata: { projectId: 'proj-abc', workspaces: [{ workspaceFolderAbsoluteUri: 'file:///e:/repo' }] },
+            lastModifiedTime: { seconds: 1796280000 },
+          },
+          'chat-1': {
+            summary: 'Standalone Question',
+            trajectoryMetadata: { projectId: 'outside-of-project', workspaces: [] },
+            lastModifiedTime: { seconds: 1796284000 },
+          },
+          'chat-arch': {
+            summary: 'Archived Standalone',
+            archived: true,
+            trajectoryMetadata: { projectId: 'outside-of-project', workspaces: [] },
+            lastModifiedTime: { seconds: 1796270000 },
+          },
+          'chat-sub': {
+            summary: 'Subagent',
+            trajectoryMetadata: { projectId: 'outside-of-project', parentConversationId: 'chat-1' },
+          },
+        },
+      },
+      conversation: { localLastViewedTimes: {} },
+    }),
+    subscribe: () => () => {},
+  };
+  const fakeRouter = {
+    state: { location: { pathname: '/c/code-1', search: { project: 'proj-abc' } } },
+    navigate: (opts) => { navCalls.push(opts); },
+    subscribe: () => () => {},
+  };
+  rootEl.__reactFiber$test = {
+    tag: 10,
+    memoizedProps: { value: { store: fakeStore } },
+    sibling: { tag: 10, memoizedProps: { value: fakeRouter } },
+  };
+
+  const sandbox = {
+    document: doc,
+    window: null,
+    globalThis: null,
+    location: { pathname: '/c/code-1', search: '?project=proj-abc' },
+    navigator: { language: 'zh-CN' },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    setTimeout,
+    clearTimeout,
+    URLSearchParams,
+    console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(chatSrc, sandbox);
+
+  const api = sandbox.__agPrismWbChat;
+  assert.ok(api, 'wbChat client must mount on __agPrismWbChat');
+  assert.equal(api.getSessionOwnerMode('chat-1'), 'chat');
+  assert.equal(api.getSessionOwnerMode('code-1'), 'code');
+
+  // Top mode dock: Work | Chat with NO Beta pill
+  const dock = nav.querySelector('[data-testid="prism-wb-chat-mode-dock"]');
+  assert.ok(dock, 'Work/Chat mode dock must mount');
+  const workTabBtn = dock.querySelector('button[data-mode-btn="code"]');
+  const chatTabBtn = dock.querySelector('button[data-mode-btn="chat"]');
+  assert.ok(workTabBtn && chatTabBtn, 'Work & Chat tab buttons must exist');
+  assert.equal((workTabBtn.textContent || '').trim(), 'Work', 'Left tab label must be Work');
+  assert.equal(/beta/i.test(chatTabBtn.textContent || ''), false, 'Chat tab button must not show Beta badge');
+  assert.match(chatSrc, /\.ag-wb-chat-row-wrap\[data-active="1"\]::before/, 'Active Chat row must render left vertical selection bar');
+  assert.match(chatSrc, /\.ag-wb-chat-row-right/, 'Running/unread status must align on the right side matching Work sidebar');
+  assert.match(chatSrc, /\.ag-wb-chat-dot4/, 'Running indicator must use 2x2 dot4 wave matching Work sidebar');
+
+  // Code mode hides standalone rows & outside-of-project group, keeps Code row visible
+  assert.equal(chatRow.classList.contains('ag-wb-chat-row-hidden'), true, 'Code mode must hide standalone chat row');
+  assert.equal(codeRow.classList.contains('ag-wb-chat-row-hidden'), false, 'Code mode must keep Code row visible');
+  assert.equal(oopGroup.classList.contains('ag-wb-chat-group-hidden'), true, 'Code mode must hide outside-of-project group');
+
+  // Switch to Chat mode -> shows New Chat + standalone chats only (no Pure/Spark)
+  chatTabBtn.click();
+  const pane = nav.querySelector('[data-testid="prism-wb-chat-pane"]');
+  assert.equal(pane.getAttribute('data-active'), '1');
+  assert.equal(nativeList.classList.contains('ag-wb-chat-native-hidden'), true);
+  assert.equal(/pure|spark/i.test(pane.textContent || ''), false, 'Chat pane must not contain Pure/Spark');
+  const chatRows = pane.querySelectorAll('.ag-wb-chat-row-wrap');
+  assert.equal(chatRows.length, 2, 'Chat list should include active standalone chat + archived standalone chat (no subagent or code row)');
+
+  // Click "+ 新建对话" -> navigates to native outside-of-project standalone composer
+  const newBtn = pane.querySelector('[data-testid="prism-wb-chat-new-btn"]');
+  assert.ok(newBtn, 'New Chat button must exist');
+  newBtn.click();
+  assert.equal(navCalls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(navCalls[0])), { to: '/', search: { project: 'outside-of-project' } });
+
+  // Clean teardown restores native visibility completely
+  api.destroy();
+  assert.equal(chatRow.classList.contains('ag-wb-chat-row-hidden'), false);
+  assert.equal(oopGroup.classList.contains('ag-wb-chat-group-hidden'), false);
+  assert.equal(nativeList.classList.contains('ag-wb-chat-native-hidden'), false);
+  assert.equal(nav.querySelector('[data-testid="prism-wb-chat-mode-dock"]'), null);
 });

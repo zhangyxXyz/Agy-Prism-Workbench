@@ -371,6 +371,9 @@ export class ChannelOrchestrator {
       (spec.id === 'sidebar' && this._deps.getMethodOverride?.('_isSidebarStudioEnabled')) ||
       this._deps.getMethodOverride?.(`_is${cap}Enabled`);
     if (ov) return Boolean(ov(cfgOverride));
+    if (spec.id === 'sidebar' && !isAutomatedTestRuntime()) {
+      return false;
+    }
     const cdp = this.getCdp();
     const cfg = cfgOverride || (typeof cdp?.readConfig === 'function' ? cdp.readConfig() : null);
     return isSpecEnabledForConfig(cdp, spec, cfg);

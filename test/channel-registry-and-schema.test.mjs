@@ -198,6 +198,7 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
     'wbOverview',
     'wbWorkspace',
     'wbSettingsUi',
+    'wbChat',
   ];
 
   const descriptors = cdp.getChannelDescriptors();

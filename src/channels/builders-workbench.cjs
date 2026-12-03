@@ -219,6 +219,23 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null, bundl
     });
   }
 
+  function shouldEnableWbChat(config = null) {
+    const cfg = resolveSuiteCfg(config);
+    return isOn(cfg.wbChatMode);
+  }
+
+  function buildWbChatExpression(config = null, opts = null) {
+    const cfg = resolveSuiteCfg(config);
+    if (!shouldEnableWbChat(cfg)) return '';
+    return wrapSimpleChannel({
+      channelId: 'wbChat',
+      relFiles: ['vendor/wb-chat/chat-client.js'],
+      globalName: '__agPrismWbChat',
+      cfgSlice: { wbChatMode: cfg.wbChatMode },
+      opts,
+    });
+  }
+
   return {
     shouldEnableWbStream,
     buildWbStreamExpression,
@@ -235,6 +252,9 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null, bundl
     shouldEnableWbSettingsUi,
     buildWbSettingsUiExpression,
     buildWbSettingsUiChannelExpression: buildWbSettingsUiExpression,
+    shouldEnableWbChat,
+    buildWbChatExpression,
+    buildWbChatChannelExpression: buildWbChatExpression,
   };
 }
 

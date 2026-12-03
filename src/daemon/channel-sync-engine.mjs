@@ -605,7 +605,7 @@ export async function runBroadcastConfigRefresh(orch) {
         await orch.services.stopOmniServer();
         if (orch._configSeq !== snapSeq) { restoreAllAcks(); orch._broadcastPending = true; continue; }
       }
-      if (preCfg?.sidebarStudio === 'on') {
+      if (preCfg?.sidebarStudio === 'on' && orch.isChannelEnabled(orch.getRegisteredChannel('sidebar'), preCfg)) {
         await orch.ensureSidebarService().catch(() => null);
         if (orch._configSeq !== snapSeq) { restoreAllAcks(); orch._broadcastPending = true; continue; }
       }

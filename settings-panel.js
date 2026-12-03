@@ -2493,7 +2493,7 @@
             { id: 'interaction', title: U('grpInteraction'), keys: ['composerRestyle', 'placeholderStyle', 'smoothCaret', 'scrollBottomMotion', 'contextMenu', 'codeFont', 'codeLigatures', 'mascot', 'sidebarRestyle', 'sidebarCompact', 'sidebarNavFold'] },
             { id: 'thought', title: U('grpThought'), keys: ['thoughtTranslate', 'thoughtTrigger', 'thoughtView'] },
             { id: 'modules', title: U('groupModules'), keys: ['telemetryModule', 'effortSliderModule', 'effortMemory', 'periodicModelPicker', 'omniModule', 'linkTarget'] },
-            { id: 'beta', title: U('grpBeta'), keys: ['sidebarStudio'] },
+            { id: 'beta', title: U('grpBeta'), keys: [] },
           ];
 
           const buildRow = (r) => {
@@ -2691,7 +2691,7 @@
               sa(bNote, 'data-testid', 'prism-beta-notice');
               ap(grpEl, bNote);
             }
-            ap(grpEl, list);
+            if (grp.keys.length > 0) ap(grpEl, list);
             if (grp.id === 'beta') {
               sgSlot = mkEl('div');
               sa(sgSlot, 'data-testid', K_SG);
