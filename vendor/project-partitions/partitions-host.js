@@ -172,16 +172,21 @@
       }
     }
 
+    let probeNextAt = 0, probeFails = 0;
     function probe() {
       if (store && services && router) {
         bindSubscriptions();
         return true;
       }
+      const now = Date.now();
+      if (now < probeNextAt) return Boolean(store && services);
       const rootEl = doc?.getElementById?.('root') || doc?.body?.firstElementChild;
       const rawFiber = findFiber(rootEl, '__reactContainer$');
       const start = rawFiber?.current || rawFiber?.stateNode?.current || rawFiber;
       if (!start) {
         bindSubscriptions();
+        probeFails = Math.min(4, probeFails + 1);
+        probeNextAt = now + 1500 * (1 << (probeFails - 1));
         return Boolean(store && services);
       }
       const seen = new Set();
@@ -200,6 +205,8 @@
         if (f.sibling) q.push(f.sibling);
       }
       bindSubscriptions();
+      if (store && services && router) { probeFails = 0; probeNextAt = 0; }
+      else { probeFails = Math.min(4, probeFails + 1); probeNextAt = now + 1500 * (1 << (probeFails - 1)); }
       return Boolean(store && services);
     }
 

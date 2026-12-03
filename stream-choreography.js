@@ -1162,14 +1162,19 @@ const h = deOf();
 if (h && isF(on ? h.setAttribute : h.removeAttribute)) tA(h, 'data-ag-cs-stream-active', on);
 T(() => getBus()?.setStreaming?.(on));
 };
+let streamArtifactsDirty = false;
 const syncDualStreamEngine = () => {
 const running = isConvRunning(true), views = running ? findFormalConvViews() : [];
 syncStreamActiveAttr(running && views.length > 0);
 if (!(canStreamMotion() && running) || !views.length) {
+const hadObs = streamRoots.size > 0;
 if (streamObs) { T(() => streamObs.disconnect()); streamRoots.clear(); }
 getBus()?.cancelGroup?.('conv:stream');
+if (!streamArtifactsDirty && !hadObs && !fadeItems.length && !expirableClasses.size) return;
+streamArtifactsDirty = false;
 return flushAllStreamArtifacts(!canStreamMotion());
 }
+streamArtifactsDirty = true;
 const trigByView = [];
 for (const conv of views) {
 const triggers = qsa(conv, S_TKT);

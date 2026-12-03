@@ -212,13 +212,19 @@ export class DaemonLoop {
       reg._browserDiscoverySubscribed
     ) {
       let allHealthyBackoff = true;
+      const now = Date.now();
       for (const entry of reg.sessions.values()) {
+        if (!entry || entry.session?.closed || entry.verifyDirty) {
+          allHealthyBackoff = false;
+          break;
+        }
+        const isSilentAwaitingDom =
+          entry.fsmState === ENTRY_FSM_STATES.AWAITING_DOM &&
+          entry.awaitingDomSince > 0 &&
+          now - entry.awaitingDomSince >= 15000;
         if (
-          !entry ||
-          entry.session?.closed ||
-          entry.verifyDirty ||
-          entry.fsmState !== ENTRY_FSM_STATES.HEALTHY_BACKOFF ||
-          (entry.healthyStreak || 0) < 2
+          !isSilentAwaitingDom &&
+          (entry.fsmState !== ENTRY_FSM_STATES.HEALTHY_BACKOFF || (entry.healthyStreak || 0) < 2)
         ) {
           allHealthyBackoff = false;
           break;
@@ -405,7 +411,11 @@ export class DaemonLoop {
           reg._prevAttachedCount = reg.sessions.size;
           tel.releaseIdle(Boolean(tel.isDisabled()));
           try {
-            upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+            if (typeof upd.checkDiskCoreDriftAndRestartAsync === 'function') {
+              void upd.checkDiskCoreDriftAndRestartAsync({ force: false, reason: 'core-runtime-upgrade' }).catch(() => {});
+            } else {
+              upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+            }
           } catch {}
           return {
             attached: reg.sessions.size,
@@ -463,7 +473,11 @@ export class DaemonLoop {
       } else if (this.timer) {
         rg.maybeSyncShortcuts(false, { hasActivePort: true });
         try {
-          upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+          if (typeof upd.checkDiskCoreDriftAndRestartAsync === 'function') {
+            void upd.checkDiskCoreDriftAndRestartAsync({ force: false, reason: 'core-runtime-upgrade' }).catch(() => {});
+          } else {
+            upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+          }
         } catch {}
       }
 

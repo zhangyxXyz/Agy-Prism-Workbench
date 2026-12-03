@@ -198,6 +198,19 @@ function createBundleCache({
 
     const resolvedCachePath = path.resolve(cachePath);
     stats.lastCachePath = resolvedCachePath;
+    const curSelfStatSig = io.getSelfStatSigSync();
+    if (
+      curMem &&
+      curMem.sig === sig &&
+      curMem.codeHash &&
+      curSelfStatSig &&
+      curMem.selfStatSig === curSelfStatSig &&
+      curMem.cachedPaths &&
+      curMem.cachedPaths.has(resolvedCachePath) &&
+      io.hasChannelCacheFileSync(resolvedCachePath, channelName, opts)
+    ) {
+      return curMem;
+    }
     let computedSourceHash = '';
     const ensureSourceHash = () => {
       if (!computedSourceHash) {
@@ -219,6 +232,7 @@ function createBundleCache({
         curMem.cachedPaths &&
         curMem.cachedPaths.has(resolvedCachePath)
       ) {
+        curMem.selfStatSig = curSelfStatSig;
         return curMem;
       }
       stats.channelDiskHits += 1;
@@ -231,7 +245,7 @@ function createBundleCache({
           ? curMem.cachedPaths
           : new Set();
       cachedPaths.add(resolvedCachePath);
-      const nextMem = { ...restored, sig, sourceHash: hitSourceHash, cachedPaths };
+      const nextMem = { ...restored, sig, sourceHash: hitSourceHash, selfStatSig: curSelfStatSig, cachedPaths };
       updateMem(nextMem);
       return nextMem;
     }
@@ -266,7 +280,7 @@ function createBundleCache({
     } else if (persistChannelsOnlySync(resolvedCachePath, { [channelName]: record }, opts)) {
       cachedPaths.add(resolvedCachePath);
     }
-    const nextMem = { ...assets, sig, sourceHash, cachedPaths };
+    const nextMem = { ...assets, sig, sourceHash, selfStatSig: curSelfStatSig, cachedPaths };
     updateMem(nextMem);
     return nextMem;
   }
@@ -491,6 +505,7 @@ function createBundleCache({
           const bootCfgJson = buildBootCfgJson(codeHash);
           const expr = _warmBaseCache.basePrefix + bootCfgJson + _warmBaseCache.baseSuffix;
           const configHash = io.computeBundleConfigHash(config, getUiSlice());
+          const fastConfigKey = io.computeBundleFastConfigKey(config);
           stats.diskBaseHits += 1;
           stats.lastOutcome = 'warm-base-hit';
           stats.lastCachePath = cachePath;
@@ -506,6 +521,7 @@ function createBundleCache({
             },
             newEntry: {
               configHash,
+              fastConfigKey,
               codeHash,
               bootCfgJson,
               exprSha256: null,

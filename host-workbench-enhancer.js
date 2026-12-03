@@ -892,9 +892,20 @@ return true;
     }
 
     let lastOutModAt = 0, lastOutModRail = null, lastOutModCid = '', lastOutModCnt = -1, lastOutModRes = null;
+    const outlineSnippetCache = new WeakMap();
+    function getCachedPromptSnippet(el, isLast) {
+      if (!isLast && el) {
+        const hit = outlineSnippetCache.get(el);
+        if (hit !== undefined) return hit;
+        const txt = extractPromptSnippet(el);
+        if (txt) outlineSnippetCache.set(el, txt);
+        return txt;
+      }
+      return extractPromptSnippet(el);
+    }
     function collectOutlineModel(navRail) {
       const conv = cl(navRail, S_CV) || findPrimaryConvView(), steps = getMountedUserTurns(conv), now = getNow();
-      const hit = !!(lastOutModRes && lastOutModRail === navRail && lastOutModCid === lastCascadeId && lastOutModCnt === steps.length && now - lastOutModAt < 100);
+      const hit = !!(lastOutModRes && lastOutModRail === navRail && lastOutModCid === lastCascadeId && lastOutModCnt === steps.length && now - lastOutModAt < 350);
       const chapters = hit ? lastOutModRes.chapters : (navRail ? Array.from(qa(navRail, S_NG)).map((btn) => ({ btn, label: String(ga(btn, 'aria-label') || ga(btn, 'data-group-key') || '').trim() })) : []);
       const dots = hit ? lastOutModRes._d : (navRail ? Array.from(qa(navRail, S_NT)) : []), pd = hit ? lastOutModRes._p : dots.map(parseTurnDotMeta);
       let total = hit ? lastOutModRes.totalTurns : 0, actTurn = 0;
@@ -917,7 +928,7 @@ return true;
       if (hit) { for (let i = 0; i < lastOutModRes.items.length; i++) lastOutModRes.items[i].active = i === actIdx; return lastOutModRes; }
       let start = Math.max(1, total - steps.length + 1);
       if (!exact && actTurn > 0 && actIdx >= 0 && steps.length > 0) start = Math.max(1, Math.min(start, actTurn - actIdx));
-      const items = steps.map((el, i) => ({ el, turnNum: exact ? pd[i].turn : start + i, text: extractPromptSnippet(el), active: i === actIdx }));
+      const items = steps.map((el, i) => ({ el, turnNum: exact ? pd[i].turn : start + i, text: getCachedPromptSnippet(el, i === steps.length - 1), active: i === actIdx }));
       lastOutModRail = navRail; lastOutModCid = lastCascadeId; lastOutModCnt = steps.length; lastOutModAt = now;
       return (lastOutModRes = { totalTurns: Math.max(total, items.length), chapters, items, _d: dots, _p: pd, _e: exact });
     }
@@ -1283,9 +1294,10 @@ else cancelScrollGlide();
       if (!q || !inner || inner.isConnected === false) return false;
       const raw = q.style?.minHeight;
       if (!raw || !raw.endsWith('px')) return false;
-      const minH = parseFloat(raw), vpH = vp.clientHeight || 0;
+      const bus = getDomBus();
+      const minH = parseFloat(raw), vpH = bus?.getSize?.(vp)?.height || vp.clientHeight || 0;
       if (!Number.isFinite(minH) || minH <= 0 || vpH <= 0) return false;
-      const innerH = innerHHint > 0 ? innerHHint : (inner.offsetHeight || 0);
+      const innerH = innerHHint > 0 ? innerHHint : (bus?.getSize?.(inner)?.height || inner.offsetHeight || 0);
       if (innerH <= 0 || minH - innerH < Math.min(120, Math.round(vpH * 0.25))) return false;
       mut(() => { q.style.minHeight = ''; });
       stats.healedScrollFloors++;

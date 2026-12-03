@@ -730,10 +730,15 @@
       tabBtn.appendChild(kbd);
       overlay.appendChild(tabBtn);
       host.setAttribute(GHOST_ACTIVE_ATTR, '1');
-      try {
-        const neededH = Math.min(104, Math.max(40, (overlay.offsetHeight || 22) + 14));
-        host.style?.setProperty?.('--ag-prism-ghost-min-h', `${neededH}px`);
-      } catch {}
+      const applyGhostMinH = () => {
+        try {
+          if (!overlay.isConnected || !host.isConnected) return;
+          const neededH = Math.min(104, Math.max(40, (overlay.offsetHeight || 22) + 14));
+          host.style?.setProperty?.('--ag-prism-ghost-min-h', `${neededH}px`);
+        } catch {}
+      };
+      if (typeof win?.requestAnimationFrame === 'function') win.requestAnimationFrame(applyGhostMinH);
+      else applyGhostMinH();
       lastOverlayHost = host; lastOverlaySig = nextSig;
       drainMutObserver();
       return true;
@@ -1185,7 +1190,7 @@ if (sawRootAttr) syncOverlayForActiveCascade();
 };
 const obsOpts = {
 childList: true, subtree: true, attributes: true,
-attributeFilter: 'data-cascade-id|data-ag-cs-row-running|data-ag-cs-lang|data-ag-prism-lang|data-ag-pp-open|data-ag-cs-model-menu|hidden|class|data-op-thought-state'.split('|'),
+attributeFilter: 'data-cascade-id|data-ag-cs-row-running|data-ag-cs-lang|data-ag-prism-lang|data-ag-pp-open|data-ag-cs-model-menu|hidden|data-op-thought-state'.split('|'),
 };
 if (domBus?.subscribe) mutObserver = { disconnect: domBus.subscribe('suggester-dom', onMut, { doc, win, priority: 'low', observeOptions: obsOpts }) };
 else { mutObserver = new win.MutationObserver(onMut); mutObserver.observe(doc.documentElement, obsOpts); }

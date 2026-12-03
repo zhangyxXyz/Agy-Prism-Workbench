@@ -417,8 +417,8 @@
     ':is(html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light)) .ag-prism-switch[data-checked="1"]::after{background:#ffffff}',
     '.ag-prism-policy-empty{font-size:11.5px;color:var(--ag-sb-dim);padding:4px}',
     'html[data-ag-cs-motion="off"] .ag-prism-aura-orb,html[data-ag-cs-motion="off"] .ag-prism-vessel-halo,html[data-ag-cs-motion="off"] .ag-prism-vessel-halo::after,html[data-ag-cs-motion="off"] .ag-prism-sb-spin,html[data-ag-cs-motion="off"] .ag-prism-sb-dot,html[data-ag-cs-motion="off"] .ag-prism-chat-pane,html[data-ag-cs-motion="off"] .ag-prism-hero-head,html[data-ag-cs-motion="off"] .ag-prism-vessel-wrap,html[data-ag-cs-motion="off"] [data-ag-prism-canvas-fade],html[data-ag-cs-motion="off"] .ag-prism-code-returning,html[data-ag-cs-motion="off"] .ag-prism-modal-backdrop,html[data-ag-cs-motion="off"] .ag-prism-modal{animation:none!important;transition:none!important}',
-    'html[data-ag-cs-style][data-ag-cs-win-blur="1"]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-perf-mode="eco"]) .ag-prism-vessel-halo::after,html[data-ag-cs-style][data-ag-cs-win-blur="1"]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-perf-mode="eco"]) :is(.ag-prism-aura-orb,.ag-prism-sb-spin,.ag-prism-sb-dot){animation-play-state:paused!important}',
-    'html[data-ag-cs-style]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) :is(.ag-prism-sidebar-popover,.ag-prism-chat-policy-chip){backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--ag-sb-container)!important;opacity:.98}',
+    'html[data-ag-cs-style][data-ag-cs-blur-p="1"] .ag-prism-vessel-halo::after,html[data-ag-cs-style][data-ag-cs-blur-p="1"] .ag-prism-aura-orb,html[data-ag-cs-style][data-ag-cs-blur-p="1"] .ag-prism-sb-spin,html[data-ag-cs-style][data-ag-cs-blur-p="1"] .ag-prism-sb-dot{animation-play-state:paused!important}',
+    'html[data-ag-cs-style]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) .ag-prism-sidebar-popover,html[data-ag-cs-style]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) .ag-prism-chat-policy-chip{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--ag-sb-container)!important;opacity:.98}',
   ].join('');
 
   let brandUidSeq = 1;
@@ -592,7 +592,9 @@
         style.setAttribute(ROOT_ATTR, '1');
         parent.appendChild(style);
       }
-      const cssWithPh = CLIENT_CSS + `:root{--ag-sb-ph-pure:${JSON.stringify(T('phAskShort'))};--ag-sb-ph-spark:${JSON.stringify(T('phSpark'))}}`;
+      const rawCss = CLIENT_CSS + `:root{--ag-sb-ph-pure:${JSON.stringify(T('phAskShort'))};--ag-sb-ph-spark:${JSON.stringify(T('phSpark'))}}`;
+      const cssMgr = typeof globalThis !== 'undefined' ? globalThis.__agPrismCssMgr : typeof window !== 'undefined' ? window.__agPrismCssMgr : null;
+      const cssWithPh = typeof cssMgr?.expandCss === 'function' ? cssMgr.expandCss(rawCss) : rawCss;
       if (style.textContent !== cssWithPh) {
         style.textContent = cssWithPh;
       }
@@ -5477,6 +5479,17 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       schemaVersion: 2,
       sync,
       destroy,
+      getSessionOwnerMode: (cid) => (
+        typeof cid === 'string' &&
+        cid &&
+        snapshot &&
+        snapshot.assignments &&
+        Object.prototype.hasOwnProperty.call(snapshot.assignments, cid) &&
+        snapshot.assignments[cid] &&
+        snapshot.assignments[cid].mode === 'chat'
+          ? 'chat'
+          : 'code'
+      ),
       getState: () => ({
         engaged: host.engaged,
         circuitTripped: host.circuitTripped,

@@ -4634,3 +4634,130 @@ test('host-i18n exempts [data-testid="commentable-content"] right-side file view
     inst.destroy();
   }
 });
+
+test('host-i18n flush survives domBus cancelGroup("conv:") & external cancelTask without rafId deadlock, and translates title-menu-bar dropdowns immediately', async () => {
+  const domBusMod = require('../src/runtime/dom-bus.js');
+  const dict = {
+    exact: {
+      Workspace: '工作区',
+      View: '视图',
+      Window: '窗口',
+      Minimize: '最小化',
+      Maximize: '最大化',
+      Close: '关闭',
+      'New Conversation': '新建会话',
+      Automations: '自动化',
+    },
+    patterns: [],
+  };
+  const env = createTestEnv(1000);
+  const bus = domBusMod.createInstance(env.doc, env.win);
+  env.win.__agDomBus = bus;
+  env.win.__agPrismDomBus = bus;
+
+  // 1) Mount with >160 nodes so initial scan overflows into pendingNodes -> schedules domBus flush
+  const titleBar = env.makeEl('div', { attrs: { 'data-testid': 'title-menu-bar' } });
+  const winWrap = env.makeEl('div', { className: 'relative' });
+  const winBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'Window' });
+  winWrap.append(winBtn);
+  titleBar.append(winWrap);
+  env.doc.body.append(titleBar);
+
+  for (let i = 0; i < 180; i++) {
+    env.doc.body.append(env.makeEl('div', { text: 'filler-' + i }));
+  }
+  const tailBtn = env.makeEl('button', { text: 'New Conversation' });
+  const tailBtn2 = env.makeEl('button', { text: 'Automations' });
+  env.doc.body.append(tailBtn, tailBtn2);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict,
+    mode: 'on',
+    nowFn: env.nowFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+  });
+
+  try {
+    // Simulate conversation switch calling cancelGroup('conv:') mid-flight
+    bus.cancelGroup('conv:');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(tailBtn.textContent, '新建会话', 'cancelGroup("conv:") must NEVER cancel or deadlock host-i18n:flush');
+    assert.equal(tailBtn2.textContent, '自动化', 'All deferred pendingNodes must drain after cancelGroup("conv:")');
+
+    // Simulate external cancellation of host-i18n:flush -> must self-heal and never deadlock rafId
+    const lateBtn = env.makeEl('button', { text: 'Workspace' });
+    env.doc.body.append(lateBtn);
+    env.flushObservers();
+    bus.cancelTask('host-i18n:flush');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(lateBtn.textContent, '工作区', 'Explicit cancelTask("host-i18n:flush") must self-heal rafId and finish draining');
+
+    // 2) Dropdown appended directly inside [data-testid="title-menu-bar"] .relative translates synchronously without hover
+    const dropdown = env.makeEl('div', { className: 'absolute top-full' });
+    const m1 = env.makeEl('button', { text: 'Minimize' });
+    const m2 = env.makeEl('button', { text: 'Maximize' });
+    const m3 = env.makeEl('button', { text: 'Close' });
+    dropdown.append(m1, m2, m3);
+    winWrap.append(dropdown);
+    env.flushObservers();
+    assert.equal(m1.textContent, '最小化', 'Title menu dropdown Minimize must translate synchronously without hover');
+    assert.equal(m2.textContent, '最大化', 'Title menu dropdown Maximize must translate synchronously without hover');
+    assert.equal(m3.textContent, '关闭', 'Title menu dropdown Close must translate synchronously without hover');
+  } finally {
+    inst.destroy();
+    bus.dispose(env.doc, env.win);
+  }
+});
+
+test('host-i18n auto mode never false-yields on Prism Workbench Suite (ag-ov-/ag-wb-/ag-sb-, data-ag-prism-owned) or Chinese background-task-row / agy-aux-tab buttons', () => {
+  const env = createTestEnv(1000);
+  const dict = { exact: { Workspace: '工作区', View: '视图', Window: '窗口', Terminal: '终端', Files: '文件', Settings: '设置' }, patterns: [] };
+
+  // Pre-existing Workbench Suite Chinese shortcut buttons + Chinese background task buttons
+  const ovFiles = env.makeEl('button', { attrs: { 'data-testid': 'overview-panel-row-files' } });
+  ovFiles.append(env.makeEl('span', { className: 'ag-ov-tile-lbl', attrs: { 'data-ag-prism-owned': '1' }, text: '文件' }));
+  const ovTerm = env.makeEl('button', { attrs: { 'data-testid': 'overview-panel-row-terminal' } });
+  ovTerm.append(env.makeEl('span', { className: 'ag-ov-tile-lbl', text: '终端' }));
+  const wbBtn = env.makeEl('button', { className: 'ag-wb-tab', text: '项目' });
+  const bgRow1 = env.makeEl('button', { attrs: { 'data-testid': 'background-task-row' }, text: '运行全量测试' });
+  const bgRow2 = env.makeEl('button', { attrs: { 'data-testid': 'background-task-row' }, text: '检查实机性能' });
+  const auxTab = env.makeEl('div', { className: 'agy-aux-tab' });
+  auxTab.append(env.makeEl('button', { text: '运行门禁检查' }));
+
+  const wsBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'Workspace' });
+  const viewBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'View' });
+  const winBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'Window' });
+  env.doc.body.append(ovFiles, ovTerm, wbBtn, bgRow1, bgRow2, auxTab, wsBtn, viewBtn, winBtn);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict,
+    mode: 'auto',
+    nowFn: env.nowFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+    rafFn: env.rafFn,
+    cancelRafFn: env.cancelRafFn,
+  });
+  try {
+    // Also simulate delayed Layer 2b insertion of Workbench Suite Chinese buttons within 1200ms
+    const lateOv = env.makeEl('button', { className: 'ag-ov-card-btn', text: '终端' });
+    const lateBg = env.makeEl('button', { attrs: { 'data-testid': 'background-task-row' }, text: '设置检查' });
+    env.doc.body.append(lateOv, lateBg);
+    env.flushObservers();
+    env.advanceTime(1250);
+
+    const st = inst.getStatus();
+    assert.equal(st.active, true, 'auto mode must stay active (no false yield on Prism Workbench Suite / background tasks)');
+    assert.equal(st.yielded, false);
+    assert.equal(wsBtn.textContent, '工作区');
+    assert.equal(viewBtn.textContent, '视图');
+    assert.equal(winBtn.textContent, '窗口');
+  } finally {
+    inst.destroy();
+  }
+});

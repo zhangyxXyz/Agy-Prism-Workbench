@@ -355,7 +355,7 @@ function createCh1Templates({
           (s.parentNode != r || (!z && r.lastElementChild != s)) && r.appendChild(s);
         };
         const m = {
-          cssHash: k, singlePack: !0, _disposed: !1,
+          cssHash: k, singlePack: !0, _disposed: !1, expandCss: X,
           sync() {
             if (m._disposed) return m;
             const z = a(); m.mode = z ? 'adopted' : 'style'; m.activeKeys = ['all']; m.activeBytes = c.length;

@@ -844,7 +844,7 @@
       };
     };
 
-    let glState = null, glContextLost = false, lastScaleSig = '';
+    let glState = null, glContextLost = false, lastScaleSig = '', lastWaveUploaded = false, lastWaveFlat = false;
     let scaleCanvas = null, scaleCtx = null;
     const glCanvas = canvas;
     let fbCanvas = null;
@@ -937,7 +937,7 @@
 
     const onGlLost = (ev) => {
       if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
-      glContextLost = true; glState = null; dirtyRender = true; lastScaleSig = '';
+      glContextLost = true; glState = null; dirtyRender = true; lastScaleSig = ''; lastWaveUploaded = false; lastWaveFlat = false;
       ensure2dFallback();
       if (typeof options.onWake === 'function') { try { options.onWake(); } catch {} }
     };
@@ -1387,8 +1387,11 @@
           bubArr[i * 4] = b.x; bubArr[i * 4 + 1] = b.y; bubArr[i * 4 + 2] = b.r; bubArr[i * 4 + 3] = b.alpha;
           bubShapeArr[i * 2] = b.aspect || 1.0; bubShapeArr[i * 2 + 1] = 0;
         }
+        let waveMoved = !lastWaveUploaded;
         for (let j = 0; j < WAVE_NODES; j++) {
-          const norm = Math.max(0, Math.min(1, (phys.waveH[j] + 16) * (1 / 32)));
+          const wh = phys.waveH[j];
+          if (wh > 0.002 || wh < -0.002) waveMoved = true;
+          const norm = Math.max(0, Math.min(1, (wh + 16) * (1 / 32)));
           const q = (norm * 65535 + 0.5) | 0;
           const o = j << 2;
           waveTexBuf[o] = (q >> 8) & 255;
@@ -1399,10 +1402,14 @@
         if (waveTex) {
           gl.activeTexture?.(gl.TEXTURE0 || 0x84c0);
           gl.bindTexture?.(gl.TEXTURE_2D || 0x0de1, waveTex);
-          if (typeof gl.texSubImage2D === 'function') {
-            gl.texSubImage2D(gl.TEXTURE_2D || 0x0de1, 0, 0, 0, WAVE_NODES, 1, gl.RGBA || 0x1908, gl.UNSIGNED_BYTE || 0x1401, waveTexBuf);
-          } else if (typeof gl.texImage2D === 'function') {
-            gl.texImage2D(gl.TEXTURE_2D || 0x0de1, 0, gl.RGBA || 0x1908, WAVE_NODES, 1, 0, gl.RGBA || 0x1908, gl.UNSIGNED_BYTE || 0x1401, waveTexBuf);
+          if (waveMoved || !lastWaveFlat) {
+            if (typeof gl.texSubImage2D === 'function') {
+              gl.texSubImage2D(gl.TEXTURE_2D || 0x0de1, 0, 0, 0, WAVE_NODES, 1, gl.RGBA || 0x1908, gl.UNSIGNED_BYTE || 0x1401, waveTexBuf);
+            } else if (typeof gl.texImage2D === 'function') {
+              gl.texImage2D(gl.TEXTURE_2D || 0x0de1, 0, gl.RGBA || 0x1908, WAVE_NODES, 1, 0, gl.RGBA || 0x1908, gl.UNSIGNED_BYTE || 0x1401, waveTexBuf);
+            }
+            lastWaveUploaded = true;
+            lastWaveFlat = !waveMoved;
           }
         }
         const sSig = `${st.isDark ? 1 : 0}|${st.accentTone}|${st.critical ? 1 : 0}|${st.maxTokens}|${snap.fill >= 0.238 ? 1 : 0}${snap.fill >= 0.488 ? 1 : 0}${snap.fill >= 0.738 ? 1 : 0}|${targetW}x${targetH}`;

@@ -94,9 +94,9 @@
     'html[data-ag-cs-style][data-ag-cs-sidebar="on"][data-ag-cs-sidebar-compact="on"] .ag-prism-part-proj-btn{min-height:24px;height:24px;padding-top:1px;padding-bottom:1px;}',
     'html[data-ag-cs-style][data-ag-cs-sidebar="on"][data-ag-cs-sidebar-compact="on"] .ag-prism-part-conv-row{min-height:25px;padding-top:3px;padding-bottom:3px;}',
     'html[data-ag-cs-style][data-ag-cs-sidebar-collapsed="1"] .ag-prism-partitions-root{display:none !important;}',
-    '@media (prefers-reduced-motion:reduce){.ag-prism-part-popup,.ag-prism-part-dialog,.ag-prism-part-grid,.ag-prism-part-spinner span{animation:none !important;transition:none !important;}}',
-    'html[data-ag-cs-style][data-ag-cs-motion="off"] :is(.ag-prism-part-popup,.ag-prism-part-dialog,.ag-prism-part-grid,.ag-prism-part-spinner span){animation:none !important;transition:none !important;}',
-    'html[data-ag-cs-style][data-ag-cs-perf-mode="performance"][data-ag-cs-win-blur="1"] .ag-prism-part-spinner span{animation-play-state:paused !important;}',
+    '@media (prefers-reduced-motion:reduce){.ag-prism-part-popup,.ag-prism-part-dialog,.ag-prism-part-grid,.ag-prism-part-spinner-dot{animation:none !important;transition:none !important;}}',
+    'html[data-ag-cs-style][data-ag-cs-motion="off"] .ag-prism-part-popup,html[data-ag-cs-style][data-ag-cs-motion="off"] .ag-prism-part-dialog,html[data-ag-cs-style][data-ag-cs-motion="off"] .ag-prism-part-grid,html[data-ag-cs-style][data-ag-cs-motion="off"] .ag-prism-part-spinner-dot{animation:none !important;transition:none !important;}',
+    'html[data-ag-cs-style][data-ag-cs-blur-p="1"] .ag-prism-part-spinner-dot{animation-play-state:paused !important;}',
   ].join('\n');
 
   const I18N_KEYS = [
@@ -224,7 +224,7 @@
   function buildRunningDots(doc) {
     const wrap = el(doc, 'span', 'ag-prism-part-spinner', null, { 'aria-hidden': 'true', 'data-testid': 'status-loading-spinner' });
     for (const d of ['0s', '-1.05s', '-0.35s', '-0.7s']) {
-      const dot = el(doc, 'span', null, null, { 'data-agent-state-dot': '' });
+      const dot = el(doc, 'span', 'ag-prism-part-spinner-dot', null, { 'data-agent-state-dot': '' });
       dot.style.animationDelay = d;
       wrap.appendChild(dot);
     }

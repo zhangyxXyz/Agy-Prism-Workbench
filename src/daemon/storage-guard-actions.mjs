@@ -463,7 +463,10 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     let liveSummaries = null;
     let visibleMainIds = [];
     let pageSubagents = [];
-    const existingIdx = arch.loadCatalogIndex(archiveDir);
+    const existingIdx =
+      typeof arch.loadCatalogIndexAsync === 'function'
+        ? await arch.loadCatalogIndexAsync(archiveDir)
+        : arch.loadCatalogIndex(archiveDir);
     const parsedUpdatedAt = existingIdx?.updatedAt ? Date.parse(existingIdx.updatedAt) : NaN;
     const idxAgeMs = Number.isFinite(parsedUpdatedAt) ? Math.max(0, now - parsedUpdatedAt) : Infinity;
     const mustRefreshIndex =

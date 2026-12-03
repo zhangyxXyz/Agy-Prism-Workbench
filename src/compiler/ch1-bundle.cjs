@@ -87,7 +87,7 @@ function createCh1Compiler({
   }
 
   // Unified Bundle-Level Shared String & Member-Property Pool Compiler
-  function compileUnifiedBundle() {
+  function compileUnifiedBundle(keepPartMap = false) {
     const partNames = getEffectiveBundlePartNames();
     const partMeta = [];
     const sigParts = [];
@@ -104,7 +104,7 @@ function createCh1Compiler({
     }
 
     const totalSig = sigParts.join(';');
-    if (_unifiedBundleCache.sig === totalSig) {
+    if (_unifiedBundleCache.sig === totalSig && (!keepPartMap || _unifiedBundleCache.partCodeByName.size > 0)) {
       return _unifiedBundleCache;
     }
     if (stats) stats.compileUnifiedRuns += 1;
@@ -232,7 +232,7 @@ function createCh1Compiler({
       if (pIdx === compiledParts.length - 1) {
         finalPartCode += '\ndelete globalThis.__agSP;delete globalThis.__agM;';
       }
-      partCodeByName.set(cp.partName, finalPartCode);
+      if (keepPartMap) partCodeByName.set(cp.partName, finalPartCode);
       orderedCodes.push(finalPartCode);
     }
 
@@ -249,7 +249,7 @@ function createCh1Compiler({
       try {
         const diskRaw = fs.readFileSync(fullPath, 'utf8');
         if (diskRaw === rawSource) {
-          const unified = compileUnifiedBundle();
+          const unified = compileUnifiedBundle(true);
           if (unified.partCodeByName.has(normName)) {
             return unified.partCodeByName.get(normName);
           }

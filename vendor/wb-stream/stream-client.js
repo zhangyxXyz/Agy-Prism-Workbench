@@ -25,7 +25,7 @@
 
   let activeCfg = null;
   let destroyed = false;
-  let mo = null;
+  let mo = null, busUnsub = null;
   let passTimer = null;
   let isMutating = false;
   let edgeLeft = null;
@@ -40,6 +40,16 @@
   let lastAutoScrollCid = '';
   let burstTimerA = null;
   let burstTimerB = null;
+  let cachedScroller = null;
+  let cachedMainBody = null;
+  let lastOvPanelRef = null;
+  let lastTogglePressed = '';
+  let ovLayoutDirty = true;
+  let fullInlinePass = true;
+  let lastInlineConvCid = '';
+  let ro = null;
+  let roMainBody = null;
+  let roOvPanel = null;
 
   const unfoldedBtns = new WeakSet();
   const foldedTurns = new WeakMap();
@@ -63,6 +73,7 @@
     de.setAttribute('data-ag-cs-wb-stream', '1');
     const styleMode = cfg?.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
     de.setAttribute('data-ag-wb-style', styleMode);
+    G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, styleMode === 'craft');
     if (isOn(cfg, 'wbGridBg', false)) de.setAttribute('data-ag-cs-wb-grid', '1');
     else de.removeAttribute('data-ag-cs-wb-grid');
 
@@ -79,10 +90,39 @@
   }
 
   function getChatMessageScroller(doc) {
+    if (cachedScroller && cachedScroller.isConnected) return cachedScroller;
     const d = doc || getDoc();
     if (!d) return null;
     const msgCol = d.querySelector('[data-testid="conversation-view"] div.mx-auto[style*="--max-conversation-width"], div.mx-auto[style*="--max-conversation-width"]');
-    return (msgCol && msgCol.parentElement) || null;
+    cachedScroller = (msgCol && msgCol.parentElement) || null;
+    return cachedScroller;
+  }
+
+  function getMainBody(doc) {
+    if (cachedMainBody && cachedMainBody.isConnected) return cachedMainBody;
+    const d = doc || getDoc();
+    cachedMainBody = d ? d.querySelector('[data-main-content-body]') : null;
+    return cachedMainBody;
+  }
+
+  function syncResizeObservers(mainBody, ovPanel) {
+    if (typeof ResizeObserver !== 'function') return;
+    if (!ro) {
+      ro = new ResizeObserver(() => {
+        ovLayoutDirty = true;
+        schedulePass();
+      });
+    }
+    if (roMainBody !== mainBody) {
+      if (roMainBody) try { ro.unobserve(roMainBody); } catch {}
+      roMainBody = mainBody || null;
+      if (roMainBody) try { ro.observe(roMainBody); } catch {}
+    }
+    if (roOvPanel !== ovPanel) {
+      if (roOvPanel) try { ro.unobserve(roOvPanel); } catch {}
+      roOvPanel = ovPanel || null;
+      if (roOvPanel) try { ro.observe(roOvPanel); } catch {}
+    }
   }
 
   function isScrollerAtBottom(sc) {
@@ -141,7 +181,13 @@
     if (!target || !target.closest) return;
     const btn = target.closest('button');
     if (btn) {
-      if (btn.getAttribute('data-testid') === 'send-button') {
+      const tid = btn.getAttribute('data-testid') || '';
+      if (tid === 'toggle-overview-panel') {
+        ovLayoutDirty = true;
+        schedulePass();
+        return;
+      }
+      if (tid === 'send-button') {
         userManualScrollUp = false;
         return;
       }
@@ -258,18 +304,30 @@
   }
 
   function polishInlinePills(doc) {
-    const pills = doc.querySelectorAll('[data-testid="planner-response-text"] :not(pre) > code, [data-testid="planner-response-text"] bdi.context-scope-mention');
-    for (let i = 0; i < pills.length; i++) {
-      const pill = pills[i];
-      if (processedInlineNodes.has(pill)) continue;
-      processedInlineNodes.add(pill);
-      const prev = pill.previousSibling;
-      if (prev && prev.nodeType === 3 && prev.nodeValue && prev.nodeValue.endsWith(' ') && CJK_CHAR_RE.test(prev.nodeValue.slice(-2, -1))) {
-        prev.nodeValue = `${prev.nodeValue.slice(0, -1)}${WORD_JOINER}`;
-      }
-      const next = pill.nextSibling;
-      if (next && next.nodeType === 3 && next.nodeValue && next.nodeValue.startsWith(' ') && CJK_CHAR_RE.test(next.nodeValue.slice(1, 2))) {
-        next.nodeValue = `${WORD_JOINER}${next.nodeValue.slice(1)}`;
+    const cid = extractConvId();
+    if (cid !== lastInlineConvCid) {
+      lastInlineConvCid = cid;
+      fullInlinePass = true;
+      cachedScroller = null;
+    }
+    const blocks = doc.querySelectorAll('[data-testid="planner-response-text"]');
+    if (!blocks.length) return;
+    const startIdx = fullInlinePass ? 0 : Math.max(0, blocks.length - 3);
+    fullInlinePass = false;
+    for (let b = startIdx; b < blocks.length; b++) {
+      const pills = blocks[b].querySelectorAll(':not(pre) > code, bdi.context-scope-mention');
+      for (let i = 0; i < pills.length; i++) {
+        const pill = pills[i];
+        if (processedInlineNodes.has(pill)) continue;
+        processedInlineNodes.add(pill);
+        const prev = pill.previousSibling;
+        if (prev && prev.nodeType === 3 && prev.nodeValue && prev.nodeValue.endsWith(' ') && CJK_CHAR_RE.test(prev.nodeValue.slice(-2, -1))) {
+          prev.nodeValue = `${prev.nodeValue.slice(0, -1)}${WORD_JOINER}`;
+        }
+        const next = pill.nextSibling;
+        if (next && next.nodeType === 3 && next.nodeValue && next.nodeValue.startsWith(' ') && CJK_CHAR_RE.test(next.nodeValue.slice(1, 2))) {
+          next.nodeValue = `${WORD_JOINER}${next.nodeValue.slice(1)}`;
+        }
       }
     }
   }
@@ -364,14 +422,23 @@
     dragState = null;
   }
 
-  function updateOverviewAvoidance(doc) {
-    const mainBody = doc.querySelector('[data-main-content-body]');
+  function updateOverviewAvoidance(doc, force = false) {
+    const mainBody = getMainBody(doc);
     const ovPanel = doc.querySelector('[data-testid="overview-panel"]');
+    syncResizeObservers(mainBody, ovPanel);
+    const toggleBtn = doc.querySelector('button[data-testid="toggle-overview-panel"]');
+    const curPressed = toggleBtn ? String(toggleBtn.getAttribute('aria-pressed') || '') : '';
+    if (ovPanel !== lastOvPanelRef || curPressed !== lastTogglePressed) {
+      lastOvPanelRef = ovPanel;
+      lastTogglePressed = curPressed;
+      ovLayoutDirty = true;
+    }
+    if (!force && !ovLayoutDirty) return;
+    ovLayoutDirty = false;
     let rawInset = 0;
     let extraInset = 0;
     try {
-      const toggleBtn = doc.querySelector('button[data-testid="toggle-overview-panel"]');
-      const closed = toggleBtn && toggleBtn.getAttribute('aria-pressed') === 'false';
+      const closed = curPressed === 'false';
       if (!closed && mainBody && ovPanel && ovPanel.offsetWidth > 60) {
         const cs = getComputedStyle(ovPanel);
         const visible = cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && !ovPanel.closest('[aria-hidden="true"],[data-state="closed"]');
@@ -409,17 +476,27 @@
   }
 
   function onWinResize() {
+    ovLayoutDirty = true;
     schedulePass();
+  }
+
+  function onVisibilityChange() {
+    const doc = getDoc();
+    if (doc && !doc.hidden && !destroyed) {
+      ovLayoutDirty = true;
+      schedulePass();
+    }
   }
 
   function runPass() {
     passTimer = null;
     if (destroyed || !activeCfg || isMutating) return;
     const doc = getDoc();
-    if (!doc) return;
+    if (!doc || doc.hidden) return;
     isMutating = true;
     try {
-      updateOverviewAvoidance(doc);
+      G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, activeCfg?.workbenchStyleMode !== 'cyber');
+      updateOverviewAvoidance(doc, false);
       ensureResizeEdges(doc);
       syncStepUnfold(doc);
       syncTurnEndFold(doc);
@@ -447,9 +524,11 @@
     G.__agPrismWbStreamCss?.ensureStyle?.(doc, activeCfg);
     applyRootAttributes(doc, activeCfg);
     ensureResizeEdges(doc);
-    updateOverviewAvoidance(doc);
+    ovLayoutDirty = true;
+    updateOverviewAvoidance(doc, true);
     if (!resizeBound && typeof window !== 'undefined') {
       window.addEventListener('resize', onWinResize);
+      doc.addEventListener('visibilitychange', onVisibilityChange);
       resizeBound = true;
     }
     if (!scrollListenersBound) {
@@ -459,8 +538,24 @@
       doc.addEventListener('click', onStreamScrollClick, true);
       scrollListenersBound = true;
     }
-    if (!mo && typeof MutationObserver === 'function' && doc.body) {
-      mo = new MutationObserver(() => schedulePass());
+    const onMut = (muts) => {
+      if (destroyed || isMutating) return;
+      for (let i = 0; i < muts.length; i++) {
+        const t = muts[i].target;
+        if (!t || t.nodeType !== 1) continue;
+        const tid = t.getAttribute?.('data-testid') || '';
+        if (t === doc.body || tid === 'overview-panel' || tid === 'overview-panel-host' || tid === 'toggle-overview-panel' || t.hasAttribute?.('data-main-content-body')) {
+          ovLayoutDirty = true;
+          break;
+        }
+      }
+      schedulePass();
+    };
+    const bus = G.__agDomBus || G.__agPrismDomBus;
+    if (!busUnsub && !mo && bus && typeof bus.subscribe === 'function') {
+      busUnsub = bus.subscribe(onMut, { priority: 'low', throttleMs: 180 });
+    } else if (!busUnsub && !mo && typeof MutationObserver === 'function' && doc.body) {
+      mo = new MutationObserver(onMut);
       mo.observe(doc.body, { childList: true, subtree: true });
     }
     schedulePass();
@@ -471,14 +566,25 @@
     destroyed = true;
     curOvInset = -1;
     curOvExtra = -1;
+    ovLayoutDirty = true;
+    fullInlinePass = true;
+    lastInlineConvCid = '';
+    cachedScroller = null;
+    cachedMainBody = null;
+    lastOvPanelRef = null;
+    lastTogglePressed = '';
     userManualScrollUp = false;
+    if (ro) { try { ro.disconnect(); } catch {} ro = null; roMainBody = null; roOvPanel = null; }
     if (burstTimerA) { clearTimeout(burstTimerA); burstTimerA = null; }
     if (burstTimerB) { clearTimeout(burstTimerB); burstTimerB = null; }
     if (resizeBound && typeof window !== 'undefined') {
       window.removeEventListener('resize', onWinResize);
+      const d = getDoc();
+      if (d) d.removeEventListener('visibilitychange', onVisibilityChange);
       resizeBound = false;
     }
     if (passTimer) { clearTimeout(passTimer); passTimer = null; }
+    if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     removeResizeEdges();
     const doc = getDoc();

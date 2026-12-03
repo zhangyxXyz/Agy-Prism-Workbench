@@ -341,7 +341,7 @@
 
     const stopTimers = (a) => {
       detFW(a);
-      for (const k of ['timer', 'resizeTimer', 'recTimer']) if (a[k]) { clearTimeout(a[k]); a[k] = 0; }
+      for (const k of ['timer', 'resizeTimer', 'recTimer', 'parkTimer']) if (a[k]) { clearTimeout(a[k]); a[k] = 0; }
       if (a.rafId && isF(G.cancelAnimationFrame)) { cancelAnimationFrame(a.rafId); a.rafId = 0; }
     };
 
@@ -363,6 +363,9 @@
       stopTimers(a);
       try { a.ro?.disconnect(); } catch {}
       a.host?.remove(); a.seatParent = a.convView = null; a.releaseBacking?.(); a.sleeping = a.parked = true;
+      if (isF(G.setTimeout) && a.glow?.mode === 'worker-webgl2') {
+        a.parkTimer = setTimeout(() => { a.parkTimer = 0; if (convAura === a && a.parked && !isDestroyed()) unmount(); }, 8000);
+      }
     }
 
     function prime() {
@@ -397,6 +400,7 @@
           const canDeferRelayout = !a.backingReleased && !!(a.ro) && a.width > 0 && a.height > 0 && isF(G.requestAnimationFrame) && !docRef.hidden;
           const [reW, reH] = canDeferRelayout ? [0, 0] : readSize();
           try { a.ro?.disconnect(); } catch {}
+          if (a.parkTimer) { clearTimeout(a.parkTimer); a.parkTimer = 0; }
           a.seatParent = seatParent; a.convView = convView; a.parked = false;
           seatParent.insertBefore(a.host, seatParent.firstChild);
           try { a.ro?.observe(seatParent); } catch {}
@@ -443,7 +447,7 @@
         sleeping: false, sleepReason: '', backingReleased: false,
         decisionHolding: false, unfocusedHold: false, pendingErrorClear: false,
         onUserReturn: null, drawCount: 0, lastOptics: null, wasRunning: initRunning,
-        glow: NOOP_GLOW, timer: 0, resizeTimer: 0, recTimer: 0, rafId: 0,
+        glow: NOOP_GLOW, timer: 0, resizeTimer: 0, recTimer: 0, parkTimer: 0, rafId: 0,
         ro: null, uW: null, wake: null, refreshTheme: null,
       };
 
@@ -492,7 +496,7 @@
             getCanvas: () => glowCanvas, swapCanvas: swapCv, rippleCore, doc: getD() || docRef,
             prefer2D: !!p2d, allowWorker: !workerFailed, antialias: false, onContextLost: onLost,
             onFallbackDone: () => { workerFailed = true; if (isDestroyed() || convAura !== state) return; try { state.glow?.dispose?.(); } catch {} mountGlow(0, 1); resyncGlow(); },
-            onUpgradeReady: () => { if (!isDestroyed() && convAura === state && !workerFailed && state.glow?.mode === 'webgl2') { mountGlow(0, 1); resyncGlow(); } },
+            onUpgradeReady: () => { if (!isDestroyed() && convAura === state && !state.parked && !workerFailed && state.glow?.mode === 'webgl2') { mountGlow(0, 1); resyncGlow(); } },
           });
         } else {
           const mk = (u) => {

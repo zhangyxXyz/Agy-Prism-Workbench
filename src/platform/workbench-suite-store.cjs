@@ -91,10 +91,14 @@ function normalizeSuiteConfig(raw) {
   return out;
 }
 
+let cachedMissingKey = '';
+let cachedMissingAt = 0;
+
 function readWorkbenchSuiteConfig(opts = {}) {
   const fp = resolveSuiteConfigPath(opts);
-  if (cachedCfg && cachedKey === fp && !opts.noCache) {
-    return { ...cachedCfg };
+  if (!opts.noCache) {
+    if (cachedCfg && cachedKey === fp) return { ...cachedCfg };
+    if (cachedMissingKey === fp && Date.now() - cachedMissingAt < 5000) return { ...DEFAULT_WORKBENCH_SUITE_CONFIG };
   }
   try {
     const st = fs.lstatSync(fp);
@@ -103,9 +107,16 @@ function readWorkbenchSuiteConfig(opts = {}) {
       const norm = normalizeSuiteConfig(parsed);
       cachedKey = fp;
       cachedCfg = norm;
+      cachedMissingKey = '';
+      cachedMissingAt = 0;
       return { ...norm };
     }
-  } catch {}
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      cachedMissingKey = fp;
+      cachedMissingAt = Date.now();
+    }
+  }
   return { ...DEFAULT_WORKBENCH_SUITE_CONFIG };
 }
 
@@ -116,6 +127,8 @@ function writeWorkbenchSuiteConfig(nextRaw, opts = {}) {
   writeFileAtomicNoSymlinkSync(fp, `${JSON.stringify(norm, null, 2)}\n`, { mode: 0o600 });
   cachedKey = fp;
   cachedCfg = norm;
+  cachedMissingKey = '';
+  cachedMissingAt = 0;
   return { ...norm };
 }
 

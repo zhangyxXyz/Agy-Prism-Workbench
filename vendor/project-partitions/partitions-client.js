@@ -654,7 +654,8 @@
         domBusUnsub = domBus.subscribe('project-partitions', handleDomMutations, {
           doc,
           win,
-          priority: 'normal',
+          priority: 'low',
+          skipProse: 1,
           observeOptions: { childList: true, subtree: true },
           filter: (m) => {
             if (destroyed || !enabled || m?.type !== 'childList') return false;
@@ -680,7 +681,7 @@
       }
 
       pollTimer = setInterval(() => {
-        if (destroyed || !enabled) return;
+        if (destroyed || !enabled || doc.hidden || doc.documentElement?.getAttribute?.('data-ag-cs-win-blur') === '1') return;
         if (observedListEl?.isConnected && (state.partitions.length === 0 || observedListEl.querySelector?.('.ag-prism-partitions-root'))) return;
         const listEl = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
         if (listEl && (observedListEl !== listEl || (state.partitions.length > 0 && !listEl.querySelector?.('.ag-prism-partitions-root')))) {

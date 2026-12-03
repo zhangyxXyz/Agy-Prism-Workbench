@@ -612,7 +612,7 @@
       const t = ev?.target, d = getDoc(), w = winOf(d);
       if (!isRootT(t, d, w) && !pBoxes.some((e) => ancOf(t, e?.box)) && !ancOf(t, orchE?.box)) return;
       rectAt = 0;
-      if (canDraw()) { const bus = busOf(); if ((pBoxes.length || orchE) && bus?.measure) bus.measure('rim:rects', syncBusRects); schedRaf(); }
+      if (canDraw() && (ptrIn() || hasLitRim())) { const bus = busOf(); if ((pBoxes.length || orchE) && bus?.measure) bus.measure('rim:rects', syncBusRects); schedRaf(); }
     };
     const onAnimEnd = (ev) => {
       if (ev?.type === 'transitionend' && /color|opacity|shadow|fill|stroke|filter|outline/i.test(ev.propertyName || '')) return;

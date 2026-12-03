@@ -32,8 +32,8 @@
  function getModelPanelRules() { var m = resolveDefaultReverseModule(root); return (m && m.MODEL_PANEL_RULES) || null; }
  function isSafeModelPanelChromeText(t) { var r = getModelPanelRules(); return Boolean(r && r.isSafeText(t)); }
  var PRISM_OWNED_IDS = { 'ag-cs-settings-sec': 1, 'ag-prism-settings-sec': 1, 'ag-prism-pulse-bar': 1, 'ag-pulse-status-bar': 1, 'ag-prism-periodic-picker-root': 1, 'ag-prism-overlay-portal': 1 };
- var PRISM_OWNED_ATTRS = ['data-ag-prism-pulse-bar', 'data-ag-prism-ui', 'data-ag-cs-ui', 'data-ag-no-i18n', 'data-ag-owned', 'data-ces-part', 'data-ag-prism-sidebar-owned', 'data-ag-prism-omni-owned', 'data-ag-prism-fallback', 'data-ag-prism-overlay'];
- var PRISM_CLASS_PREFIXES = ['ag-cs-', 'ag-prism-', 'ag-v2-', 'ag-omni-', 'ag-ss-', 'ag-pp-', 'ces-', 'ag-anim-'];
+ var PRISM_OWNED_ATTRS = ['data-ag-prism-pulse-bar', 'data-ag-prism-ui', 'data-ag-cs-ui', 'data-ag-no-i18n', 'data-ag-owned', 'data-ag-prism-owned', 'data-ces-part', 'data-ag-prism-sidebar-owned', 'data-ag-prism-omni-owned', 'data-ag-prism-fallback', 'data-ag-prism-overlay'];
+ var PRISM_CLASS_PREFIXES = ['ag-cs-', 'ag-prism-', 'ag-v2-', 'ag-omni-', 'ag-ss-', 'ag-pp-', 'ag-wb-', 'ag-ov-', 'ag-sb-', 'ces-', 'ag-anim-'];
  var EXTERNAL_OWNED_IDS = { 'agy-theme-switcher': 1, 'agy-theme-menu': 1, 'antigravity-quota-widget': 1, 'antigravity-translation-audit': 1, 'ag-usage-monitor-capsule': 1, 'ag-usage-monitor-portal': 1 };
  var EXTERNAL_OWNED_ATTRS = ['data-agy-hans-ui'];
  var CHAT_PROSE_CLASSES = ['prose', 'markdown-body', 'chat-markdown-message', 'rendered-markdown'];
@@ -42,8 +42,8 @@
  var CHAT_PROSE_TESTIDS = { 'user-message': 1, 'assistant-message': 1, 'agent-input-box': 1, 'user-message-bubble': 1, 'user-message-content': 1, 'user-input-step': 1, 'planner-response-text': 1, 'artifact-view': 1, 'side-question-panel': 1, 'side-question-conversation': 1, 'subagent-tab-conversation': 1, 'terminal-output': 1, 'background-task-command': 1, 'entity-pill': 1, 'attached-context-pill': 1, 'user-message-document-chip': 1, 'artifact-card': 1, 'bubble-artifact-card': 1 };
  var INTERACTIVE_CHAT_TESTIDS = { 'permissions-selector-trigger': 1, 'plan-command-fyi-alert': 1, 'changed-files-card-header': 1, 'worked-for-collapsible': 1, 'tool-group-collapsible': 1, 'step-plan-chip': 1, 'thinking-collapsible-trigger': 1 };
  var USER_CONTENT_BOUNDARY = {
- testids: { 'conversation-list-sidebar': 1, 'conversation-row-sidebar': 1, 'project-header': 1, 'workspace-switcher': 1, 'home-greeting': 1, 'conversation-navigator': 1, 'editor-tabs': 1, 'file-tabs': 1, 'file-tab': 1, 'editor-tab': 1, 'commentable-content': 1 },
- classes: ['tabs-container', 'tab-label', 'monaco-icon-label', 'editor-tabs', 'file-tabs'],
+ testids: { 'conversation-list-sidebar': 1, 'conversation-row-sidebar': 1, 'project-header': 1, 'workspace-switcher': 1, 'home-greeting': 1, 'conversation-navigator': 1, 'editor-tabs': 1, 'file-tabs': 1, 'file-tab': 1, 'editor-tab': 1, 'commentable-content': 1, 'background-task-row': 1 },
+ classes: ['tabs-container', 'tab-label', 'monaco-icon-label', 'editor-tabs', 'file-tabs', 'agy-aux-tab'],
  attrs: ['data-resource-name', 'data-uri', 'data-file-path', 'data-file-href', 'data-omni-path'],
  };
  var USER_CONTENT_CLASS_MAP = toLookupMap(USER_CONTENT_BOUNDARY.classes);
@@ -1444,7 +1444,7 @@
  var observer = null, observing = false, dirtyObserver = null, dirtyProbeActive = false, winBlurObserver = null;
  var pendingFullFloatScan = false, pendingSidebarRescan = false, pendingConvViewRescan = false;
  var pendingNodes = [], pendingNodeSet = new Set(), pendingHoverCardNodes = [];
- var rafId = null, hoverScanTimer = null, hoverRafId = null, hoverCardTimer = null, focusWakeTimer = null, layer2bTimers = [];
+ var rafId = null, flushBusSeq = 0, hoverScanTimer = null, hoverRafId = null, hoverCardTimer = null, focusWakeTimer = null, layer2bTimers = [];
  var domReadyHandler = null, hoverHandler = null, visibilityHandler = null, blurHandler = null, focusHandler = null, cvRevealHandler = null;
  var observedCvEls = new WeakSet(), cvUnsubs = [];
  var bootAt = nowFn(), delayedExternalNodes = new Set(), globalConflictRecords = [], lastHoverTime = 0;
@@ -1584,7 +1584,8 @@
  }
  function cancelPendingWorkTimers() {
  pendingFullFloatScan = pendingSidebarRescan = pendingConvViewRescan = false;
- if (rafId === 'bus') { try { var _b = getHostDomBus(); if (_b && isFn(_b.cancelTask)) _b.cancelTask('conv:host-i18n-flush'); } catch (e) {} rafId = null; }
+ flushBusSeq++;
+ if (rafId === 'bus') { try { var _b = getHostDomBus(); if (_b && isFn(_b.cancelTask)) _b.cancelTask('host-i18n:flush'); } catch (e) {} rafId = null; }
  else if (rafId !== null) { try { cancelRafFn(rafId); } catch (e) {} rafId = null; }
  if (hoverRafId !== null) { try { cancelRafFn(hoverRafId); } catch (e) {} hoverRafId = null; }
  hPT = hPB = null;
@@ -2270,15 +2271,33 @@ if (!hibernating) enterHibernation(true);
 else missedWhilePaused = true;
  return;
  }
-if (rafId === null) {
 var _b = !hasCustomRaf ? getHostDomBus() : null;
+if (rafId === 'bus' && (!_b || !isFn(_b.scheduleTask) || (isFn(_b.getDebugState) && _b.getDebugState().pendingTasks === 0))) {
+rafId = null;
+}
+if (rafId === null) {
 if (_b && isFn(_b.scheduleTask)) {
+var fSeq = ++flushBusSeq, fRan = false;
 rafId = 'bus';
-_b.scheduleTask('conv:host-i18n-flush', flushPendingNodes, { priority: 'background' });
- } else {
+var pr = _b.scheduleTask('host-i18n:flush', function () {
+if (fSeq !== flushBusSeq) return;
+fRan = true;
+flushPendingNodes();
+}, { priority: 'background' });
+if (pr && isFn(pr.then)) {
+var done = function () {
+if (fSeq !== flushBusSeq) return;
+if (rafId === 'bus') rafId = null;
+if (!fRan && state.active && !state.destroyed && pendingNodes.length > 0 && (!isPaused() || canContinuePendingFlush())) {
+scheduleFlush();
+}
+};
+pr.then(done, done);
+}
+} else {
 rafId = rafFn(flushPendingNodes);
- }
- }
+}
+}
  }
 function inspectExternalDelayedMutation(node) {
 if (state.mode !== 'auto') return false;
@@ -2320,7 +2339,7 @@ yieldAndRollback('external-ui-zh');
  return false;
  }
 var FLOATING_CONTAINER_SEL =
-'[role="tooltip"], [role="menu"], [role="listbox"], [data-floating-ui-portal], [data-base-ui-portal], [data-radix-popper-content-wrapper], .popover, .tooltip, .context-view, .monaco-hover';
+'[role="tooltip"], [role="menu"], [role="listbox"], [data-testid="title-menu-bar"], [data-floating-ui-portal], [data-base-ui-portal], [data-radix-popper-content-wrapper], .popover, .tooltip, .context-view, .monaco-hover';
 function hasFloatingShellHint(el) {
  if (!el || el.nodeType !== 1) return false;
 if (isFocusGuardSelf(el)) return true;
@@ -2585,6 +2604,7 @@ var onDomMutations = function (mutations) {
 function isImmediateFloatingMenu(el, parentEl) {
 if (isDialogOrPortalWrappingDialog(el)) return false;
 if (isFloatingElement(el, doc) || hasAttr(el, 'data-radix-portal')) return true;
+if (parentEl && (isPortalAttr(parentEl) || (isFn(parentEl.closest) && parentEl.closest('[data-testid="title-menu-bar"]')))) return true;
 if (
 (parentEl === doc.body || hasFloatingShellHint(el)) &&
 isFn(el.querySelector) &&
@@ -2619,12 +2639,12 @@ var targetEl = mutation.target;
 var added = mutation.addedNodes;
 if (targetEl && targetEl.nodeType === 1) {
 if (targetEl.isConnected === false || exemptElements.has(targetEl)) continue;
+if (isChatProseSelf(targetEl)) continue;
 var targetIsHoverCard = isHoverCardPortalOrSelf(targetEl);
 if (targetIsHoverCard) {
 if (!pausedNow && added && added.length > 0) scheduleHoverCardNode(targetEl);
  continue;
  }
-if (isChatProseSelf(targetEl)) continue;
 if (isDirectIgnoredSelf(targetEl)) {
 if (getAttr(targetEl, 'data-testid') === 'conversation-list-sidebar') {
 collectDynamicSidebarChromeNodes(targetEl, added, true);
@@ -2864,8 +2884,13 @@ hoverHandler = function (e) {
  } else if (isClick) {
  if (exemptElements.has(target) || hasAttr(target, 'data-ag-owned') || hasAttr(target, 'data-ag-no-i18n')) return;
  var clickInfo = classifySidebarClickTarget(target);
- if (!clickInfo.inSidebar) return;
+ if (clickInfo.inSidebar) {
  pendingSidebarRescan = true; if (clickInfo.inRow) pendingConvViewRescan = true; pendingFullFloatScan = true;
+ } else if (isFn(target.closest) && target.closest('[data-testid="title-menu-bar"], [aria-haspopup]')) {
+ pendingFullFloatScan = true;
+ } else {
+ return;
+ }
  } else if (evType === 'pointerenter') {
  if (target === lHE && now - lHEAt < 60) return;
  lHE = target; lHEAt = now;

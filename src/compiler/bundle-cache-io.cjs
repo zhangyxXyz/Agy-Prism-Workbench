@@ -92,6 +92,7 @@ function matchesCachedStatTuples(cachedStats, fileSpecs) {
 function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
   let _cdpSelfHashCache = { sig: '', hash: '' };
   let _selfFilesDirCache = { compilerMtime: -1, channelsMtime: -1, files: null };
+  let _selfStatBatch = { at: 0, sig: '', tuples: null };
   let _bundleCacheRootCache = {
     resolved: '',
     sig: '',
@@ -120,6 +121,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
   }
 
   function invalidateBundleCacheRootCache(targetPath = null) {
+    _selfStatBatch = { at: 0, sig: '', tuples: null };
     if (!targetPath) {
       _bundleCacheRootCache = { resolved: '', sig: '', cachedAt: 0, parsed: null };
       _shardRootCache.clear();
@@ -203,6 +205,25 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     return matchesCachedStatTuples(parsed.sourceStats, getBundleSourceFiles());
   }
 
+  function getSelfStatSnapshotSync() {
+    const now = Date.now();
+    if (_selfStatBatch.tuples && now - _selfStatBatch.at < 200) return _selfStatBatch;
+    const tuples = collectFilesStatTuples(getCachedSelfFingerprintFiles());
+    const sig = tuples ? tuples.map((t) => `${t[0]}:${t[1]}:${t[2]}:${t[3]}`).join(';') : '';
+    _selfStatBatch = { at: now, sig, tuples };
+    return _selfStatBatch;
+  }
+
+  function getSelfStatSigSync() {
+    return getSelfStatSnapshotSync().sig;
+  }
+
+  function hasChannelCacheFileSync(cachePath, channelName, opts = null) {
+    const target = resolveChannelFilePath(cachePath, channelName, opts);
+    if (!target.filePath) return false;
+    try { return fs.statSync(target.filePath).isFile(); } catch { return false; }
+  }
+
   function verifyChannelFastStatSync(channelName, entry, fileEntries, extraTag = '') {
     if (!entry || typeof entry !== 'object') return false;
     if (!SHA256_HEX_RE.test(String(entry.sourceHash || ''))) return false;
@@ -212,7 +233,16 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     const expectedBinding = computeSourceStatsBinding(pluginVersion, scopeKey, entry.sourceHash, entry.sourceStats);
     if (expectedBinding !== entry.statsBindingSha256) return false;
     const specs = getChannelStatFileSpecs(fileEntries);
-    if (!specs) return false;
+    if (!specs || entry.sourceStats.length !== specs.length) return false;
+    const selfSnap = getSelfStatSnapshotSync();
+    const selfLen = selfSnap.tuples ? selfSnap.tuples.length : 0;
+    if (selfLen > 0 && selfLen <= specs.length) {
+      for (let i = 0; i < selfLen; i++) {
+        const a = entry.sourceStats[i], b = selfSnap.tuples[i];
+        if (!a || !b || a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2] || a[3] !== b[3]) return false;
+      }
+      return matchesCachedStatTuples(entry.sourceStats.slice(selfLen), specs.slice(selfLen)).ok;
+    }
     return matchesCachedStatTuples(entry.sourceStats, specs).ok;
   }
 
@@ -396,7 +426,19 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     freezeBundleCacheRoot(parsed);
     const nextSlot = { resolved, sig, cachedAt: now, parsed };
     if (useShardMap) {
-      if (_shardRootCache.size >= 32) _shardRootCache.clear();
+      if (_shardRootCache.size >= 16) {
+        for (const [k, slot] of _shardRootCache) {
+          if (!slot || now < slot.cachedAt || now - slot.cachedAt > BUNDLE_CACHE_ROOT_MEM_TTL_MS) {
+            _shardRootCache.delete(k);
+          }
+        }
+      }
+      while (_shardRootCache.size >= 32) {
+        const oldestKey = _shardRootCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        _shardRootCache.delete(oldestKey);
+      }
+      _shardRootCache.delete(resolved);
       _shardRootCache.set(resolved, nextSlot);
     } else {
       _bundleCacheRootCache = nextSlot;
@@ -736,6 +778,8 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     getBundleSourceStatsMeta,
     getChannelSourceStatsMeta,
     getBundleSourceStatSig,
+    getSelfStatSigSync,
+    hasChannelCacheFileSync,
     computeBundleSourceHash,
     computeBundleFastConfigKey,
     computeBundleConfigHash,

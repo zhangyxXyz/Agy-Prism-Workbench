@@ -23,7 +23,7 @@
   const pAmb = (r) => G.__agPrismRipple?.parseAmbientScale ? G.__agPrismRipple.parseAmbientScale(r) : r == null || r === '' ? 1 : cl(+r > 1 ? +r / 100 : isFin(+r) ? +r : 1, 0, 1);
 
   function createHomeRippleController({ rippleCore: rc, isDestroyed: isD, isAllowed, isGlowAllowed, isConvAllowed, getConvLevel, isConvRunning, isDarkTheme, motionReduced: mRed, getMinFrameGapMs, getAmbientIntensity, getAccentTone, setAttrIfChanged: sa, onPointerPressMascot }) {
-  let rm = null, cHost = null, timer = 0, rRaf = 0, recT = 0, recRaf = 0, rzT = 0, mAt = 0, tideAt = 0, ro = null, unWin = null, syncMFn = null, strChk = null, refLv = null;
+  let rm = null, cHost = null, timer = 0, rRaf = 0, recT = 0, recRaf = 0, rzT = 0, parkT = 0, upgT = 0, mAt = 0, tideAt = 0, ro = null, unWin = null, syncMFn = null, strChk = null, refLv = null;
   const html = () => docOf()?.documentElement || null, rw = () => G.__agPrismRippleWorker || null, gH = (k) => ga(html(), k);
   const fAll = () => !!isAllowed(), gAll = () => (isF(isGlowAllowed) ? !!isGlowAllowed() : fAll());
   const pMode = () => String(html()?.dataset?.agCsPerfMode || gH(PMA) || '').trim().toLowerCase();
@@ -96,12 +96,15 @@
   const stopT = (m) => { timer = cT(timer); m.rafId = cAF(m.rafId); rRaf = cAF(rRaf); };
   const clrRec = () => { recT = cT(recT); recRaf = cAF(recRaf); };
   const detR = (m) => { if (m?.root) { bindR(m.root, m, false); m.root = null; } };
-  const stopM = (m) => { stopT(m); clrRec(); rzT = cT(rzT); ro?.disconnect(); };
+  const stopM = (m) => { stopT(m); clrRec(); rzT = cT(rzT); parkT = cT(parkT); upgT = cT(upgT); ro?.disconnect(); };
 
   function parkRipple() {
     hAt = -1; setCS(false, null);
     if (!rm) return;
     stopM(rm); detR(rm); rm.host.remove(); rm.reclaim?.(); rm.sleeping = rm.parked = true;
+    if (isST() && (rm.field?.mode === 'worker-webgl2' || rm.glow?.mode === 'worker-webgl2')) {
+      parkT = ST(() => { parkT = 0; if (rm?.parked && !isD()) unmountRipple(); }, 8000);
+    }
   }
   function unmountRipple() {
     hAt = -1; setCS(false, null);
@@ -118,7 +121,7 @@
     return !!(press && (/^(?:button|textbox|menu|listbox|menuitem|tab|switch)$/.test(role) || t.closest('button,a,input,textarea,select,label,summary,[contenteditable="true"],[data-testid="agent-input-box"],.surface-composer-card,.monaco-editor')));
   }
   function mountR(m, mode, tr) {
-    m.root = tr; m.parked = false; mAt = nowOf();
+    parkT = cT(parkT); m.root = tr; m.parked = false; mAt = nowOf();
     setCS(mode === 'conv', tr); tr.insertBefore(m.host, tr.firstChild); bindR(tr, m, true); ro?.observe(tr);
   }
 
@@ -221,7 +224,11 @@
           getCanvas: () => cv, swapCanvas: () => { swF(); setCvSz(cols, rows, 0); return cv; },
           cols, rows, dpr: st.dpr || rDpr(), waves: wv, rippleCore: rc, doc: d, prefer2D: false, allowWorker: !fWFail, onContextLost: lostF,
           onFallbackDone: () => { fWFail = true; if (dead()) return null; T(() => fl?.dispose?.()); return remountF(); },
-          onUpgradeReady: () => { if (!dead() && !fWFail && mOf(fl) === 'webgl2' && hasDim()) { T(() => fl.dispose?.()); remountF(); } },
+          onUpgradeReady: () => {
+            const run = () => { upgT = 0; if (!dead() && !fWFail && mOf(fl) === 'webgl2' && hasDim()) { T(() => fl.dispose?.()); remountF(); } };
+            upgT = cT(upgT);
+            if (isST()) upgT = ST(run, 120); else run();
+          },
         });
         if (f && !isW(f)) setCvSz(cols, rows, 0);
       } else {

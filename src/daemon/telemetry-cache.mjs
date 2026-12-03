@@ -69,6 +69,7 @@ export function releaseIdleTelemetry(tel, force = false) {
     invalidateInFlightUsageFlush(tel);
   }
   tel._usageDiskCache = null;
+  tel._lastFlushedUsageJson = '';
   for (const svc of targets) {
     if (!svc) continue;
     try {

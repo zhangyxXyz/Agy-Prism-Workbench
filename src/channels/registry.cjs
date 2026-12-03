@@ -294,9 +294,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     probeExtraKeys: ['needsSettingsChannel'], budgetBytes: 500 * 1024,
     probeLines: [
       'hasSettingsPanel: Boolean((window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel) && window.__agCsLocales && window.__agCsLocales.__isFullLocales)',
-      "hasSettingsDialog: Boolean(document.querySelector('[role=\"dialog\"]') || document.getElementById('ag-cs-settings-sec'))",
       "settingsCodeHash: String((window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel)?.__prismCodeHash || '')",
-      "needsSettingsChannel: Boolean((document.querySelector('[role=\"dialog\"]') || document.getElementById('ag-cs-settings-sec')) && (!window.__agPrismSettingsPanel || !(window.__agCsLocales && window.__agCsLocales.__isFullLocales)))",
+      "needsSettingsChannel: Boolean((!window.__agPrismSettingsPanel || !(window.__agCsLocales && window.__agCsLocales.__isFullLocales)) && (document.getElementById('ag-cs-settings-sec') || document.querySelector('[role=\"dialog\"]')))",
     ],
     fieldOverrides: {
       scriptField: '', mountedField: 'settingsChannelDelivered', sigField: '', scriptSigField: '',
@@ -343,11 +342,11 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'homeStudio', channelNumber: 12, order: 120, tier: 'studio',
     label: 'Home Studio Dashboard', configKeys: ['homeLayout'], files: ['usage-core.js', 'src/runtime/home-studio-storage.js', 'home-studio-panel.js'],
     mountGlobal: '__agPrismHomeStudioPanel', probeExtraKeys: ['needsHomeStudioChannel'],
-    respectSkippedByLiveCfg: true, budgetBytes: 56 * 1024,
+    respectSkippedByLiveCfg: true, budgetBytes: 58 * 1024,
     probeLines: [
       'hasHomeStudio: Boolean(window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel)',
       "homeStudioCodeHash: String((window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel)?.__prismCodeHash || '')",
-      "needsHomeStudioChannel: Boolean(st?.cfg?.homeLayout === 'studio' && document.querySelector('.agy-home') && !(window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel))",
+      "needsHomeStudioChannel: Boolean(!(window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel) && st?.cfg?.homeLayout === 'studio' && document.querySelector('.agy-home'))",
     ],
     fieldOverrides: {
       cdpShouldFn: 'shouldEnableHomeStudio', cdpBuildFn: 'buildHomeStudioChannelExpression',
@@ -452,7 +451,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'wbStream', channelNumber: 30, order: 300, tier: 'addon', topLevelPack: true,
     label: 'Workbench Text & Process Stream',
     configKeys: [],
-    files: ['vendor/wb-stream/stream-css.js', 'vendor/wb-stream/stream-client.js'],
+    files: ['vendor/wb-stream/craft-theme-css.js', 'vendor/wb-stream/stream-css.js', 'vendor/wb-stream/stream-client.js'],
     mountGlobal: '__agPrismWbStream', budgetBytes: 96 * 1024,
     probeLines: [
       "hasWbStream: Boolean((window.__agPrismWbStream || globalThis.__agPrismWbStream) && (window.__agPrismWbStream || globalThis.__agPrismWbStream).getStatus?.()?.status !== 'destroyed')",

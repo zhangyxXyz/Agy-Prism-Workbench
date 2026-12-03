@@ -735,7 +735,7 @@
       var styleEl = doc.createElement('style');
       styleEl.id = STYLE_ID;
       styleEl.setAttribute('id', STYLE_ID);
-      styleEl.textContent = PICKER_CSS;
+      styleEl.textContent = (typeof globalThis !== 'undefined' && typeof globalThis.__agPrismCssMgr?.expandCss === 'function') ? globalThis.__agPrismCssMgr.expandCss(PICKER_CSS) : PICKER_CSS;
       var mountTarget = doc.head || doc.documentElement;
       if (mountTarget && typeof mountTarget.appendChild === 'function') {
         mountTarget.appendChild(styleEl);

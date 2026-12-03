@@ -67,6 +67,7 @@ export class TelemetrySubsystem {
     this._usageCachePathOpt = usageCachePath;
     this._usageCacheFile = resolveUsageCachePath(usageCachePath);
     this._usageDiskCache = null;
+    this._lastFlushedUsageJson = '';
     this._usageCacheDirty = false;
     this._usageCacheTimer = null;
     this._usageCacheFlushPromise = null;
@@ -197,5 +198,6 @@ export class TelemetrySubsystem {
     this._scopedTrajInFlight?.clear?.();
     await this.waitPendingUsageFlush();
     this._usageDiskCache = null;
+    this._lastFlushedUsageJson = '';
   }
 }

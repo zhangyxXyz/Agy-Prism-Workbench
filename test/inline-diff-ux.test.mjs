@@ -650,7 +650,7 @@ test('inline-diff merged chip avoids negative horizontal margin self-clamping an
     'Merged diff chip must not combine negative horizontal margin with max-width:100% (prevents 4px right-edge filename clipping inside shrink-to-fit wrappers)'
   );
   assert.ok(
-    chipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){background:transparent !important;border-color:transparent !important;border-width:0 !important;'),
+    chipLine.includes('[data-ag-diff-chip-file="1"] [data-testid="entity-pill"],& [data-ag-diff-chip-file="1"] .inline-pill{background:transparent !important;border-color:transparent !important;border-width:0 !important;'),
     'Merged diff chip file pill must zero inherited 1px entity-pill border width alongside transparent border-color'
   );
 });

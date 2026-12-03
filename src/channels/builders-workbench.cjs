@@ -5,7 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { computeHash, serializeJsonForEval } = require('../utils/fs-safe.cjs');
+const { computeHash, getFileSig, sha256Text, serializeJsonForEval } = require('../utils/fs-safe.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
 
@@ -15,7 +15,7 @@ const isTestEnv = () =>
   Boolean(process.env.NODE_TEST_CONTEXT) ||
   (Array.isArray(process.execArgv) && process.execArgv.some((a) => a === '--test' || a.startsWith('--test-')));
 
-function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null }) {
+function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null, bundleCache = null }) {
   const compiledCache = new Map();
 
   function resolveSuiteCfg(config) {
@@ -27,18 +27,51 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null }) {
   function readMinifiedSources(channelId, relFiles, opts) {
     const bypass = Boolean(opts && opts.noDiskCache);
     const cacheKey = `${channelId}:${relFiles.join('|')}`;
-    if (!bypass && compiledCache.has(cacheKey)) {
+    if (!bypass && !opts?.cachePath && compiledCache.has(cacheKey)) {
       return compiledCache.get(cacheKey);
     }
-    const chunks = [];
+    const fileEntries = [];
+    const sigParts = [];
     for (const rel of relFiles) {
-      const abs = path.join(rootDir, rel);
-      if (!fs.existsSync(abs)) return null;
-      const raw = fs.readFileSync(abs, 'utf8');
-      chunks.push(minifySingleSource(raw));
+      const fullPath = path.join(rootDir, rel);
+      const sig = getFileSig(fullPath);
+      if (sig === 'missing') return null;
+      fileEntries.push({ rel, fullPath });
+      sigParts.push(sig);
     }
-    const joined = chunks.join('\n;\n');
-    const out = { joined, codeHash: computeHash(joined) };
+    const compileFn = () => {
+      const chunks = [];
+      for (const f of fileEntries) {
+        chunks.push(minifySingleSource(fs.readFileSync(f.fullPath, 'utf8')));
+      }
+      const joined = chunks.join('\n;\n');
+      return { joined, codeHash: computeHash(joined) };
+    };
+    if (!bypass && bundleCache && typeof bundleCache.resolveChannelAssetsWithDiskCache === 'function') {
+      const assets = bundleCache.resolveChannelAssetsWithDiskCache({
+        channelName: channelId,
+        sig: sigParts.join('|'),
+        fileEntries,
+        opts,
+        compileFn,
+        toCacheEntry: (a, sourceHash) => ({
+          sourceHash,
+          codeHash: a.codeHash,
+          minCode: a.joined,
+          payloadSha256: sha256Text(`${a.codeHash}\0${a.joined}`),
+          updatedAt: Date.now(),
+        }),
+        fromCacheEntry: (e) => ({
+          joined: e.minCode,
+          codeHash: e.codeHash,
+        }),
+      });
+      if (assets && assets.joined) {
+        compiledCache.set(cacheKey, assets);
+        return assets;
+      }
+    }
+    const out = compileFn();
     if (!bypass) compiledCache.set(cacheKey, out);
     return out;
   }
@@ -84,7 +117,7 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null }) {
     if (!shouldEnableWbStream(cfg)) return '';
     return wrapSimpleChannel({
       channelId: 'wbStream',
-      relFiles: ['vendor/wb-stream/stream-css.js', 'vendor/wb-stream/stream-client.js'],
+      relFiles: ['vendor/wb-stream/craft-theme-css.js', 'vendor/wb-stream/stream-css.js', 'vendor/wb-stream/stream-client.js'],
       globalName: '__agPrismWbStream',
       cfgSlice: {
         workbenchStyleMode: cfg.workbenchStyleMode,

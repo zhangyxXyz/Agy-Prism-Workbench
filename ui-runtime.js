@@ -334,9 +334,9 @@ return !!(cv?.dataset && isFn(cv.getContext) && cv.getContext('2d'));
 // Thought Translator Isolation
 const THOUGHT_ISOLATED_SELECTOR = '.ag-prism-thought-overlay, .ag-prism-thought-raw-toggle, [data-prism-ignore]';
 
-const isThoughtIsolatedNode = (node) => {
+const isThoughtIsolatedNode = (node, selfOnly) => {
 const el = node ? (isElementLike(node) ? node : node[K_PE]) : null;
-return !!(el && (clHas(el, 'ag-prism-thought-overlay') || clHas(el, 'ag-prism-thought-raw-toggle') || clHas(el, 'ag-prism-thought-body') || ha(el, 'data-prism-ignore') || cl(el, THOUGHT_ISOLATED_SELECTOR)));
+return !!(el && (clHas(el, 'ag-prism-thought-overlay') || clHas(el, 'ag-prism-thought-raw-toggle') || clHas(el, 'ag-prism-thought-body') || ha(el, 'data-prism-ignore') || (!selfOnly && cl(el, THOUGHT_ISOLATED_SELECTOR))));
 };
 
 const isMutAll = (m, fn) => {
@@ -841,10 +841,10 @@ const isHidEl = (el, lay, m) => {
 if (!isElementLike(el) || el.hidden || ha(el, 'hidden') || ga(el, 'aria-hidden') === 'true' || /(?:^|\s)(?:hidden|sr-only|grid-rows-\[0fr\]|h-0|max-h-0)(?:\s|$)/.test(clsOf(el))) return true;
 const sd = gp(el, 'display'), sv = gp(el, 'visibility');
 if (sd === 'none' || sv === 'hidden') return true;
+if (lay && !isRunOpen(el) && isFn(el.checkVisibility) && !clHas(el, 'contents') && sd !== 'contents' && !el.checkVisibility()) return true;
 const cs = !sd || !sv ? csOf(el, m) : null, dp = sd || cs?.display || '', vs = sv || cs?.visibility || '';
 if (dp === 'none' || vs === 'hidden') return true;
 if (dp === 'contents' || (!dp && clHas(el, 'contents')) || !lay || isRunOpen(el)) return false;
-if (isFn(el.checkVisibility) && !el.checkVisibility()) return true;
 const r = rc(el);
 return !!(r && (r.height <= 1 || r.width <= 1));
 };
@@ -1659,7 +1659,7 @@ if (s) axU(s, false);
     const f = fe(el);
     return !!(ha(el, HC_A) || ha(f, HC_A) || ha(fe(f), HC_A) || (ha(el, 'data-base-ui-portal') && qs(el, HC_S)));
   };
-  const isHoverCardNode = (n) => { const e = isElementLike(n) ? n : n?.[K_PE]; return !!(e && (isHcEl(e) || cl(e, HC_S))); };
+  const isHoverCardNode = (n, selfOnly) => { const e = isElementLike(n) ? n : n?.[K_PE]; return !!(e && (isHcEl(e) || (!selfOnly && cl(e, HC_S)))); };
   const inSbP = (el) => !!cl(el, SB_SEL);
 
 const isPulseHostNode = (n) => !!(n && (n.id === 'ag-prism-pulse-bar' || n.id === 'ag-pulse-status-bar' || ha(n, 'data-ag-prism-pulse-bar') || ga(n, 'data-ag-prism-fallback') === '1' || ga(n, 'data-ag-pulse-bar') === 'true'));
@@ -2220,16 +2220,25 @@ if (inEditor && (aN?.length || rN?.length)) caretDirty = true;
 const isSibHost = bS < 40 && !!(isElementLike(tgt) && !inComposerBox && !pCtx?.s && !pCtx?.d && tgt !== D.body && tgt !== de() && (!pCtx?.c || tidOf(tgt) === T_CV) && qs(tgt, S_IB));
 const scanList = (list, isAdd) => {
 if (!list || !list.length) return;
+const selfOnly = !!pCtx;
+const convProseOnly = !!(pCtx?.c && !pCtx.p && !pCtx.d && !pCtx.s && !pCtx.m);
 for (let j = 0; j < list.length; j++) {
 const node = list[j];
-if (!isElementLike(node) || isThoughtIsolatedNode(node) || isOwnPluginNode(node, !!pCtx) || isHoverCardNode(node)) continue;
+if (!isElementLike(node) || isThoughtIsolatedNode(node, selfOnly) || isOwnPluginNode(node, selfOnly) || isHoverCardNode(node, selfOnly)) continue;
 const nt = tidOf(node);
 if (inEditor && !nt && !isTkOrQHit(node)) { const t = tagU(node); if (t !== 'BUTTON' && t !== 'STYLE' && t !== 'IMG') continue; }
+if (!inComposerBox && !isSibHost && !nt && FAST_PRUNE_LEAF_TAGS.has(tagU(node)) && !(fe(node) !== undefined ? fe(node) : chOf(node)?.length > 0) && !ga(node, 'role') && !node.id && !ha(node, 'dir')) {
+const lc = clsOf(node) || String(node.className?.baseVal || ga(node, 'class') || '');
+if (!incS(lc, 'agy-') && !incS(lc, 'surface-')) continue;
+}
 if (isAdd && nt === T_SBR && ga(node, 'data-selected') === 'true') stSbRun(node);
 if (!inEditor && bS++ >= 40) {
-for (const k of 'rclbosg') dirtyFlags[k] = true;
+for (const k of (convProseOnly ? 'lb' : 'rclbosg')) dirtyFlags[k] = true;
 dirtyFlags.tk = dirtyFlags.cf = anyRelevant = true;
-if (isAdd && isElementLike(tgt)) dirtyTurboRoots.add(tgt);
+if (isAdd && isElementLike(tgt)) {
+if (convProseOnly) dirtyAddedRoots.add(tgt);
+dirtyTurboRoots.add(tgt);
+}
 break;
 }
 classifyDirtySubtree(node, isAdd, pCtx);

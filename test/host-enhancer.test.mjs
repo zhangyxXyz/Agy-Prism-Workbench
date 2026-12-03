@@ -2503,7 +2503,7 @@ test('inline-diff narrow-pane chip overflow guard & CJK action-verb exclusion', 
     'merged diff chip must use overflow:hidden and flex:0 1 auto instead of overflow:visible'
   );
   assert.ok(
-    chipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){') &&
+    chipLine.includes('[data-ag-diff-chip-file="1"] [data-testid="entity-pill"],& [data-ag-diff-chip-file="1"] .inline-pill{') &&
       chipLine.includes('text-overflow:ellipsis !important;white-space:nowrap;'),
     'diff chip file pill must truncate long filenames with ellipsis'
   );
@@ -2514,7 +2514,7 @@ test('inline-diff narrow-pane chip overflow guard & CJK action-verb exclusion', 
   );
   const lightChipLine = css.split('\n').slice(25).find((l) => l.includes('[data-ag-diff-chip="1"]{')) || '';
   assert.ok(
-    lightChipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){background:transparent !important;border-color:transparent !important;box-shadow:none !important;}'),
+    lightChipLine.includes('[data-ag-diff-chip-file="1"] [data-testid="entity-pill"],& [data-ag-diff-chip-file="1"] .inline-pill{background:transparent !important;border-color:transparent !important;box-shadow:none !important;}'),
     'light theme must clear inner entity-pill box chrome inside merged diff chip'
   );
 

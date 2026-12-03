@@ -269,7 +269,7 @@ if(tag==='BUTTON'||gA(cur,'role')==='button'){
 if(isDis(cur))return null;
 const tid=gA(cur,'data-testid')||'',cls=String(gA(cur,'class')||cur.className||'');
 if(tid==='agent-input-box'||tid==='conversation-view'||/\b(surface-composer-card|monaco-editor|cm-editor|agy-home|ag-prism-thought-raw-toggle|ag-prism-thought-overlay)\b/.test(cls))return null;
-if(cur.querySelector){let ed=false;try{ed=Boolean(cur.querySelector('textarea')||cur.querySelector('[contenteditable="true"]')||cur.querySelector('[role="textbox"]'));}catch(_){try{ed=Boolean(cur.querySelector('textarea'));}catch(_e){}}if(ed)return null;}
+if(cur.querySelector){let ed=false;try{ed=Boolean(cur.querySelector('textarea,[contenteditable="true"],[role="textbox"]'));}catch(_){try{ed=Boolean(cur.querySelector('textarea'));}catch(_e){}}if(ed)return null;}
 if(isF(cur.getBoundingClientRect)){try{const b=cur.getBoundingClientRect();if(b&&(b.width>420||b.height>96))return null;}catch(_){}}
 hit=cur;
 }
@@ -305,9 +305,8 @@ const t=findTarget(e.target,true);if(t&&!isDis(t.hostEl)&&gate(t.hostEl))trigger
 const onDown=e=>{
 if(!e||(typeof e.button==='number'&&e.button!==0)||isThoughtExcluded(e.target))return;
 const tier=resolveTier(opts);if(tier!=='standard'&&tier!=='ultra')return;
-const t=findTarget(e.target,true);
+const t=findTarget(e.target,true),btn=findPressBtn(e.target);
 if(t&&!isDis(t.hostEl))spring(t.svgEl,[{transform:'scale(1)'},{transform:'scale(0.9)'},{transform:'scale(1)'}],{stiffness:520,damping:28,mass:.7,transformBox:'view-box',transformOrigin:'12px 12px',reducedMotion:opts.reducedMotion,motionTier:opts.motionTier,slot:'press'});
-const btn=findPressBtn(e.target);
 if(btn){
 const tf=btn.style&&btn.style.transform?String(btn.style.transform).trim():'';
 const kf=tf&&tf!=='none'&&!/^scale\([^)]+\)$/.test(tf)?[{scale:'1'},{scale:'0.965'},{scale:'1'}]:[{transform:'scale(1)'},{transform:'scale(0.965)'},{transform:'scale(1)'}];

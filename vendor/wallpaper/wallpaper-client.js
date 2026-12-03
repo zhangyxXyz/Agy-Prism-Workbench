@@ -192,9 +192,10 @@
     function ensureStyleTag() {
       if (destroyed) return null;
       const SheetCtor = win.CSSStyleSheet || (typeof CSSStyleSheet === 'function' ? CSSStyleSheet : null);
+      const wpCss = typeof G.__agPrismCssMgr?.expandCss === 'function' ? G.__agPrismCssMgr.expandCss(WALLPAPER_CSS) : WALLPAPER_CSS;
       if (SheetCtor && typeof SheetCtor.prototype?.replaceSync === 'function' && doc.adoptedStyleSheets && typeof doc.adoptedStyleSheets[Symbol.iterator] === 'function') {
         try {
-          if (!adoptedSheet) { adoptedSheet = new SheetCtor(); adoptedSheet.replaceSync(WALLPAPER_CSS); }
+          if (!adoptedSheet) { adoptedSheet = new SheetCtor(); adoptedSheet.replaceSync(wpCss); }
           const cur = Array.from(doc.adoptedStyleSheets);
           if (!cur.includes(adoptedSheet)) doc.adoptedStyleSheets = cur.concat(adoptedSheet);
           doc.getElementById?.(WALLPAPER_STYLE_ID)?.remove?.();
@@ -207,9 +208,9 @@
         st = doc.createElement('style');
         st.id = WALLPAPER_STYLE_ID;
         markNoTrOwned(st);
-        st.textContent = WALLPAPER_CSS;
+        st.textContent = wpCss;
         doc.head.appendChild(st);
-      } else if (st.textContent !== WALLPAPER_CSS) st.textContent = WALLPAPER_CSS;
+      } else if (st.textContent !== wpCss) st.textContent = wpCss;
       return st;
     }
 
@@ -438,6 +439,18 @@
       }
     }
 
+    function unbindObserversAndListeners() {
+      try { htmlObserver?.disconnect?.(); } catch {}
+      htmlObserver = null;
+      try { bodyObserver?.disconnect?.(); } catch {}
+      bodyObserver = null;
+      if (listenersBound) {
+        listenersBound = false;
+        try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); doc.removeEventListener?.('pointerdown', onDocPointerDown); } catch {}
+        try { win.removeEventListener?.('blur', onWindowBlur); win.removeEventListener?.('focus', onWindowFocus); } catch {}
+      }
+    }
+
     function applyConfig(nextCfg) {
       if (destroyed || !nextCfg || typeof nextCfg !== 'object') return getState();
       if (bridge.isOnline() && lastError === 'bridge-offline') {
@@ -473,6 +486,8 @@
           renderMode = 'idle';
         }
       }
+      if (state.enabled) bindObserversAndListeners();
+      else unbindObserversAndListeners();
       renderMedia();
       return getState();
     }
@@ -508,10 +523,11 @@
     function sync(bootCfg) {
       if (destroyed) return;
       ensureStyleTag();
-      bindObserversAndListeners();
       if (bootCfg && typeof bootCfg === 'object' && Object.prototype.hasOwnProperty.call(bootCfg, 'mediaPath')) {
         applyConfig(bootCfg);
       } else {
+        if (state.enabled) bindObserversAndListeners();
+        else unbindObserversAndListeners();
         syncHoleAvoidance();
         syncVideoPlayback();
       }
@@ -557,15 +573,7 @@
     function destroy() {
       if (destroyed) return;
       destroyed = true; subscribers.clear();
-      try { htmlObserver?.disconnect?.(); } catch {}
-      htmlObserver = null;
-      try { bodyObserver?.disconnect?.(); } catch {}
-      bodyObserver = null;
-      if (listenersBound) {
-        listenersBound = false;
-        try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); doc.removeEventListener?.('pointerdown', onDocPointerDown); } catch {}
-        try { win.removeEventListener?.('blur', onWindowBlur); win.removeEventListener?.('focus', onWindowFocus); } catch {}
-      }
+      unbindObserversAndListeners();
       unmountRootLayer();
       try {
         const orphanRoot = doc.getElementById ? doc.getElementById(WALLPAPER_ROOT_ID) : null;
@@ -584,7 +592,7 @@
     }
 
     ensureStyleTag();
-    bindObserversAndListeners();
+    if (state.enabled) bindObserversAndListeners();
 
     return {
       sync,

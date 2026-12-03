@@ -26,6 +26,7 @@ import {
 } from './inline-diff-filter.mjs';
 
 const INLINE_DIFF_CACHE_MAX = 128;
+const INLINE_DIFF_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 const INLINE_DIFF_MAX_CONCURRENCY = 3;
 const INLINE_DIFF_MAX_QUEUE = 16;
 const INLINE_DIFF_GIT_TTL_MS = 2500;
@@ -36,6 +37,7 @@ const INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE = /^[ \t]*\[filter\s+/im;
 const INLINE_DIFF_UNSAFE_GIT_CONFIG_FSMONITOR_RE = /\bfsmonitor\s*=/i;
 
 const inlineDiffLruCache = new Map();
+let inlineDiffCacheBytes = 0;
 const inlineDiffInFlight = new Map();
 const gitRootTtlCache = new Map();
 const gitConfigSafeCache = new Map();
@@ -62,6 +64,7 @@ export function getInlineDiffStats() {
 
 export function clearInlineDiffCaches() {
   inlineDiffLruCache.clear();
+  inlineDiffCacheBytes = 0;
   gitRootTtlCache.clear();
   gitConfigSafeCache.clear();
   repoStatusTtlCache.clear();
@@ -457,22 +460,55 @@ async function getRepoGitStatusSnapshot(realRepoRoot, indexMtimeMs, { timeoutMs,
   return promise;
 }
 
+function estimateInlineDiffBytes(value) {
+  if (!value || typeof value !== 'object') return 256;
+  let bytes = 512;
+  if (typeof value.filePath === 'string') bytes += value.filePath.length * 2;
+  if (Array.isArray(value.hunks)) {
+    for (let i = 0; i < value.hunks.length; i++) {
+      const h = value.hunks[i];
+      if (!h) continue;
+      bytes += 128;
+      if (Array.isArray(h.lines)) {
+        for (let j = 0; j < h.lines.length; j++) {
+          const ln = h.lines[j];
+          bytes += 48 + (typeof ln === 'string' ? ln.length * 2 : typeof ln?.text === 'string' ? ln.text.length * 2 : 0);
+        }
+      }
+    }
+  }
+  return bytes;
+}
+
 function getInlineDiffCached(cacheKey) {
   const hit = inlineDiffLruCache.get(cacheKey);
   if (!hit) return null;
   inlineDiffLruCache.delete(cacheKey);
   inlineDiffLruCache.set(cacheKey, hit);
-  return hit;
+  return hit.value;
 }
 
 function setInlineDiffCached(cacheKey, value) {
   if (!value || !value.ok) return value;
-  while (inlineDiffLruCache.size >= INLINE_DIFF_CACHE_MAX) {
+  const entryBytes = estimateInlineDiffBytes(value);
+  if (entryBytes > INLINE_DIFF_CACHE_MAX_BYTES) return value;
+  const existing = inlineDiffLruCache.get(cacheKey);
+  if (existing) {
+    inlineDiffCacheBytes = Math.max(0, inlineDiffCacheBytes - existing.bytes);
+    inlineDiffLruCache.delete(cacheKey);
+  }
+  while (
+    inlineDiffLruCache.size >= INLINE_DIFF_CACHE_MAX ||
+    (inlineDiffLruCache.size > 0 && inlineDiffCacheBytes + entryBytes > INLINE_DIFF_CACHE_MAX_BYTES)
+  ) {
     const oldest = inlineDiffLruCache.keys().next().value;
     if (oldest === undefined) break;
+    const oldEntry = inlineDiffLruCache.get(oldest);
+    if (oldEntry) inlineDiffCacheBytes = Math.max(0, inlineDiffCacheBytes - oldEntry.bytes);
     inlineDiffLruCache.delete(oldest);
   }
-  inlineDiffLruCache.set(cacheKey, value);
+  inlineDiffLruCache.set(cacheKey, { value, bytes: entryBytes });
+  inlineDiffCacheBytes += entryBytes;
   return value;
 }
 

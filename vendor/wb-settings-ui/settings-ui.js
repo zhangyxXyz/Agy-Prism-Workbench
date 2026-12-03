@@ -487,8 +487,17 @@
   function startSettingsWatcher() {
     const doc = typeof document !== 'undefined' ? document : null;
     if (!doc || !doc.body || settingsMo || typeof MutationObserver !== 'function') return;
-    settingsMo = new MutationObserver(() => {
-      if (settingsMoTimer) return;
+    settingsMo = new MutationObserver((muts) => {
+      if (settingsMoTimer || doc.hidden) return;
+      let relevant = false;
+      for (let i = 0; i < muts.length; i++) {
+        const t = muts[i].target;
+        if (!t || t.nodeType !== 1 || !t.closest?.('[data-testid="conversation-view"], [data-markdown-root]')) {
+          relevant = true;
+          break;
+        }
+      }
+      if (!relevant) return;
       const rootEl = doc.getElementById('ag-cs-settings-sec');
       if (rootEl && rootEl.querySelector('.ag-cs-subtabs') && !rootEl.querySelector(`[data-ag-cs-subtab="${TAB_ID}"]`)) {
         settingsMoTimer = setTimeout(tryAutoMountOnOpenSettings, 100);

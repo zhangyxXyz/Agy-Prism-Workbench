@@ -71,11 +71,12 @@
 
   let activeCfg = null;
   let destroyed = false;
-  let mo = null;
+  let mo = null, busUnsub = null;
   let syncTimer = null;
   let isMutating = false;
   let listenersBound = false;
   let draggingMention = null;
+  let cachedReduxStore = null;
   let rpcSeq = 0;
   const pending = new Map();
 
@@ -247,21 +248,24 @@
     const out = [];
     const seen = new Set();
     try {
-      const rootEl = doc.getElementById('root');
-      const fk = rootEl && Object.keys(rootEl).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
-      let store = null;
-      const visited = new Set();
-      const walk = (node, depth) => {
-        if (!node || typeof node !== 'object' || depth > 28 || store || visited.has(node)) return;
-        visited.add(node);
-        const p = node.memoizedProps;
-        if (p && p.store && typeof p.store.getState === 'function') { store = p.store; return; }
-        const mv = p && p.value;
-        if (mv && mv.store && typeof mv.store.getState === 'function') { store = mv.store; return; }
-        if (node.child) walk(node.child, depth + 1);
-        if (node.sibling && depth < 10) walk(node.sibling, depth + 1);
-      };
-      if (fk) walk(rootEl[fk], 0);
+      let store = cachedReduxStore;
+      if (!store) {
+        const rootEl = doc.getElementById('root');
+        const fk = rootEl && Object.keys(rootEl).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
+        const visited = new Set();
+        const walk = (node, depth) => {
+          if (!node || typeof node !== 'object' || depth > 28 || store || visited.has(node)) return;
+          visited.add(node);
+          const p = node.memoizedProps;
+          if (p && p.store && typeof p.store.getState === 'function') { store = p.store; return; }
+          const mv = p && p.value;
+          if (mv && mv.store && typeof mv.store.getState === 'function') { store = mv.store; return; }
+          if (node.child) walk(node.child, depth + 1);
+          if (node.sibling && depth < 10) walk(node.sibling, depth + 1);
+        };
+        if (fk) walk(rootEl[fk], 0);
+        if (store) cachedReduxStore = store;
+      }
       if (store) {
         const st = store.getState();
         const summaries = st?.trajectorySummaries?.summaries || {};
@@ -653,11 +657,24 @@
     closeProjectsView(doc);
   }
 
+  function isChatOnlyMuts(muts) {
+    if (!muts || !muts.length) return false;
+    const seen = new WeakMap();
+    for (let i = 0; i < muts.length; i++) {
+      const t = muts[i].target;
+      if (!t || t.nodeType !== 1) return false;
+      let hit = seen.get(t);
+      if (hit === undefined) { hit = Boolean(t.closest?.('[data-testid="conversation-view"], [data-markdown-root]')); seen.set(t, hit); }
+      if (!hit) return false;
+    }
+    return true;
+  }
+
   function runSync() {
     syncTimer = null;
     if (destroyed || !activeCfg || isMutating) return;
     const doc = getDoc();
-    if (!doc) return;
+    if (!doc || doc.hidden) return;
     isMutating = true;
     try {
       syncProjectsNav(doc);
@@ -665,9 +682,12 @@
       const pv = doc.getElementById(PROJ_DRAWER_ID);
       if (pv) positionProjectsView(doc, pv);
       if (isOn(activeCfg, 'wbDragMention', true)) {
-        doc.querySelectorAll('[data-testid="conversation-row-sidebar"]').forEach((r) => {
-          if (r.getAttribute('draggable') !== 'true') r.setAttribute('draggable', 'true');
-        });
+        const nav = doc.querySelector('[role="navigation"], .bg-sidebar');
+        if (nav) {
+          nav.querySelectorAll('[data-testid="conversation-row-sidebar"]').forEach((r) => {
+            if (r.getAttribute('draggable') !== 'true') r.setAttribute('draggable', 'true');
+          });
+        }
       }
     } finally {
       isMutating = false;
@@ -704,10 +724,10 @@
       if (typeof window !== 'undefined') window.addEventListener('resize', onWindowResize);
       listenersBound = true;
     }
-    if (!mo && typeof MutationObserver === 'function' && doc.body) {
-      mo = new MutationObserver(() => scheduleSync());
-      mo.observe(doc.body, { childList: true, subtree: true });
-    }
+    const onMut = (muts) => { if (!isMutating && !doc.hidden && !isChatOnlyMuts(muts)) scheduleSync(); };
+    const bus = G.__agDomBus || G.__agPrismDomBus;
+    if (!busUnsub && !mo && bus && typeof bus.subscribe === 'function') { busUnsub = bus.subscribe(onMut, { priority: 'low', throttleMs: 350 }); }
+    else if (!busUnsub && !mo && typeof MutationObserver === 'function' && doc.body) { mo = new MutationObserver(onMut); mo.observe(doc.body, { childList: true, subtree: true }); }
     runSync();
     return true;
   }
@@ -715,6 +735,7 @@
   function destroy() {
     destroyed = true;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     pending.clear();
     draggingMention = null;

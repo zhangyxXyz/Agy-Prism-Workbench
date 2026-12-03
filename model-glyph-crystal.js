@@ -305,7 +305,7 @@
       if (motionReduced() || readRootAmbientFloat() <= 0.001 || !(cx > -1000 && cy > -1000)) { clr(); return; }
       const fs = t?.style?.getPropertyValue?.('--ces-fill') || '', nw = nowMs();
       let r = mKnobRect;
-      if (!r || fs !== mKnobFillSig || nw - mKnobRectAt > 120) { r = rc(k); mKnobRect = r && r.width >= 4 ? r : null; mKnobRectAt = nw; mKnobFillSig = fs; }
+      if (!r || fs !== mKnobFillSig || nw - mKnobRectAt > 1000) { r = rc(k); mKnobRect = r && r.width >= 4 ? r : null; mKnobRectAt = nw; mKnobFillSig = fs; }
       if (!r || r.width < 4) return;
       const lx = cx - r.left, ly = cy - r.top;
       if (Math.hypot(lx - r.width * 0.5, ly - r.height * 0.5) <= 56) { sp(k, '--knob-px', `${lx.toFixed(1)}px`); sp(k, '--knob-py', `${ly.toFixed(1)}px`); kpHot = true; } else clr();

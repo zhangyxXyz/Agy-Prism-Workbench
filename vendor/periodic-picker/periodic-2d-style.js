@@ -15,8 +15,8 @@
   var R = '#' + ROOT_ID, P = R + ' .ag-pp2d-', C = P + 'cell', A = C + '.is-avail';
   var N = R + '[data-compact="narrow"] .ag-pp2d-', X = R + '[data-compact="xs"] .ag-pp2d-';
   var S = R + '[data-short-viewport="1"] .ag-pp2d-';
-  var M_EL = ':is(.ag-pp2d-shell,.ag-pp2d-veil,.ag-pp2d-spot,.ag-pp2d-well,.ag-pp2d-effort-cursor,.ag-pp2d-effort-btn,.ag-pp2d-cell,.ag-pp2d-num,.ag-pp2d-ripple,.ag-pp2d-aux-btn,.ag-pp2d-close-btn)';
-  function noAnim(pre) { return pre + ' ' + M_EL + ',' + pre + ' .ag-pp2d-veil::before,' + pre + ' .ag-pp2d-cell::before,' + pre + ' .ag-pp2d-cell::after'; }
+  var M_ELS = ['.ag-pp2d-shell', '.ag-pp2d-veil', '.ag-pp2d-spot', '.ag-pp2d-well', '.ag-pp2d-effort-cursor', '.ag-pp2d-effort-btn', '.ag-pp2d-cell', '.ag-pp2d-num', '.ag-pp2d-ripple', '.ag-pp2d-aux-btn', '.ag-pp2d-close-btn', '.ag-pp2d-veil::before', '.ag-pp2d-cell::before', '.ag-pp2d-cell::after'];
+  function noAnim(pre) { return M_ELS.map(function (s) { return pre + ' ' + s; }).join(','); }
 
   function M(t, sel) { return R + '[data-motion="' + t + '"]' + (sel || ''); }
   function elDef(k, fg, pr, s1, s2, sb, gl, rgb) {

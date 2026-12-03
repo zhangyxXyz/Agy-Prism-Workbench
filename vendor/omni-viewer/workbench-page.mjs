@@ -441,7 +441,7 @@ html, body {
 .wb-panzoom-viewport[data-backdrop="dark"] { background: #090A0F; }
 .wb-panzoom-viewport[data-backdrop="light"] { background: #F8FAFC; }
 .wb-panzoom-layer {
-  position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform;
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .wb-panzoom-layer > img, .wb-panzoom-layer > svg { display: block; max-width: none; max-height: none; }

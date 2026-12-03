@@ -11,11 +11,13 @@
   const BUSY_ATTR = 'data-ag-perf-busy', PERF_MODE_ATTR = 'data-ag-cs-perf-mode', STREAM_ATTR = 'data-ag-cs-stream-active';
   const PERF_CHANGE_EVENT = 'ag-prism-perf-mode-change', CV_EV = 'contentvisibilityautostatechange', BM_EV = 'beforematch';
   const PASSIVE_CAP = F({ capture: true, passive: true }), PASSIVE_OPT = F({ passive: true });
-  const OFF_P = 'html[data-ag-cs-style][data-ag-cs-motion="off"] :is(';
+  const OFF_PREFIX = 'html[data-ag-cs-style][data-ag-cs-motion="off"] ';
   const OFF_PS = '[data-testid="status-loading-spinner"],[data-testid="input-cancel-button"],[data-ag-cs-row-running="1"],[data-ag-sub-running="1"],[data-ag-overview-running="1"],[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp],[data-ag-cs-thought-streaming="1"],.ag-cs-sidebar-glide-pill,.agy-scroll-bottom';
+  const OFF_ALL = 'button,[role="button"],[role="menuitem"],[role="option"],[role="tab"],[role="switch"],div[role="dialog"],.agy-overlay,.agy-overlay-item,.agy-fastpick,.agy-selection-pill,.agy-toast,.surface-composer-card,.agy-composer-footer,.ag-cs-home-panel,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-model-glyph,.ag-cs-thinking-spark,.ag-cs-smooth-caret,.ag-cs-stream-chunk,.ag-cs-thought-chunk,.ag-cs-code-scan,.ag-prism-thought-chunk,.ag-cs-liftoff-veil,.ag-cs-liftoff-ring,[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"],[data-testid="step-plan"],[data-testid="step-plan-item"],[data-testid="queued-messages-card"],[data-testid="interaction-takeover-card"],[data-ag-cs-overview-shell="1"],[data-ag-row-stagger="1"],[data-ag-cs-sonar="1"],' + OFF_PS;
+  const expandOff = (list, suffix) => list.split(',').map((sel) => OFF_PREFIX + sel + suffix).join(',');
   const MOTION_OFF_SCOPED_CSS =
-    OFF_P + 'button,[role="button"],[role="menuitem"],[role="option"],[role="tab"],[role="switch"],div[role="dialog"],.agy-overlay,.agy-overlay-item,.agy-fastpick,.agy-selection-pill,.agy-toast,.surface-composer-card,.agy-composer-footer,.ag-cs-home-panel,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-model-glyph,.ag-cs-thinking-spark,.ag-cs-smooth-caret,.ag-cs-stream-chunk,.ag-cs-thought-chunk,.ag-cs-code-scan,.ag-prism-thought-chunk,.ag-cs-liftoff-veil,.ag-cs-liftoff-ring,[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"],[data-testid="step-plan"],[data-testid="step-plan-item"],[data-testid="queued-messages-card"],[data-testid="interaction-takeover-card"],[data-ag-cs-overview-shell="1"],[data-ag-row-stagger="1"],[data-ag-cs-sonar="1"],' + OFF_PS + '),' +
-    OFF_P + OFF_PS + ')::before,' + OFF_P + OFF_PS + ')::after{animation:none!important;transition:none!important}';
+    expandOff(OFF_ALL, '') + ',' + expandOff(OFF_PS, '::before') + ',' + expandOff(OFF_PS, '::after') +
+    '{animation:none!important;transition:none!important}';
   const mkCap = (mode, maxFps, minFrameGapMs, maxDpr, disableHeavyBlur, lowPriorityThrottleMs, chunkBudgetMs) =>
     F({ mode, maxFps, minFrameGapMs, maxDpr, disableHeavyBlur, lowPriorityThrottleMs, chunkBudgetMs });
   const PERF_CAPS_TABLE = F({
@@ -134,13 +136,26 @@
       if (cd) m.characterData = true;
       return m;
     }
-    function matchRec(s, m) {
+    function matchRec(s, m, isProse) {
       if (!m) return false;
       const t = m.type;
       if (t === 'childList' ? !s.wC : t === 'characterData' ? !s.wD : t === 'attributes' && (!s.wA || (s.aS && m.attributeName && !s.aS.has(m.attributeName)))) return false;
       if (s.rO && m.target) {
         const rt = s.ra ? slots[1].t : slots[0].t;
         if (rt && m.target !== rt && !(s.wB && slots[2].t && m.target === slots[2].t)) return false;
+      }
+      if (s.skP && isProse(m.target)) return false;
+      if (s.aSel) {
+        const an = m.addedNodes;
+        if (!an?.length) return false;
+        let matched = false;
+        for (const n of an) {
+          if (n && (n.nodeType === 1 || (n.nodeType === undefined && isS(n.tagName))) && (n.matches?.(s.aSel) || n.querySelector?.(s.aSel) || n.closest?.(s.aSel))) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) return false;
       }
       return s.f ? !!s.f(m) : true;
     }
@@ -153,16 +168,26 @@
     }
     function dispatchMo(muts, isRa) {
       if (!muts?.length || !subs.size) return;
-      let hm = 0, nCd = null;
+      let hm = 0, nCd = null, proseMap = null;
       for (const m of muts) { const t = m?.type; hm |= t === 'childList' ? 1 : t === 'attributes' ? 2 : t === 'characterData' ? 4 : 0; }
+      const isProse = (tg) => {
+        if (!tg || tg.nodeType !== 1 || !isF(tg.closest)) return false;
+        if (!proseMap) proseMap = new WeakMap();
+        let hit = proseMap.get(tg);
+        if (hit === undefined) {
+          hit = !!tg.closest('[data-markdown-root]');
+          proseMap.set(tg, hit);
+        }
+        return hit;
+      };
       const hi = isStr() || scBusy, caps = gCaps(), now = nowMs();
       for (const s of subs.values()) {
         if ((isRa !== undefined && s.ra !== isRa) || (hm && !(hm & s.wM))) continue;
         const src = (hm & 4) && !s.wD ? (nCd || (nCd = muts.filter((m) => m && m.type !== 'characterData'))) : muts;
         if (!src.length) continue;
         let hit = null;
-        if (s.pa || (!s.f && !s.rO && (!(hm & 1) || s.wC) && (!(hm & 2) || (s.wA && !s.aS)))) hit = src;
-        else for (const m of src) if (matchRec(s, m)) (hit || (hit = [])).push(m);
+        if (s.pa || (!s.f && !s.rO && !s.skP && !s.aSel && (!(hm & 1) || s.wC) && (!(hm & 2) || (s.wA && !s.aS)))) hit = src;
+        else for (const m of src) if (matchRec(s, m, isProse)) (hit || (hit = [])).push(m);
         if (!hit?.length) continue;
         if (s.p === 'low' && (hi || s.th > 0)) {
           const wMs = hi ? M.max(s.th, caps.lowPriorityThrottleMs || 180) : s.th;
@@ -213,7 +238,9 @@
       const wC = mo.childList !== false, wD = !!mo.characterData, wA = !!mo.attributes, wM = (wC ? 1 : 0) | (wA ? 2 : 0) | (wD ? 4 : 0);
       const aS = wA && isA(mo.attributeFilter) && mo.attributeFilter.length ? new Set(mo.attributeFilter) : null;
       const rO = mo.subtree === false, ra = rO && !wC && !wD && wA, wB = !!(ra && o.observeBody), f = isF(o.filter) ? o.filter : null;
-      const en = { id, h, p: o.priority === 'high' || o.priority === 'low' ? o.priority : 'normal', f, th: isN(o.throttleMs) && o.throttleMs > 0 ? o.throttleMs : 0, o: mo, wC, wD, wA, wM, aS, rO, ra, wB, pa: !f && !rO && wC && wD && wA && !aS, q: [], tm: 0, at: 0 };
+      const skP = !!o.skipProse;
+      const aSel = isS(o.addedSelector) && o.addedSelector ? o.addedSelector : '';
+      const en = { id, h, p: o.priority === 'high' || o.priority === 'low' ? o.priority : 'normal', f, skP, aSel, th: isN(o.throttleMs) && o.throttleMs > 0 ? o.throttleMs : 0, o: mo, wC, wD, wA, wM, aS, rO, ra, wB, pa: !f && !rO && !skP && !aSel && wC && wD && wA && !aS, q: [], tm: 0, at: 0 };
       subs.set(id, en);
       att(); reconcileMo();
       return () => { const c = subs.get(id); if (c !== en) return; c.tm = clrT(c.tm); c.q.length = 0; subs.delete(id); reconcileMo(); };
@@ -353,14 +380,32 @@
       if (!RO) return null;
       szRo = T(() => new RO((es) => {
         for (const en of es || []) {
-          const el = en?.target, sz = el ? rdBox(en) : null;
+          const el = en?.target;
+          if (!el) continue;
+          if (el.isConnected === false) {
+            szCbs.delete(el);
+            T(() => szRo?.unobserve?.(el));
+            continue;
+          }
+          const sz = rdBox(en);
           if (!sz) continue;
           szCache.set(el, sz);
           const st = szCbs.get(el);
           if (st) for (const cb of st) T(() => cb(sz, en));
         }
+        if (szRo && !szCbs.size) { T(() => szRo.disconnect()); szRo = null; }
       })) || null;
       return szRo;
+    }
+    function dropVisEntry(el, r) {
+      vMap.delete(el);
+      if (r?.u) T(r.u);
+      if (r?.pl) {
+        T(() => r.pl.io.unobserve(el));
+        r.pl.els.delete(el);
+        if (!r.pl.els.size) { T(() => r.pl.io.disconnect()); ioPools.delete(r.pl.k); }
+      }
+      ioSkEls.delete(el);
     }
     function pruneOffUnsubs(lazy = false) {
       const now = nowMs();
@@ -443,6 +488,10 @@
           for (const en of es || []) {
             const t = en?.target;
             if (!t) continue;
+            if (t.isConnected === false) {
+              dropVisEntry(t, vMap.get(t));
+              continue;
+            }
             if (en.isIntersecting) ioSkEls.delete(t); else ioSkEls.add(t);
             emitVis(t, !!en.isIntersecting && !skEls.has(t), 'io', en);
           }

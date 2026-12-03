@@ -168,14 +168,20 @@ export async function replaceEntryNewDocScript(entry, scriptProp, source, sessio
   entry._newDocLocks.set(scriptProp, gate);
   await prev;
   try {
+    const srcProp = `_src_${scriptProp}`;
+    if (source && entry[scriptProp] && entry[srcProp] === source && !sessionOverride) {
+      return entry[scriptProp];
+    }
     if (entry[scriptProp] && session && !session.closed) {
       await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[scriptProp] }).catch(() => {});
     }
     entry[scriptProp] = null;
+    entry[srcProp] = '';
     if (!source || !session || session.closed) return null;
     const addRes = await session.send('Page.addScriptToEvaluateOnNewDocument', { source }).catch(() => null);
     if (addRes && addRes.identifier) {
       entry[scriptProp] = addRes.identifier;
+      entry[srcProp] = source;
       return addRes.identifier;
     }
     return null;
@@ -684,9 +690,10 @@ export async function runBroadcastConfigRefresh(orch) {
 
               if (id === 'sidebar') {
                 if (enabled) {
+                  const sbChanged = Boolean(forceFullConvergence || entry.lastSidebarSig !== sig || !entry.sidebarMounted || !entry.sidebarScriptId);
                   if (!skippedStale && !entry.session.closed) {
                     await ensureChannelBinding(orch, entry, 'sidebar');
-                    if (snap && !entry.session.closed) {
+                    if (snap && !entry.session.closed && (!refreshedFast || sbChanged)) {
                       const sbRes = await evalChannelExpressionSafe(entry.session, snap, 0);
                       await recordPersistentEvalOutcome(orch, entry, spec, sbRes, { chHash: hash, chSig: sig, scriptId: entry.sidebarScriptId, stage: 'broadcast' });
                     }

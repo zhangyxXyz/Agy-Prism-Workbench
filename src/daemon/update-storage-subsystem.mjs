@@ -116,6 +116,40 @@ export function computeCoreEsmSignature(rootDir) {
   return crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
 }
 
+export async function computeCoreEsmSignatureAsync(rootDir) {
+  if (!rootDir || typeof rootDir !== 'string') return '';
+  const parts = [];
+  const record = async (rel, abs) => {
+    try {
+      const st = await fs.promises.lstat(abs);
+      if (!st.isSymbolicLink() && st.isFile()) parts.push(`${rel}:${st.mtimeMs}:${st.size}`);
+    } catch {}
+  };
+  await record('package.json', path.join(rootDir, 'package.json'));
+  const walkMjs = async (dirAbs, relPrefix, depth = 0) => {
+    if (depth > 4) return;
+    let ents = [];
+    try {
+      ents = await fs.promises.readdir(dirAbs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    ents.sort((a, b) => a.name.localeCompare(b.name));
+    for (const ent of ents) {
+      if (ent.isSymbolicLink()) continue;
+      const childAbs = path.join(dirAbs, ent.name);
+      const childRel = `${relPrefix}/${ent.name}`;
+      if (ent.isDirectory()) await walkMjs(childAbs, childRel, depth + 1);
+      else if (ent.isFile() && ent.name.endsWith('.mjs')) await record(childRel, childAbs);
+    }
+  };
+  for (const segs of CORE_ESM_SCAN_SUBDIRS) {
+    await walkMjs(path.join(rootDir, ...segs), segs.join('/'));
+  }
+  if (parts.length === 0) return '';
+  return crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
+}
+
 function isSafeEntrypointInsideRoot(rootDir, entryScript) {
   if (!entryScript || typeof entryScript !== 'string') return false;
   try {
@@ -389,6 +423,46 @@ export class UpdateStorageSubsystem {
     }, settleMs);
     if (!hooks) this._driftConfirmTimer?.unref?.();
     return { ...drift, confirming: true };
+  }
+
+  async checkDiskCoreDriftAndRestartAsync({ force = false, reason = 'core-runtime-upgrade', confirmMs = null } = {}) {
+    if (this._suppressAutoDriftRestart || this._restartScheduled || this._driftCheckInFlight) {
+      return { drifted: false, skipped: 'busy_or_scheduled' };
+    }
+    const hooks = this._testRestartHooks;
+    const hasHooks = Boolean(hooks && (hooks.allowInTest || typeof hooks.spawn === 'function'));
+    if (isAutomatedTestRuntime() && !hasHooks) {
+      return { drifted: false, skipped: 'test_runtime' };
+    }
+    if (!hasHooks && this.channelOrchestrator?.isGitSourceDir?.(this.rootDir)) {
+      return { drifted: false, skipped: 'git_source_dir' };
+    }
+    const now = Date.now();
+    if (!force && this._lastDriftCheckAt > 0 && now - this._lastDriftCheckAt < CORE_DRIFT_CHECK_INTERVAL_MS) {
+      return { drifted: false, skipped: 'throttled' };
+    }
+    this._lastDriftCheckAt = now;
+    this._driftCheckInFlight = true;
+    try {
+      let drift = this.detectCoreRuntimeDrift({ checkDiskEsm: false });
+      if (!drift.drifted && this._bootCoreEsmSig) {
+        const curCoreSig = await computeCoreEsmSignatureAsync(this.rootDir);
+        if (curCoreSig && curCoreSig !== this._bootCoreEsmSig) {
+          drift = { drifted: true, reason: 'core-esm-drift', sig: curCoreSig };
+        }
+      }
+      if (!drift.drifted) {
+        if (this._driftConfirmTimer) {
+          clearTimeout(this._driftConfirmTimer);
+          this._driftConfirmTimer = null;
+          this._pendingDriftSig = '';
+        }
+        return drift;
+      }
+      return this.checkDiskCoreDriftAndRestart({ force: true, reason: drift.reason || reason, confirmMs });
+    } finally {
+      this._driftCheckInFlight = false;
+    }
   }
 
   /**

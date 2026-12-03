@@ -64,6 +64,9 @@
     'html[data-ag-cs-theme="light"] .ag-wb-tab-dot4{color:#2F75C3 !important;}',
     '.ag-wb-tab-dot4 i{display:block;width:3px;height:3px;border-radius:999px;background:currentColor;animation:agWbDot4 1.15s ease-in-out infinite;}',
     '.ag-wb-tab-dot4 i:nth-child(1){animation-delay:0s;}.ag-wb-tab-dot4 i:nth-child(2){animation-delay:.28s;}.ag-wb-tab-dot4 i:nth-child(4){animation-delay:.56s;}.ag-wb-tab-dot4 i:nth-child(3){animation-delay:.84s;}',
+    'html[data-ag-cs-style][data-ag-cs-motion="off"] .ag-wb-tab-dot4 i{animation:none !important;}',
+    'html[data-ag-cs-style][data-ag-cs-blur-p="1"] .ag-wb-tab-dot4 i,html[data-ag-cs-style] [data-ag-offscreen="1"] .ag-wb-tab-dot4 i{animation-play-state:paused !important;}',
+    '@media (prefers-reduced-motion:reduce){html[data-ag-cs-style]:not([data-ag-cs-ignore-rm="1"]) .ag-wb-tab-dot4 i{animation:none !important;}}',
     '.ag-wb-tab-dot-err,.ag-wb-tab-dot-unread{display:inline-block !important;width:6px !important;height:6px !important;border-radius:999px !important;flex-shrink:0 !important;}',
     '.ag-wb-tab-dot-err{background:#EF4444 !important;box-shadow:0 0 6px rgba(239,68,68,.55) !important;}',
     '.ag-wb-tab-dot-unread{background:#60A5FA !important;box-shadow:0 0 6px rgba(96,165,250,.55) !important;}',
@@ -79,6 +82,7 @@
   let destroyed = false;
   let timerId = null;
   let mo = null;
+  let busUnsub = null;
   let syncTimer = null;
   let isMutating = false;
   let lastFooterSig = '';
@@ -86,6 +90,8 @@
   let docListenersBound = false;
   let cachedProfile = { name: '', email: '', avatarUrl: '', tier: '' };
   let lastFiberScanAt = 0;
+  let fiberScanCount = 0;
+  let rootBfsAttempts = 0;
   let cachedReduxStore = null;
 
   const isOn = (cfg, key, def = true) => (!cfg || cfg[key] === undefined ? def : cfg[key] !== 'off' && cfg[key] !== false);
@@ -217,7 +223,8 @@
         }
       }
 
-      if (!isComplete()) {
+      if (!isComplete() && (!cachedReduxStore || rootBfsAttempts < 2)) {
+        rootBfsAttempts += 1;
         const root = doc.getElementById('root');
         const rfk = root && Object.keys(root).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
         if (rfk && root[rfk]) {
@@ -240,8 +247,11 @@
   function extractUserProfile(doc) {
     const now = Date.now();
     const missing = !cachedProfile.name || !cachedProfile.email || !cachedProfile.avatarUrl || !cachedProfile.tier;
-    if (missing && now - lastFiberScanAt > 4000) {
+    const exhausted = Boolean(cachedReduxStore && fiberScanCount >= 4);
+    const cooldown = cachedReduxStore ? 30000 : 4000;
+    if (missing && !exhausted && now - lastFiberScanAt > cooldown) {
       lastFiberScanAt = now;
+      fiberScanCount += 1;
       cachedProfile = scanFiberUserProfile(doc);
     }
 
@@ -389,14 +399,20 @@
           const activeId = st?.conversation?.activeConversationId || st?.conversation?.currentConversationId || '';
           const localViews = st?.conversation?.localLastViewedTimes || {};
           const hasFocus = typeof doc.hasFocus === 'function' ? doc.hasFocus() : true;
+          const sbOwnerFn = typeof G.__agPrismSidebar?.getSessionOwnerMode === 'function' ? G.__agPrismSidebar.getSessionOwnerMode : null;
           for (const cid of Object.keys(summaries)) {
             const s = summaries[cid];
             if (!s || s.archived || s.annotations?.archived || hasIdx(idxs.archived, cid)) continue;
+            const tt = s.trajectoryType;
+            if (tt === 'SIDE_QUESTION' || tt === 'COMMIT_MESSAGE_GENERATION' || tt === 2 || tt === 3) continue;
             const meta = s.trajectoryMetadata;
             if (meta?.parentConversationId || meta?.isBattleModeFork || meta?.sourceMetadata?.hideFromConversationList) continue;
             if (sbSz > 0 && !s.annotations?.pinned && !hasIdx(idxs.pinned, cid) && !hasIdx(idxs.sidebar, cid)) continue;
-            const hasWs = Boolean(s.workspaces?.length || meta?.workspaces?.length || (s.projectId && s.projectId !== 'outside-of-project'));
-            const bucket = hasWs ? counts.code : counts.chat;
+            const pid = s.projectId || meta?.projectId || '';
+            const isChat = sbOwnerFn
+              ? sbOwnerFn(cid) === 'chat'
+              : !Boolean(s.workspaces?.length || meta?.workspaces?.length || (pid && pid !== 'outside-of-project'));
+            const bucket = isChat ? counts.chat : counts.code;
             const stNum = typeof s.status === 'number' ? s.status : -1;
             const stStr = String(s.status || s.runStatus || s.cascadeStatus || '').toUpperCase();
             const isRunning = !s.killed && (stNum === 2 || stNum === 3 || stNum === 4 || Boolean(s.hasRunningSubagents) || ((stNum === 0 || stNum === 1) && Boolean(s.notFullyIdle)) || stStr.includes('RUNNING') || s.isRunning === true);
@@ -545,8 +561,9 @@
     const profile = extractUserProfile(doc);
     const groups = readLiveQuotaModel(zh);
     const rows = pickCompactRows(groups);
+    const avSig = profile.avatarUrl ? `${profile.avatarUrl.length}:${profile.avatarUrl.slice(0, 32)}` : '';
     const sig = [
-      profile.name, profile.email, profile.avatarUrl, profile.tier,
+      profile.name, profile.email, avSig, profile.tier,
       rows.map((r) => `${r.label}:${r.winTag}:${r.usedStr}:${r.elapsedPct}`).join(';'),
     ].join('|');
 
@@ -654,6 +671,9 @@
       const pending = container.querySelectorAll('[data-status="waiting"], [data-testid*="approval"]').length;
       const unread = container.querySelectorAll('[data-unread="true"], .bg-blue-500.rounded-full').length;
       if (!running && !pending && !unread) { if (existing) existing.remove(); continue; }
+      const fSig = `${running}:${pending}:${unread}`;
+      if (existing && hdr.__agFolderSig === fSig) continue;
+      hdr.__agFolderSig = fSig;
       const wrap = existing || mk(doc, 'span', 'ag-cs-folder-badges');
       wrap.setAttribute('data-ag-prism-owned', '1');
       wrap.replaceChildren();
@@ -681,11 +701,32 @@
     if (popOpen && ev.key === 'Escape') closePopover(getDoc());
   }
 
+  function onVisibilityChange() {
+    const doc = getDoc();
+    if (!destroyed && doc && !doc.hidden) scheduleSync();
+  }
+
+  function isChatOnlyMuts(muts) {
+    if (!muts || !muts.length) return false;
+    const seen = new WeakMap();
+    for (let i = 0; i < muts.length; i++) {
+      const t = muts[i].target;
+      if (!t || t.nodeType !== 1) return false;
+      let hit = seen.get(t);
+      if (hit === undefined) {
+        hit = Boolean(t.closest?.('[data-testid="conversation-view"], [data-markdown-root]'));
+        seen.set(t, hit);
+      }
+      if (!hit) return false;
+    }
+    return true;
+  }
+
   function runSync() {
     syncTimer = null;
     if (destroyed || !activeCfg || isMutating) return;
     const doc = getDoc();
-    if (!doc) return;
+    if (!doc || doc.hidden) return;
     isMutating = true;
     try {
       syncSidebarFooter(doc);
@@ -714,13 +755,24 @@
     if (!docListenersBound) {
       doc.addEventListener('mousedown', onGlobalMouseDown, true);
       doc.addEventListener('keydown', onGlobalKeyDown, true);
+      doc.addEventListener('visibilitychange', onVisibilityChange);
       docListenersBound = true;
     }
-    if (!mo && typeof MutationObserver === 'function' && doc.body) {
-      mo = new MutationObserver(() => scheduleSync());
+    const onMut = (muts) => {
+      if (!isMutating && !doc.hidden && !isChatOnlyMuts(muts)) scheduleSync();
+    };
+    const bus = G.__agDomBus || G.__agPrismDomBus;
+    if (!busUnsub && !mo && bus && typeof bus.subscribe === 'function') {
+      busUnsub = bus.subscribe(onMut, { priority: 'low', throttleMs: 350 });
+    } else if (!busUnsub && !mo && typeof MutationObserver === 'function' && doc.body) {
+      mo = new MutationObserver(onMut);
       mo.observe(doc.body, { childList: true, subtree: true });
     }
-    if (!timerId) timerId = setInterval(runSync, 3500);
+    if (!timerId) {
+      timerId = setInterval(() => {
+        if (!doc.hidden && doc.documentElement?.getAttribute?.('data-ag-cs-win-blur') !== '1') runSync();
+      }, 5000);
+    }
     lastFooterSig = '';
     runSync();
     return true;
@@ -729,8 +781,11 @@
   function destroy() {
     destroyed = true;
     lastFooterSig = '';
+    fiberScanCount = 0;
+    rootBfsAttempts = 0;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (timerId) { clearInterval(timerId); timerId = null; }
+    if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     const doc = getDoc();
     if (doc) {
@@ -738,6 +793,7 @@
       if (docListenersBound) {
         doc.removeEventListener('mousedown', onGlobalMouseDown, true);
         doc.removeEventListener('keydown', onGlobalKeyDown, true);
+        doc.removeEventListener('visibilitychange', onVisibilityChange);
         docListenersBound = false;
       }
       try { doc.getElementById(STYLE_ID)?.remove(); } catch {}

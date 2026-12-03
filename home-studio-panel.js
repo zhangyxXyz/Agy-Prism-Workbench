@@ -422,6 +422,9 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
     };
 
     const syncGreeting = (inHero) => {
+      if (replacedGreetings.size > 1) {
+        for (const el of replacedGreetings.keys()) if (el.isConnected === false) replacedGreetings.delete(el);
+      }
       if (inHero && !wasHero) { if (!usageHasData) bookPick = Math.random(); if (getHomeLayout() === 'studio') scheduleUsageRollupRefresh(1800); }
       else if (!inHero && deferredUsageTimer) deferredUsageTimer = (cT(deferredUsageTimer), 0);
       wasHero = !!inHero;

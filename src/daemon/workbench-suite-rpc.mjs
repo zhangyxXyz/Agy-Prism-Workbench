@@ -1,7 +1,7 @@
 // L3 Unified Fail-Closed RPC Dispatcher for Prism Workbench Suite (__agPrismWbCall)
 import { createRequire } from 'node:module';
 import { serializeJsonForEval } from './fs-atomic.mjs';
-import { buildOverviewSnapshot, openLocalWorkspaceDir, readAgentsFile, saveAgentsFile } from '../../vendor/wb-overview/overview-service.mjs';
+import { buildOverviewSnapshotAsync, openLocalWorkspaceDir, readAgentsFile, saveAgentsFile } from '../../vendor/wb-overview/overview-service.mjs';
 import {
   listProjects,
   addProject,
@@ -76,7 +76,7 @@ export async function handleWorkbenchSuiteBinding(
     } else if (action === 'cli-statusline-toggle') {
       result = params.enabled ? agentRules.applyCliStatusline() : agentRules.removeCliStatusline();
     } else if (action === 'overview-snapshot') {
-      result = buildOverviewSnapshot(params);
+      result = await buildOverviewSnapshotAsync(params);
     } else if (action === 'overview-open-dir') {
       result = openLocalWorkspaceDir(params);
     } else if (action === 'overview-agents-read') {

@@ -104,7 +104,7 @@ const addonBuilders = createAddonChannelBuilders({
   bundleCache,
 });
 const runtimeBuilders = createRuntimeChannelBuilders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
-const wbBuilders = createWorkbenchChannelBuilders({ rootDir: ROOT_DIR, readSuiteConfig: wbSuiteStore.readWorkbenchSuiteConfig });
+const wbBuilders = createWorkbenchChannelBuilders({ rootDir: ROOT_DIR, readSuiteConfig: wbSuiteStore.readWorkbenchSuiteConfig, bundleCache });
 const channelRegistry = createChannelRegistry({
   builders: { ...coreBuilders, ...i18nBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders, ...wbBuilders },
   readConfig: configStore.readConfig,
