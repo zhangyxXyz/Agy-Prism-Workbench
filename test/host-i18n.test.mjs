@@ -4761,3 +4761,61 @@ test('host-i18n auto mode never false-yields on Prism Workbench Suite (ag-ov-/ag
     inst.destroy();
   }
 });
+
+test('host-i18n click post-render rescans overview/aria-expanded toggles and visible win-blur drains incremental UI after 500ms while performance/hidden stay 0-timer hibernated', () => {
+  const dict = { exact: { 'See all': '查看全部', 'See less': '收起', 'Show more': '展开更多', 'Show less': '收起' }, patterns: [] };
+
+  // 1) Click post-render targeted scan for overview-panel button & aria-expanded toggle (in-place text flip, no childList)
+  const env = createTestEnv(1000);
+  const ovPanel = env.makeEl('div', { attrs: { 'data-testid': 'overview-panel' } });
+  const seeAllBtn = env.makeEl('button', { text: 'See all' });
+  const accBtn = env.makeEl('button', { attrs: { 'aria-expanded': 'false' }, text: 'Show more' });
+  ovPanel.append(seeAllBtn);
+  env.doc.body.append(ovPanel, accBtn);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win, doc: env.doc, dict, mode: 'on',
+    nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn, rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
+  });
+  try {
+    assert.equal(seeAllBtn.textContent, '查看全部');
+    assert.equal(accBtn.textContent, '展开更多');
+
+    // Simulate React flipping text in-place on click (no childList mutation, no pointerenter)
+    seeAllBtn.firstChild._nodeValue = 'See less';
+    env.doc.dispatchEvent({ type: 'click', target: seeAllBtn });
+    env.advanceTime(40);
+    assert.equal(seeAllBtn.textContent, '收起', 'Overview-panel button translates immediately after click without hover');
+
+    accBtn.firstChild._nodeValue = 'Show less';
+    env.doc.dispatchEvent({ type: 'click', target: accBtn });
+    env.advanceTime(40);
+    assert.equal(accBtn.textContent, '收起', 'aria-expanded toggle translates immediately after click without hover');
+
+    // 2) Visible blurred window (balanced tier): late-mounted See all drains after 500ms and returns to 0 timers
+    env.doc.documentElement.setAttribute('data-ag-cs-win-blur', '1');
+    const blurObs = env.observerInstances.find((o) => o.options?.attributeFilter?.includes('data-ag-cs-win-blur'));
+    blurObs?.cb([{ type: 'attributes', attributeName: 'data-ag-cs-win-blur' }]);
+    assert.equal(env.timers.size, 0, '0 timers immediately after entering win-blur hibernation');
+
+    const lateSeeAll = env.makeEl('button', { text: 'See all' });
+    ovPanel.append(lateSeeAll);
+    env.flushObservers();
+    env.advanceTime(100);
+    assert.equal(lateSeeAll.textContent, 'See all', 'Still debouncing before 500ms under visible win-blur');
+    env.advanceTime(450);
+    assert.equal(lateSeeAll.textContent, '查看全部', 'Visible win-blur drains newly inserted UI chrome after 500ms');
+    assert.equal(env.timers.size, 0, 'Returns to 0 timers immediately after incremental drain');
+
+    // 3) Performance tier under win-blur must stay strictly 0-timer hibernated
+    env.doc.documentElement.setAttribute('data-ag-cs-perf-mode', 'performance');
+    const perfSeeAll = env.makeEl('button', { text: 'See all' });
+    ovPanel.append(perfSeeAll);
+    env.flushObservers();
+    assert.equal(env.timers.size, 0, 'performance tier schedules 0 blur drain timers');
+    env.advanceTime(600);
+    assert.equal(perfSeeAll.textContent, 'See all', 'performance tier keeps strict win-blur hibernation');
+  } finally {
+    inst.destroy();
+  }
+});

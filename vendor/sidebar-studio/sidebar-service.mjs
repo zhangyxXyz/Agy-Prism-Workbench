@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile as cpExecFile } from 'node:child_process';
-import { resolveWindowsWatcherExePath, decodeBase64Utf8Path } from '../../src/security/win-picker.mjs';
+import { resolveWindowsWatcherExePath, decodeBase64Utf8Path, encodeUtf8Base64Path } from '../../src/security/win-picker.mjs';
+import { buildStorageRootsResult, applyStorageRootsUpdate, migrateLegacyUncreatedRoots, resolveUserDocumentsDir } from './storage-roots.mjs';
 import _sl from '../../src/utils/service-locale.cjs';
 import _sm from '../../src/utils/service-messages-core.cjs';
 const sbMsg = _sm.getSidebarMessage;
@@ -258,11 +259,11 @@ function resolveDefaultConfigDir() {
 }
 
 function resolveDefaultSparkRoot() {
-  return path.join(os.homedir(), 'Documents', 'Antigravity-Spark');
+  return path.join(resolveUserDocumentsDir(), 'Antigravity', 'spark');
 }
 
 function resolveDefaultKnowledgeRoot() {
-  return path.join(os.homedir(), '.gemini', 'antigravity', 'prism-knowledge-space');
+  return path.join(resolveUserDocumentsDir(), 'Antigravity', 'prism-knowledge-space');
 }
 
 function defaultExecFilePromise(file, args, options) {
@@ -1126,6 +1127,7 @@ export class SidebarStudioService {
           knowledgeRoot: this.knowledgeSpaceDir,
         });
       }
+      migrateLegacyUncreatedRoots(this, checked.state);
       return checked.state;
     }
 
@@ -1164,7 +1166,10 @@ export class SidebarStudioService {
 
   _saveStateAtomic(stateObj) {
     const dir = path.dirname(this.statePath);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (this._stateDirReady !== dir) {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      this._stateDirReady = dir;
+    }
     const payload = JSON.stringify(stateObj, null, 2) + '\n';
     this._writeSeq += 1;
     const tmpName = `${path.basename(this.statePath)}.${process.pid}.${this._writeSeq}.${crypto.randomBytes(4).toString('hex')}.tmp`;
@@ -1182,13 +1187,12 @@ export class SidebarStudioService {
         try { fs.closeSync(fd); } catch {}
       }
       try { fs.unlinkSync(tmpPath); } catch {}
+      this._stateDirReady = '';
       throw err;
     }
 
-    try {
-      fs.chmodSync(tmpPath, 0o600);
-    } catch {
-      // Windows NTFS 忽略 POSIX mode
+    if (process.platform !== 'win32') {
+      try { fs.chmodSync(tmpPath, 0o600); } catch {}
     }
 
     try {
@@ -1209,10 +1213,8 @@ export class SidebarStudioService {
       throw err;
     }
 
-    try {
-      fs.chmodSync(this.statePath, 0o600);
-    } catch {
-      // Windows NTFS 忽略 POSIX mode
+    if (process.platform !== 'win32') {
+      try { fs.chmodSync(this.statePath, 0o600); } catch {}
     }
 
     // POSIX 平台对父目录 fsync 确保目录项持久化（Windows 安全忽略）
@@ -1766,12 +1768,19 @@ export class SidebarStudioService {
     }
   }
 
+  _getEffectiveSparkRoot() { return this.sandboxMode ? this.defaultSparkRoot : (this._state?.prefs?.sparkRoot || this.defaultSparkRoot); }
+  _getEffectiveKnowledgeRoot() { return this.sandboxMode ? this.knowledgeSpaceDir : (this._state?.prefs?.knowledgeRoot || this.knowledgeSpaceDir); }
+
   _ensureKnowledgeScopeRecord(stateObj) {
     if (!isPlainObject(stateObj.projectScopes)) stateObj.projectScopes = {};
-    if (!fs.existsSync(this.knowledgeSpaceDir)) {
-      fs.mkdirSync(this.knowledgeSpaceDir, { recursive: true, mode: 0o700 });
+    const knowledgeDir = this._getEffectiveKnowledgeRoot();
+    if (!fs.existsSync(knowledgeDir)) {
+      fs.mkdirSync(knowledgeDir, { recursive: true, mode: 0o700 });
     }
-    const realKnowledgeDir = fs.realpathSync(this.knowledgeSpaceDir);
+    if (fs.lstatSync(knowledgeDir).isSymbolicLink()) {
+      throw new Error('Knowledge root directory cannot be a symbolic link');
+    }
+    const realKnowledgeDir = fs.realpathSync(knowledgeDir);
     if (!isPlainObject(stateObj.projectScopes[KNOWLEDGE_SCOPE_REF])) {
       stateObj.projectScopes[KNOWLEDGE_SCOPE_REF] = {
         scopeRef: KNOWLEDGE_SCOPE_REF,
@@ -1873,7 +1882,7 @@ export class SidebarStudioService {
     const check = validateSparkBoxName(payload?.name, lang);
     if (!check.ok) return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, check.error) };
     const safeName = check.name;
-    const sparkRoot = this.sandboxMode ? this.defaultSparkRoot : (this._state.prefs.sparkRoot || this.defaultSparkRoot);
+    const sparkRoot = this._getEffectiveSparkRoot();
     let realSparkRoot;
     try {
       fs.mkdirSync(sparkRoot, { recursive: true, mode: 0o700 });
@@ -2596,6 +2605,16 @@ export class SidebarStudioService {
         }
         return commitPureEvent({ type: 'set-prefs', patch });
       }
+
+      case 'get-storage-roots':
+        return { ok: true, rev: this._state.rev, result: buildStorageRootsResult(this), snapshot: this._buildSnapshot() };
+
+      case 'set-storage-roots':
+        return applyStorageRootsUpdate(this, payload, {
+          requestId, fingerprint, errorCodes: ERROR_CODES, makeRpcError, knowledgeScopeRef: KNOWLEDGE_SCOPE_REF,
+          cloneJson, normalizePathForCompare, isPlainObject,
+          valOpts: { maxPathLen: MAX_PATH_LEN, platform: this._platform, isBlockedUncPath, isPathInsideDir, hasControlChars, configDir: resolveDefaultConfigDir() },
+        });
 
       case 'pick-project-directory': {
         const picked = await this._handlePickProjectDirectory(payload);
@@ -4172,10 +4191,13 @@ export class SidebarStudioService {
     } catch { return fail('dirNotFoundOrInaccessible'); }
     try {
       if (process.platform === 'win32') {
-        try {
-          await this._execFile('explorer.exe', [realPath], { windowsHide: false, timeout: 15000 });
-        } catch (expErr) {
-          if (expErr && expErr.code !== 1) throw expErr;
+        const watcherExe = resolveWindowsWatcherExePath(
+          this._hasExplicitWatcherExe ? { watcherExePath: this._watcherExePath } : {}
+        );
+        if (watcherExe) {
+          await this._execFile(watcherExe, ['--reveal-path-b64', encodeUtf8Base64Path(realPath)], { windowsHide: true, timeout: 15000 });
+        } else {
+          await this._execFile('rundll32.exe', ['url.dll,FileProtocolHandler', realPath], { windowsHide: true, timeout: 15000 });
         }
       } else if (process.platform === 'darwin') {
         await this._execFile('/usr/bin/open', [realPath], { timeout: 15000 });

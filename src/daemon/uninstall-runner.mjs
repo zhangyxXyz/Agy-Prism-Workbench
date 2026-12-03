@@ -24,7 +24,8 @@ function isProtectedTargetPath(resolvedTarget, homeDir) {
   ].map((p) => path.resolve(p).toLowerCase());
   if (protectedPaths.includes(norm)) return true;
   const segments = resolvedTarget.split(/[\\/]+/).map((s) => s.toLowerCase());
-  return REDLINE_SEGMENTS.some((seg) => segments.includes(seg));
+  if (REDLINE_SEGMENTS.some((seg) => segments.includes(seg))) return true;
+  return segments.some((seg, i) => seg === 'antigravity' && segments[i + 1] === 'spark');
 }
 
 function atomicWriteJsonExclusive(filePath, dataObj) {

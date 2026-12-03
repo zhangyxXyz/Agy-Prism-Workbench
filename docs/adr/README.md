@@ -12,6 +12,7 @@
 | [ADR-005](./ADR-005-explicit-fsm-and-composition.md) | 显式组合子系统、FSM 熔断与 SHA-256 内容指纹 | 铁律 ⑤ · [`architecture-fitness.test.mjs`](../../test/gates/architecture-fitness.test.mjs) |
 | [ADR-006](./ADR-006-zero-innerhtml-and-cssom-hygiene.md) | 运行期 0 `innerHTML`、CSSOM 卫生与桥接观测隔离 | 铁律 ⑥ · [`architecture-fitness.test.mjs`](../../test/gates/architecture-fitness.test.mjs) |
 | [ADR-007](./ADR-007-dev-fork-ratchet-slack.md) | `dev` 分支上游友好型尺寸缓冲（禁压行丑化、保最小 diff） | 铁律 ② ④ · [`architecture-fitness.test.mjs`](../../test/gates/architecture-fitness.test.mjs) |
+| [ADR-008](./ADR-008-relax-file-size-and-function-caps.md) | 上游二次演进解除单文件大小与函数长度硬上限（仅因真实架构冗余拆分） | `AGENTS.md` 四/五 · [`architecture-fitness.test.mjs`](../../test/gates/architecture-fitness.test.mjs) |
 
 ## 新增 ADR 流程
 

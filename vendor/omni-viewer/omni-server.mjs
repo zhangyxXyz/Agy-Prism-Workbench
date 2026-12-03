@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { revealPathOnWindows, openPathOnWindows } from '../../src/security/win-picker.mjs';
 
 function readPackageVersion(fallback = '1.1.0-beta.1') {
   try {
@@ -1270,11 +1271,7 @@ export class OmniServer {
         return { ok: true, absPath, isDir };
       }
       if (process.platform === 'win32') {
-        const winPath = realTarget.replace(/\//g, '\\');
-        const args = isDir ? [winPath] : [`/select,${winPath}`];
-        const child = spawn('explorer.exe', args, { detached: true, stdio: 'ignore', windowsHide: false });
-        child.on('error', () => {});
-        child.unref();
+        revealPathOnWindows(realTarget, { isDir });
       } else if (process.platform === 'darwin') {
         const args = isDir ? [realTarget] : ['-R', realTarget];
         const child = spawn('open', args, { detached: true, stdio: 'ignore' });
@@ -1367,10 +1364,7 @@ export class OmniServer {
         return { ok: true, target: realTarget, kind: 'file' };
       }
       if (process.platform === 'win32') {
-        const winPath = realTarget.replace(/\//g, '\\');
-        const child = spawn('explorer.exe', [winPath], { detached: true, stdio: 'ignore', windowsHide: false });
-        child.on('error', () => {});
-        child.unref();
+        openPathOnWindows(realTarget);
       } else if (process.platform === 'darwin') {
         const child = spawn('open', [realTarget], { detached: true, stdio: 'ignore' });
         child.on('error', () => {});

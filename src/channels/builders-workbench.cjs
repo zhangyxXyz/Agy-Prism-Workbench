@@ -167,7 +167,7 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null, bundl
     if (!shouldEnableWbOverview(cfg)) return '';
     return wrapSimpleChannel({
       channelId: 'wbOverview',
-      relFiles: ['vendor/wb-overview/overview-client.js'],
+      relFiles: ['vendor/wb-overview/overview-css.js', 'vendor/wb-overview/overview-client.js'],
       globalName: '__agPrismWbOverview',
       cfgSlice: { wbOverviewPanel: cfg.wbOverviewPanel },
       opts,

@@ -536,8 +536,12 @@ async function handleSidebarBinding(rpc, entry, payload, executionContextId) {
     }
   } catch {}
   if (checkHost()) {
-    const jsonRes = formatJsonArgForEval(result);
-    const resolveExpr = `(() => { const r = ${jsonRes}; const b = window.__agPrismSidebarBridge; if (b && typeof b.resolve === 'function') b.resolve(${safeId}, r); if (typeof window.__agPrismSidebarResolve === 'function' && (!b || window.__agPrismSidebarResolve !== b.resolve)) window.__agPrismSidebarResolve(${safeId}, r); })()`;
+    const wireResult =
+      result && typeof result === 'object' && result.snapshot && result.result === result.snapshot
+        ? { ...result, result: undefined, __sameSnap: 1 }
+        : result;
+    const jsonRes = formatJsonArgForEval(wireResult);
+    const resolveExpr = `(() => { const r = ${jsonRes}; if (r && r.__sameSnap) { r.result = r.snapshot; delete r.__sameSnap; } const b = window.__agPrismSidebarBridge; if (b && typeof b.resolve === 'function') b.resolve(${safeId}, r); if (typeof window.__agPrismSidebarResolve === 'function' && (!b || window.__agPrismSidebarResolve !== b.resolve)) window.__agPrismSidebarResolve(${safeId}, r); })()`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
   return result;

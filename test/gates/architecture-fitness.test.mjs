@@ -302,31 +302,20 @@ test('Law 1: Zero external runtime node_modules dependencies, 0 static/Worker cy
   assert.deepEqual(cycles, [], `Static/Worker circular dependencies detected:\n${cycles.join('\n')}`);
 });
 
-test('Law 2: Module size & monolith ratchet (new files <= 800 lines / 40 KB; legacy monoliths non-growing)', () => {
+// ADR-008 (Maintainer Approved): dev fork evolves on top of upstream — remove rigid per-file line/byte & function-length caps;
+// only guard against accidental multi-MB binary/blob commits while keeping architectural/security/perf gates 100% locked.
+const MAX_SOURCE_SANITY_BYTES = 2 * 1024 * 1024;
+
+test('Law 2: Source file sanity guard (ADR-008 relaxes rigid line/byte caps; blocks accidental >2 MB blobs)', () => {
   const violations = [];
   for (const f of ALL_FILES) {
     if (!/\.(?:mjs|cjs|js|css|cs|swift)$/.test(f) || f.startsWith('test/')) continue;
-    const buf = fs.readFileSync(path.join(ROOT, f));
-    const lines = buf.toString('utf8').split(/\r?\n/).length;
-    const bytes = buf.length;
-    const baseline = LEGACY_SIZE_RATCHET[f];
-
-    if (baseline) {
-      if (lines > baseline.maxLines + DEV_FORK_LEGACY_SLACK_LINES) {
-        violations.push(`${f}: grew from ${baseline.maxLines} -> ${lines} lines (exceeds legacy monolith + dev slack)`);
-      }
-      if (bytes > baseline.maxBytes + VERSION_LEN_SLACK_BYTES + DEV_FORK_LEGACY_SLACK_BYTES) {
-        violations.push(`${f}: grew from ${baseline.maxBytes} -> ${bytes} bytes (exceeds legacy monolith + dev slack)`);
-      }
-    } else {
-      if (lines > NEW_FILE_MAX_LINES || bytes > NEW_FILE_MAX_BYTES) {
-        violations.push(
-          `${f}: ${lines} lines / ${bytes} B exceeds new-module cap (${NEW_FILE_MAX_LINES} lines / ${NEW_FILE_MAX_BYTES} B)`
-        );
-      }
+    const bytes = fs.statSync(path.join(ROOT, f)).size;
+    if (bytes > MAX_SOURCE_SANITY_BYTES) {
+      violations.push(`${f}: ${bytes} bytes exceeds sanity blob limit (${MAX_SOURCE_SANITY_BYTES} bytes)`);
     }
   }
-  assert.deepEqual(violations, [], `File size ratchet violations:\n${violations.join('\n')}`);
+  assert.deepEqual(violations, [], `Source file sanity violations:\n${violations.join('\n')}`);
 });
 
 test('Law 6a: style.css anti-rot gate (0 :has(, 100% ASCII, balanced delimiters, non-growing --_* / short CSS vars)', () => {

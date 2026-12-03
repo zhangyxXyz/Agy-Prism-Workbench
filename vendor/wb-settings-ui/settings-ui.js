@@ -30,6 +30,9 @@
     '.ag-cs-wb-clr{height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--ag-cs-border-1,rgba(255,255,255,.10));background:var(--ag-cs-pill-bg,#323230);color:var(--secondary-foreground,#B8B7B2);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:color .14s ease,border-color .14s ease;}',
     '.ag-cs-wb-clr:hover{color:var(--foreground,#ECECEA);border-color:var(--ag-cs-border-2,rgba(255,255,255,.18));}',
     'html[data-ag-cs-theme="light"] .ag-cs-wb-clr{background:#F1F5F9;color:#334155;border-color:rgba(15,23,42,.14);}',
+    '.ag-cs-wb-dir-inp{width:260px;font-family:var(--ag-cs-mono-stack,monospace);font-size:11.5px;}',
+    '.ag-cs-wb-dir-msg{padding:8px 14px;font-size:11.5px;color:var(--muted-foreground,#8E8D88);}',
+    '.ag-cs-wb-dir-msg[data-err="1"]{color:var(--error,#E5534B);}',
   ].join('\n');
 
   const isZh = (lang) => /^zh/i.test(String(lang || ''));
@@ -45,7 +48,10 @@
   const pendingRpc = new Map();
   let suiteCfgCache = null;
   let hostIntegrationsCache = null;
+  let sidebarRootsCache = null;
+  let sidebarRootsMsg = { text: '', err: false };
   let settingsMo = null;
+  let settingsBusUnsub = null;
   let settingsMoTimer = null;
 
   function ensureStyle(doc) {
@@ -70,12 +76,13 @@
     try { cb(res); } catch {}
   }
 
-  function callWbRpc(action, params) {
+  function callWbRpc(action, params, timeoutMs = 6000) {
     return new Promise((resolve) => {
       const fn = (typeof window !== 'undefined' && window[WB_BINDING]) || G[WB_BINDING];
       if (typeof fn !== 'function') { resolve({ ok: false, error: 'bridge_unavailable' }); return; }
       const id = `csui_${Date.now()}_${++rpcSeq}`;
-      const timer = setTimeout(() => { pendingRpc.delete(id); resolve({ ok: false, error: 'timeout' }); }, 6000);
+      const waitMs = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0 ? Number(timeoutMs) : 6000;
+      const timer = setTimeout(() => { pendingRpc.delete(id); resolve({ ok: false, error: 'timeout' }); }, waitMs);
       pendingRpc.set(id, (res) => { clearTimeout(timer); resolve(res); });
       try { fn(JSON.stringify({ id, action, params: params || {} })); }
       catch (err) { clearTimeout(timer); pendingRpc.delete(id); resolve({ ok: false, error: String(err && err.message || err) }); }
@@ -360,6 +367,77 @@
     ));
 
     grpEl.appendChild(card);
+
+    // 4. Chat Mode Storage Directories (sparkRoot & knowledgeRoot)
+    grpEl.appendChild(mk(doc, 'div', 'ag-cs-settings-subhead', t(lang, 'Chat \u6a21\u5f0f\u5b58\u50a8\u76ee\u5f55', 'Chat Mode Storage Folders')));
+    const dirCard = mk(doc, 'div', CARD_CLS);
+    const dirSlots = [
+      [
+        'sparkRoot',
+        'defaultSparkRoot',
+        t(lang, 'Spark \u9879\u76ee\u6839\u76ee\u5f55', 'Spark Projects Root'),
+        t(lang, 'Chat \u6a21\u5f0f\u4e0b\u65b0\u5efa Spark \u9879\u76ee\u7684\u9ed8\u8ba4\u5b58\u653e\u76ee\u5f55\uff08\u7559\u7a7a\u6062\u590d\u9ed8\u8ba4\uff09', 'Default root folder for new Spark projects in Chat Mode (blank restores default)'),
+      ],
+      [
+        'knowledgeRoot',
+        'defaultKnowledgeRoot',
+        t(lang, '\u77e5\u8bc6\u7a7a\u95f4\u76ee\u5f55', 'Knowledge Space Folder'),
+        t(lang, 'Chat \u65e5\u5e38\u5bf9\u8bdd\u4f7f\u7528\u7684\u9694\u79bb\u5de5\u4f5c\u76ee\u5f55\uff08\u7559\u7a7a\u6062\u590d\u9ed8\u8ba4\uff09', 'Isolated workspace folder for everyday chats in Chat Mode (blank restores default)'),
+      ],
+    ];
+    const saveDirKey = async (k, rawVal) => {
+      const res = await callWbRpc('sidebar-roots-set', { [k]: String(rawVal || '').trim() });
+      if (res && res.ok) {
+        sidebarRootsCache = res;
+        sidebarRootsMsg = { text: t(lang, '\u5df2\u4fdd\u5b58\u76ee\u5f55\u914d\u7f6e', 'Storage folder saved'), err: false };
+      } else {
+        sidebarRootsMsg = { text: (res && res.error) || t(lang, '\u76ee\u5f55\u6821\u9a8c\u5931\u8d25', 'Invalid folder path'), err: true };
+      }
+      renderWorkbenchGroup(doc, grpEl, lang, rootEl);
+    };
+    for (const [k, defKey, ttl, dsc] of dirSlots) {
+      const box = mk(doc, 'div', 'ag-cs-wb-inp-row');
+      const inp = mk(doc, 'input', 'ag-cs-wb-inp ag-cs-wb-dir-inp');
+      inp.type = 'text';
+      inp.maxLength = 512;
+      inp.setAttribute('data-ag-wb-dir-key', k);
+      inp.value = String((sidebarRootsCache && sidebarRootsCache[k]) || '');
+      inp.placeholder = String((sidebarRootsCache && sidebarRootsCache[defKey]) || '');
+      const commit = () => { void saveDirKey(k, inp.value); };
+      inp.addEventListener('change', commit);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); inp.blur(); } });
+      const browse = mk(doc, 'button', 'ag-cs-wb-clr', t(lang, '\u6d4f\u89c8', 'Browse'));
+      browse.type = 'button';
+      browse.addEventListener('click', async () => {
+        browse.disabled = true;
+        const pr = await callWbRpc('sidebar-roots-pick', { title: ttl, initialDir: inp.value || inp.placeholder }, 125000);
+        browse.disabled = false;
+        if (pr && pr.ok && !pr.canceled && pr.path) {
+          inp.value = pr.path;
+          await saveDirKey(k, pr.path);
+        } else if (pr && pr.manualRequired) {
+          sidebarRootsMsg = { text: t(lang, '\u8bf7\u76f4\u63a5\u5728\u8f93\u5165\u6846\u7c98\u8d34\u6216\u8f93\u5165\u5b8c\u6574\u76ee\u5f55\u8def\u5f84', 'Please paste or type a full folder path'), err: false };
+          renderWorkbenchGroup(doc, grpEl, lang, rootEl);
+          inp.focus();
+        } else if (pr && !pr.ok && !pr.canceled && pr.error) {
+          sidebarRootsMsg = { text: String(pr.error), err: true };
+          renderWorkbenchGroup(doc, grpEl, lang, rootEl);
+        }
+      });
+      const reset = mk(doc, 'button', 'ag-cs-wb-clr', t(lang, '\u9ed8\u8ba4', 'Reset'));
+      reset.type = 'button';
+      reset.addEventListener('click', () => { void saveDirKey(k, ''); });
+      box.appendChild(inp);
+      box.appendChild(browse);
+      box.appendChild(reset);
+      dirCard.appendChild(makePrismRow(doc, k, ttl, dsc, box));
+    }
+    if (sidebarRootsMsg.text) {
+      const msgEl = mk(doc, 'div', 'ag-cs-wb-dir-msg', sidebarRootsMsg.text);
+      if (sidebarRootsMsg.err) msgEl.setAttribute('data-err', '1');
+      dirCard.appendChild(msgEl);
+    }
+    grpEl.appendChild(dirCard);
   }
 
   function applyTabVisibility(rootEl, activeId) {
@@ -455,6 +533,14 @@
         }
       });
     }
+    if (!sidebarRootsCache) {
+      callWbRpc('sidebar-roots-get', {}).then((res) => {
+        if (res && res.ok) {
+          sidebarRootsCache = res;
+          renderWorkbenchGroup(doc, grpEl, lang, rootEl);
+        }
+      });
+    }
 
     renderWorkbenchGroup(doc, grpEl, lang, rootEl);
     syncMergedFontsIntoWorkspace(rootEl, doc, lang);
@@ -486,30 +572,51 @@
 
   function startSettingsWatcher() {
     const doc = typeof document !== 'undefined' ? document : null;
-    if (!doc || !doc.body || settingsMo || typeof MutationObserver !== 'function') return;
-    settingsMo = new MutationObserver((muts) => {
+    if (!doc || !doc.body || settingsBusUnsub || settingsMo) return;
+    const onSettingsMut = (muts) => {
       if (settingsMoTimer || doc.hidden) return;
-      let relevant = false;
-      for (let i = 0; i < muts.length; i++) {
-        const t = muts[i].target;
-        if (!t || t.nodeType !== 1 || !t.closest?.('[data-testid="conversation-view"], [data-markdown-root]')) {
-          relevant = true;
-          break;
+      if (Array.isArray(muts) && muts.length > 0) {
+        const seen = new WeakSet();
+        let relevant = false;
+        for (let i = 0; i < muts.length; i++) {
+          const t = muts[i].target;
+          if (!t || t.nodeType !== 1) { relevant = true; break; }
+          if (seen.has(t)) continue;
+          seen.add(t);
+          if (!t.closest?.('[data-testid="conversation-view"], [data-markdown-root]')) {
+            relevant = true;
+            break;
+          }
         }
+        if (!relevant) return;
       }
-      if (!relevant) return;
       const rootEl = doc.getElementById('ag-cs-settings-sec');
       if (rootEl && rootEl.querySelector('.ag-cs-subtabs') && !rootEl.querySelector(`[data-ag-cs-subtab="${TAB_ID}"]`)) {
         settingsMoTimer = setTimeout(tryAutoMountOnOpenSettings, 100);
       }
-    });
-    settingsMo.observe(doc.body, { childList: true, subtree: true });
+    };
+    const bus = G.__agDomBus || G.__agPrismDomBus;
+    if (bus && typeof bus.subscribe === 'function') {
+      settingsBusUnsub = bus.subscribe(onSettingsMut, {
+        priority: 'low',
+        throttleMs: 250,
+        skipProse: true,
+        addedSelector: '#ag-cs-settings-sec, .ag-cs-subtabs',
+      });
+    } else if (typeof MutationObserver === 'function') {
+      settingsMo = new MutationObserver(onSettingsMut);
+      settingsMo.observe(doc.body, { childList: true, subtree: true });
+    }
     tryAutoMountOnOpenSettings();
   }
 
   function dispose(docOverride) {
     if (settingsMoTimer) { clearTimeout(settingsMoTimer); settingsMoTimer = null; }
+    if (settingsBusUnsub) { try { settingsBusUnsub(); } catch {} settingsBusUnsub = null; }
     if (settingsMo) { try { settingsMo.disconnect(); } catch {} settingsMo = null; }
+    sidebarRootsCache = null;
+    sidebarRootsMsg = { text: '', err: false };
+    pendingRpc.clear();
     const doc = docOverride || (typeof document !== 'undefined' ? document : null);
     if (!doc) return;
     try { doc.getElementById(STYLE_ID)?.remove(); } catch {}

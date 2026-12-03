@@ -479,7 +479,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'wbOverview', channelNumber: 32, order: 320, tier: 'addon', topLevelPack: true,
     label: 'Workbench Right Overview Cards',
     configKeys: [],
-    files: ['vendor/wb-overview/overview-client.js'],
+    files: ['vendor/wb-overview/overview-css.js', 'vendor/wb-overview/overview-client.js'],
     mountGlobal: '__agPrismWbOverview', budgetBytes: 96 * 1024,
     probeLines: [
       "hasWbOverview: Boolean((window.__agPrismWbOverview || globalThis.__agPrismWbOverview) && (window.__agPrismWbOverview || globalThis.__agPrismWbOverview).getStatus?.()?.status !== 'destroyed')",

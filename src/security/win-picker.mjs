@@ -1,4 +1,5 @@
-// Windows 原生纯编译文件/目录选择器定位与安全调用辅助（零 PowerShell / 零 EncodedCommand / 零 Add-Type）
+// Windows 原生纯编译文件/目录选择器与 Shell 定位/打开定位辅助（零 PowerShell / 零 EncodedCommand / 零 Add-Type）
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,4 +66,66 @@ export function decodeBase64Utf8Path(rawStdout) {
   } catch {
     return '';
   }
+}
+
+export function encodeUtf8Base64Path(rawPath) {
+  return Buffer.from(String(rawPath || ''), 'utf8').toString('base64');
+}
+
+function spawnDetachedQuiet(cmd, args, spawnOpts, spawnFn = spawn) {
+  const child = spawnFn(cmd, args, {
+    detached: true,
+    stdio: 'ignore',
+    ...spawnOpts,
+  });
+  if (child && typeof child.on === 'function') child.on('error', () => {});
+  if (child && typeof child.unref === 'function') child.unref();
+  return child;
+}
+
+/**
+ * 在 Windows 上使用原生 Win32 Shell API（SHOpenFolderAndSelectItems / ShellExecuteW）定位文件或打开目录：
+ * - 优先调用已编译的 obsidian-prism-watcher.exe（文件高亮选中走 SHOpenFolderAndSelectItems，目录走 ShellExecuteW 尊重第三方默认文件管理器）；
+ * - 若 watcher 二进制未安装：目录回退至 rundll32.exe url.dll,FileProtocolHandler（仍尊重默认文件管理器），文件回退至 explorer.exe /select。
+ */
+export function revealPathOnWindows(targetPath, opts = {}) {
+  const winPath = String(targetPath || '').replace(/\//g, '\\');
+  const isDir = Boolean(opts.isDir);
+  const spawnFn = typeof opts.spawn === 'function' ? opts.spawn : spawn;
+  const watcherExe = resolveWindowsWatcherExePath(opts);
+  if (watcherExe) {
+    spawnDetachedQuiet(
+      watcherExe,
+      ['--reveal-path-b64', encodeUtf8Base64Path(winPath)],
+      { windowsHide: true },
+      spawnFn
+    );
+    return { ok: true, method: 'native-shell', watcherExe };
+  }
+  if (isDir) {
+    spawnDetachedQuiet('rundll32.exe', ['url.dll,FileProtocolHandler', winPath], { windowsHide: true }, spawnFn);
+    return { ok: true, method: 'shellexecute-fallback' };
+  }
+  spawnDetachedQuiet('explorer.exe', [`/select,${winPath}`], { windowsHide: false }, spawnFn);
+  return { ok: true, method: 'explorer-fallback' };
+}
+
+/**
+ * 在 Windows 上使用系统默认关联程序打开本地文件或目录（优先走 watcher 原生 ShellExecuteW，回退至 rundll32 FileProtocolHandler）。
+ */
+export function openPathOnWindows(targetPath, opts = {}) {
+  const winPath = String(targetPath || '').replace(/\//g, '\\');
+  const spawnFn = typeof opts.spawn === 'function' ? opts.spawn : spawn;
+  const watcherExe = resolveWindowsWatcherExePath(opts);
+  if (watcherExe) {
+    spawnDetachedQuiet(
+      watcherExe,
+      ['--open-path-b64', encodeUtf8Base64Path(winPath)],
+      { windowsHide: true },
+      spawnFn
+    );
+    return { ok: true, method: 'native-shell', watcherExe };
+  }
+  spawnDetachedQuiet('rundll32.exe', ['url.dll,FileProtocolHandler', winPath], { windowsHide: true }, spawnFn);
+  return { ok: true, method: 'shellexecute-fallback' };
 }

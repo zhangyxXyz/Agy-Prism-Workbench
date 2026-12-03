@@ -188,7 +188,9 @@ test('Perf Hardening: async overview snapshot TTL/single-flight, zero heavy CSS 
   assert.match(streamSrc, /if\s*\(!force\s*&&\s*!ovLayoutDirty\)\s*return/, 'stream-client skips steady-state reflow measurements');
   assert.match(streamSrc, /if\s*\(cachedScroller\s*&&\s*cachedScroller\.isConnected\)\s*return cachedScroller/, 'stream-client caches chat scroller');
   assert.match(overviewSrc, /if\s*\(lastOverviewSig\s*===\s*sig/, 'overview-client skips replaceChildren when signature unchanged');
+  const overviewCss = fs.readFileSync(path.join(ROOT, 'vendor/wb-overview/overview-css.js'), 'utf8');
   assert.doesNotMatch(overviewSrc, /\.ag-ov-card\{[^}]*backdrop-filter:/, 'overview cards avoid repeating GPU backdrop-filter layers');
+  assert.doesNotMatch(overviewCss, /\.ag-ov-card\{[^}]*backdrop-filter:/, 'overview-css cards avoid repeating GPU backdrop-filter layers');
   assert.match(footerSrc, /profile\.avatarUrl\.slice\(0,\s*32\)/, 'footer-client hashes avatarUrl instead of serializing full base64');
   assert.match(footerSrc, /rootBfsAttempts\s*<\s*2/, 'footer-client caps #root Fiber BFS retries');
   assert.match(wsSrc, /isChatOnlyMuts/, 'workbench-client fast-skips chat streaming mutations');
@@ -449,4 +451,480 @@ test('Craft theme covers warm-stone light palette, rose-pink inline code, and Pu
 
   streamCss.syncPulseCraftStyle(fakeDoc, false);
   assert.equal(shadowChildren.length, 0);
+});
+
+test('Chat storage roots RPC validates paths, persists atomically, resets to default, and preserves snapshot zero-path-leak', async (t) => {
+  const { SidebarStudioService } = await import('../vendor/sidebar-studio/sidebar-service.mjs');
+  const { handleWorkbenchSuiteBinding } = await import('../src/daemon/workbench-suite-rpc.mjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-wb-roots-'));
+  t.after(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} });
+
+  const statePath = path.join(tmp, 'sidebar.json');
+  const defSpark = path.join(tmp, 'def-spark');
+  const defKnow = path.join(tmp, 'def-know');
+  const customSpark = path.join(tmp, 'custom-spark');
+  const customKnow = path.join(tmp, 'custom-know');
+  fs.mkdirSync(customSpark, { recursive: true });
+
+  const svc = new SidebarStudioService({
+    sandboxMode: false,
+    statePath,
+    sparkRoot: defSpark,
+    knowledgeRoot: defKnow,
+  });
+  t.after(() => svc.dispose());
+
+  const init = await svc.handleRpcAction('get-storage-roots', {});
+  assert.equal(init.ok, true);
+  assert.equal(init.result.sparkRoot, defSpark);
+  assert.equal(init.result.knowledgeRoot, defKnow);
+  assert.equal(init.result.sparkCustomized, false);
+  assert.equal(Object.hasOwn(init.snapshot.prefs, 'sparkRoot'), false, 'public snapshot must not leak host paths');
+
+  // Reject unsafe paths: relative, drive root, UNC, sensitive dirs
+  const relRes = await svc.handleRpcAction('set-storage-roots', { sparkRoot: 'relative/path' });
+  assert.equal(relRes.ok, false);
+  const rootRes = await svc.handleRpcAction('set-storage-roots', { sparkRoot: path.parse(tmp).root });
+  assert.equal(rootRes.ok, false);
+  const uncRes = await svc.handleRpcAction('set-storage-roots', { sparkRoot: '\\\\evil-host\\share\\dir' });
+  assert.equal(uncRes.ok, false);
+  const sshRes = await svc.handleRpcAction('set-storage-roots', { knowledgeRoot: path.join(os.homedir(), '.ssh') });
+  assert.equal(sshRes.ok, false);
+
+  // Valid custom roots via workbench-suite-rpc dispatcher
+  const replies = [];
+  const fakeRpc = { channelOrchestrator: { ensureSidebarService: async () => svc, isRunning: () => true } };
+  const fakeEntry = { session: { closed: false }, sidebarDocument: 1 };
+  const envSet = await handleWorkbenchSuiteBinding(
+    fakeRpc,
+    fakeEntry,
+    JSON.stringify({ id: 'r1', action: 'sidebar-roots-set', params: { sparkRoot: customSpark, knowledgeRoot: customKnow } }),
+    1,
+    { isTrustedHostContext: () => true, sendFireAndForgetEval: async (_s, expr) => { replies.push(expr); } }
+  );
+  assert.equal(envSet.ok, true);
+  assert.equal(envSet.sparkCustomized, true);
+  assert.equal(envSet.knowledgeCustomized, true);
+  assert.equal(envSet.sparkRoot, fs.realpathSync(customSpark));
+  assert.equal(envSet.knowledgeRoot, customKnow);
+  assert.equal(replies.length, 1);
+
+  // Persists across reload and reset via empty string restores default
+  const resetRes = await svc.handleRpcAction('set-storage-roots', { sparkRoot: '', knowledgeRoot: '' });
+  assert.equal(resetRes.ok, true);
+  assert.equal(resetRes.result.sparkRoot, defSpark);
+  assert.equal(resetRes.result.knowledgeRoot, defKnow);
+  assert.equal(resetRes.result.sparkCustomized, false);
+  assert.equal(resetRes.result.knowledgeCustomized, false);
+
+  // Sandbox mode rejects storage-root mutation
+  const sbSvc = new SidebarStudioService({ sandboxMode: true, sandboxRoot: path.join(tmp, 'sb') });
+  t.after(() => sbSvc.dispose());
+  const sbSet = await sbSvc.handleRpcAction('set-storage-roots', { sparkRoot: customSpark });
+  assert.equal(sbSet.ok, false);
+
+  // Default paths live under <UserDocuments>/Antigravity/{spark,prism-knowledge-space}
+  const { migrateLegacyUncreatedRoots, resolveUserDocumentsDir } = await import('../vendor/sidebar-studio/storage-roots.mjs');
+  const defSvc = new SidebarStudioService({ sandboxMode: false, statePath: path.join(tmp, 'def-sidebar.json') });
+  t.after(() => defSvc.dispose());
+  const defRoots = await defSvc.handleRpcAction('get-storage-roots', {});
+  const expectedDocs = resolveUserDocumentsDir();
+  assert.equal(defRoots.result.defaultSparkRoot, path.join(expectedDocs, 'Antigravity', 'spark'));
+  assert.equal(defRoots.result.defaultKnowledgeRoot, path.join(expectedDocs, 'Antigravity', 'prism-knowledge-space'));
+
+  // Cross-platform User Documents resolution (Windows registry, Linux XDG, macOS ~/Documents)
+  assert.equal(
+    resolveUserDocumentsDir({
+      platform: 'win32',
+      homeDir: 'C:\\Users\\alice',
+      env: { USERPROFILE: 'C:\\Users\\alice' },
+      execFileSync: () => Buffer.from('\r\nHKEY_CURRENT_USER\\...\\User Shell Folders\r\n    Personal    REG_EXPAND_SZ    F:\\Documents\r\n', 'utf8'),
+    }),
+    'F:\\Documents'
+  );
+  assert.equal(
+    resolveUserDocumentsDir({
+      platform: 'win32',
+      homeDir: 'C:\\Users\\alice',
+      env: { USERPROFILE: 'C:\\Users\\alice' },
+      execFileSync: () => Buffer.from('    Personal    REG_EXPAND_SZ    %USERPROFILE%\\MyDocs\r\n', 'utf8'),
+    }),
+    'C:\\Users\\alice\\MyDocs'
+  );
+  assert.equal(
+    resolveUserDocumentsDir({
+      platform: 'win32',
+      homeDir: 'C:\\Users\\alice',
+      env: {},
+      execFileSync: () => { throw new Error('reg missing'); },
+    }),
+    'C:\\Users\\alice\\Documents'
+  );
+  assert.equal(
+    resolveUserDocumentsDir({
+      platform: 'linux',
+      homeDir: '/home/alice',
+      env: { XDG_DOCUMENTS_DIR: '/mnt/data/Docs' },
+    }),
+    '/mnt/data/Docs'
+  );
+  assert.equal(
+    resolveUserDocumentsDir({
+      platform: 'linux',
+      homeDir: '/home/alice',
+      env: {},
+      lstatSync: () => ({ isSymbolicLink: () => false, isFile: () => true, size: 128 }),
+      readFileSync: () => '# xdg\nXDG_DOCUMENTS_DIR="$HOME/\u6587\u6863"\n',
+    }),
+    '/home/alice/\u6587\u6863'
+  );
+  assert.equal(
+    resolveUserDocumentsDir({
+      platform: 'darwin',
+      homeDir: '/Users/alice',
+      env: {},
+    }),
+    '/Users/alice/Documents'
+  );
+
+  // Legacy uncreated defaults auto-migrate; existing legacy dir is preserved
+  const fakeHome = path.join(tmp, 'fake-home');
+  fs.mkdirSync(path.join(fakeHome, 'Documents', 'Antigravity-Spark'), { recursive: true });
+  const mockSt = {
+    prefs: {
+      sparkRoot: path.join(fakeHome, 'Documents', 'Antigravity-Spark'),
+      knowledgeRoot: path.join(fakeHome, '.gemini', 'antigravity', 'prism-knowledge-space'),
+    },
+  };
+  let saved = 0;
+  const migrated = migrateLegacyUncreatedRoots(
+    {
+      sandboxMode: false,
+      defaultSparkRoot: path.join(fakeHome, 'RelocatedDocs', 'Antigravity', 'spark'),
+      knowledgeSpaceDir: path.join(fakeHome, 'RelocatedDocs', 'Antigravity', 'prism-knowledge-space'),
+      _saveStateAtomic: () => { saved += 1; },
+    },
+    mockSt,
+    { homeDir: fakeHome }
+  );
+  assert.equal(migrated, true);
+  assert.equal(saved, 1);
+  assert.equal(mockSt.prefs.sparkRoot, path.join(fakeHome, 'Documents', 'Antigravity-Spark'), 'existing legacy spark dir must be preserved');
+  assert.equal(mockSt.prefs.knowledgeRoot, path.join(fakeHome, 'RelocatedDocs', 'Antigravity', 'prism-knowledge-space'), 'uncreated legacy knowledge dir auto-migrates');
+});
+
+test('Overview review shortcut hides empty diff detail badge so tile icon stays vertically centered', () => {
+  const ovCss = require('../vendor/wb-overview/overview-css.js');
+  assert.match(
+    ovCss.CSS_TEXT,
+    /:not\(\[data-ag-has-diff="1"\]\) \[data-testid="overview-panel-row-review-detail"\],.*\[data-testid="overview-panel-row-review-detail"\]:empty\{display:none!important;\}/
+  );
+  assert.match(
+    ovCss.CSS_TEXT,
+    /\[data-testid="overview-panel-row-review"\]\[data-ag-has-diff="1"\] \[data-testid="overview-panel-row-review-detail"\]\{/
+  );
+  assert.equal(ovCss.formatServiceName('company-mcp_devops-prod-pipeline'), 'Devops prod pipeline');
+  assert.equal(ovCss.formatServiceName('tapd-mcp-http'), 'Tapd mcp http');
+  assert.equal(ovCss.formatServiceName('iwiki'), 'Iwiki');
+});
+
+test('wb-stream ignores modal-root aria-hidden when computing overview panel inset', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'vendor', 'wb-stream', 'stream-client.js'), 'utf8');
+  assert.match(src, /const hiddenOwn = Boolean\(hiddenAnc && \(!mainBody \|\| !hiddenAnc\.contains\(mainBody\)\)\);/);
+});
+
+test('Craft 2x2 spinner dots outrank style.css single-dot rule and preserve motion-off/pause overrides', () => {
+  const css = streamCss.STREAM_CSS;
+  assert.match(
+    css,
+    /html\[data-ag-cs-style\]\[data-ag-wb-style="craft"\] \[data-testid="status-loading-spinner"\] \[data-agent-state-dot\]:not\(#_\)\{display:block!important;[^}]*animation:agWbDot4 1\.15s ease-in-out infinite!important;\}/,
+    'Craft spinner dot rule must use :not(#_) so it beats adoptedStyleSheets style.css :nth-child(n+2) display:none'
+  );
+  assert.match(
+    css,
+    /\[data-agent-state-dot\]:nth-child\(n\+5\):not\(#_\)\{display:none!important;\}/,
+    'Craft spinner must hide 5th+ dots when host uses 3x3 matrix'
+  );
+  assert.match(
+    css,
+    /\[data-ag-cs-motion="off"\] \[data-testid="status-loading-spinner"\] \[data-agent-state-dot\]:not\(#_\)/,
+    'motion=off rule must match :not(#_) specificity to stop Craft spinner dots'
+  );
+  assert.match(
+    css,
+    /\[data-ag-cs-blur-p="1"\] \[data-testid="status-loading-spinner"\] \[data-agent-state-dot\]:not\(#_\)/,
+    'blur-p rule must match :not(#_) specificity to pause Craft spinner dots'
+  );
+});
+
+test('Overview inventory discovers plugin MCPs/skills, skills.json entries, and workspace configs while skipping disabled plugins', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-wb-inv-'));
+  const wsDir = path.join(tmp, 'ue-workspace');
+  const extSkillsDir = path.join(tmp, 'external-skills');
+  try {
+    const cfgDir = path.join(tmp, '.gemini', 'config');
+    const pluginsDir = path.join(cfgDir, 'plugins');
+    fs.mkdirSync(path.join(pluginsDir, 'company-mcp'), { recursive: true });
+    fs.mkdirSync(path.join(pluginsDir, 'cospan', 'skills', 'cospan-codex'), { recursive: true });
+    fs.mkdirSync(path.join(pluginsDir, 'disabled-plug', 'skills', 'hidden-skill'), { recursive: true });
+    fs.mkdirSync(path.join(extSkillsDir, 'ext-computer-use'), { recursive: true });
+    fs.mkdirSync(path.join(wsDir, '.gemini', 'plugins', 'soul-mcp'), { recursive: true });
+    fs.mkdirSync(path.join(wsDir, '.agents', 'skills', 'ws-skill'), { recursive: true });
+    fs.mkdirSync(path.join(wsDir, '.agentSync', 'skills', 'sync-ue-skill'), { recursive: true });
+    fs.mkdirSync(path.join(wsDir, '.agentSync', 'agents', 'ue-reviewer'), { recursive: true });
+    fs.mkdirSync(path.join(wsDir, '.agentSync', 'rules', 'cpp-style.md'), { recursive: true });
+
+    fs.writeFileSync(path.join(cfgDir, 'mcp_config.json'), '{}', 'utf8');
+    fs.writeFileSync(path.join(cfgDir, 'skills.json'), JSON.stringify({ entries: [{ path: extSkillsDir }] }), 'utf8');
+    fs.writeFileSync(path.join(wsDir, '.agents', 'skills.json'), JSON.stringify({ entries: [{ path: '.agentSync/skills' }, { path: '../../escape-attempt' }] }), 'utf8');
+    fs.writeFileSync(path.join(wsDir, 'CLAUDE.md'), '# project claude\n', 'utf8');
+    fs.writeFileSync(path.join(pluginsDir, 'company-mcp', 'plugin.json'), JSON.stringify({ name: 'company-mcp' }), 'utf8');
+    fs.writeFileSync(path.join(pluginsDir, 'company-mcp', 'mcp_config.json'), JSON.stringify({ mcpServers: { 'devops-prod-pipeline': {} } }), 'utf8');
+    fs.writeFileSync(path.join(pluginsDir, 'disabled-plug', 'plugin.json'), JSON.stringify({ name: 'disabled-plug', disabled: true }), 'utf8');
+    fs.writeFileSync(path.join(pluginsDir, 'disabled-plug', 'mcp_config.json'), JSON.stringify({ mcpServers: { 'should-skip': {} } }), 'utf8');
+    fs.writeFileSync(path.join(wsDir, '.mcp.json'), JSON.stringify({ mcpServers: { 'local-ws-mcp': {} } }), 'utf8');
+    fs.writeFileSync(path.join(wsDir, '.gemini', 'plugins', 'soul-mcp', 'plugin.json'), JSON.stringify({ name: 'soul-mcp' }), 'utf8');
+    fs.writeFileSync(path.join(wsDir, '.gemini', 'plugins', 'soul-mcp', 'mcp_config.json'), JSON.stringify({ mcpServers: { 'ue-editor-python': {} } }), 'utf8');
+
+    clearOverviewSnapshotCache();
+    const syncSnap = buildOverviewSnapshot({ homeDir: tmp, workspaceDir: wsDir });
+    const asyncSnap = await buildOverviewSnapshotAsync({ homeDir: tmp, workspaceDir: wsDir, force: true });
+
+    for (const snap of [syncSnap, asyncSnap]) {
+      assert.deepEqual(snap.inventory.mcpServers, [
+        'company-mcp_devops-prod-pipeline',
+        'local-ws-mcp',
+        'soul-mcp_ue-editor-python',
+      ]);
+      assert.deepEqual(snap.inventory.skills, [
+        'cospan-codex',
+        'ext-computer-use',
+        'sync-ue-skill',
+        'ws-skill',
+      ]);
+      assert.deepEqual(snap.inventory.agents, ['ue-reviewer']);
+      assert.ok(snap.inventory.rules.includes('CLAUDE.md (\u9879\u76ee)'));
+      assert.ok(snap.inventory.rules.includes('cpp-style.md'));
+      assert.ok(snap.inventory.project.skills.includes('sync-ue-skill'));
+      assert.ok(snap.inventory.project.agents.includes('ue-reviewer'));
+    }
+  } finally {
+    clearOverviewSnapshotCache();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Overview mergeCapabilities scopes project MCPs to active workspace, hides disabled servers, and deduplicates prefixed/unprefixed names across OS paths', () => {
+  const ovCss = require(path.join(ROOT, 'vendor/wb-overview/overview-css.js'));
+  const liveCaps = {
+    loaded: true,
+    mcps: [
+      { name: 'company-mcp_iwiki', origName: 'iwiki', isGlobal: true, disabled: false, scopePath: 'C:\\Users\\a\\.gemini\\config\\plugins\\company-mcp\\mcp_config.json', status: 2, toolCount: 20 },
+      { name: 'company-mcp_tapd_mcp_http', origName: 'tapd_mcp_http', isGlobal: true, disabled: false, scopePath: 'C:\\Users\\a\\.gemini\\config\\plugins\\company-mcp\\mcp_config.json', status: 2, toolCount: 4 },
+      { name: 'company-mcp_gongfeng', origName: 'gongfeng', isGlobal: true, disabled: true, scopePath: 'C:\\Users\\a\\.gemini\\config\\plugins\\company-mcp\\mcp_config.json', status: 2, toolCount: 0 },
+      { name: 'soul-mcp_ue-editor-python', origName: 'ue-editor-python', isGlobal: false, disabled: false, scopePath: 'e:\\Company\\Soul\\SoulClient\\.agents\\plugins\\soul-mcp\\mcp_config.json', status: 2, toolCount: 7 },
+      { name: 'soul-mcp_jetbrains', origName: 'jetbrains', isGlobal: false, disabled: true, scopePath: 'e:\\Company\\Soul\\SoulClient\\.agents\\plugins\\soul-mcp\\mcp_config.json', status: 3, toolCount: 0 },
+      { name: 'mac-proj_tool', origName: 'tool', isGlobal: false, disabled: false, scopePath: '/Users/alice/work/app/.agents/plugins/mac-proj/mcp_config.json', status: 2, toolCount: 3 },
+    ],
+    pluginCaps: [
+      { isGlobal: true, scopePath: 'C:/Users/a/.gemini/config/plugins/cospan', skills: ['cospan-codex'], agents: [], rules: [] },
+      { isGlobal: false, scopePath: 'e:/Company/Soul/SoulClient/.agents/plugins/soul-mcp', skills: ['soul-only-skill'], agents: ['soul-only-agent'], rules: ['soul-rule'] },
+    ],
+    skills: ['cospan-codex'],
+    agents: [],
+  };
+
+  // In Agy-Prism-Workbench: SoulClient & mac project MCPs/skills/agents must NOT leak; underscored origName dedupes cleanly; disabled gongfeng must NOT reappear
+  const wbRes = ovCss.mergeCapabilities(
+    liveCaps,
+    { mcpServers: ['company-mcp_iwiki', 'IWiki', 'company-mcp_tapd_mcp_http', 'tapd_mcp_http', 'company-mcp_gongfeng'], skills: [], agents: [], rules: ['AGENTS.md'] },
+    'e:/AIInfra/Agy-Prism-Workbench',
+    true
+  );
+  assert.deepEqual(wbRes.mcps.map((m) => m.name), ['company-mcp_iwiki', 'company-mcp_tapd_mcp_http']);
+  assert.deepEqual(wbRes.skills, ['cospan-codex']);
+  assert.deepEqual(wbRes.agents, []);
+  assert.deepEqual(wbRes.rules, ['AGENTS.md (\u9879\u76ee)', 'AGENTS.md']);
+  assert.equal(wbRes.onlineCount, 2);
+
+  // In SoulClient: project plugin skills/agents/rules appear and sort ahead of global items; ue-editor-python appears ONCE
+  const soulRes = ovCss.mergeCapabilities(
+    liveCaps,
+    { mcpServers: ['IWiki', 'ue-editor-python', 'jetbrains'], skills: [], agents: [], rules: ['AGENTS.md'] },
+    'E:\\Company\\Soul\\SoulClient',
+    false
+  );
+  assert.deepEqual(soulRes.mcps.map((m) => m.name), ['company-mcp_iwiki', 'company-mcp_tapd_mcp_http', 'soul-mcp_ue-editor-python']);
+  assert.deepEqual(soulRes.skills, ['soul-only-skill', 'cospan-codex']);
+  assert.deepEqual(soulRes.agents, ['soul-only-agent']);
+  assert.deepEqual(soulRes.rules, ['soul-rule', 'AGENTS.md']);
+  assert.equal(soulRes.onlineCount, 3);
+
+  // On macOS / Linux POSIX paths: project-scoped MCP matches strictly inside workspace
+  const macRes = ovCss.mergeCapabilities(liveCaps, { mcpServers: [], skills: [], agents: [] }, '/Users/alice/work/app');
+  assert.deepEqual(macRes.mcps.map((m) => m.name), ['company-mcp_iwiki', 'company-mcp_tapd_mcp_http', 'mac-proj_tool']);
+});
+
+test('Overview inventory paths, safe reveal/open validation, unified hover tip card, and integrated context menu contracts', async () => {
+  const { revealLocalPath, openLocalPath } = await import('../vendor/wb-overview/overview-service.mjs');
+  const ovCss = require(path.join(ROOT, 'vendor/wb-overview/overview-css.js'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-wb-paths-'));
+  try {
+    const wsDir = path.join(tmp, 'proj');
+    fs.mkdirSync(path.join(tmp, '.gemini', 'config', 'plugins', 'cospan', 'skills', 'cospan-codex'), { recursive: true });
+    fs.mkdirSync(path.join(wsDir, '.agentSync', 'rules'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, '.gemini', 'AGENTS.md'), '# global\n', 'utf8');
+    fs.writeFileSync(path.join(wsDir, 'AGENTS.md'), '# proj\n', 'utf8');
+    fs.writeFileSync(path.join(wsDir, '.agentSync', 'rules', 'guide.md'), '# guide\n', 'utf8');
+    fs.writeFileSync(path.join(wsDir, 'bad.ps1'), 'echo 1\n', 'utf8');
+    fs.writeFileSync(path.join(wsDir, 'bad.exe'), 'MZ', 'utf8');
+
+    clearOverviewSnapshotCache();
+    const syncSnap = buildOverviewSnapshot({ homeDir: tmp, workspaceDir: wsDir });
+    const asyncSnap = await buildOverviewSnapshotAsync({ homeDir: tmp, workspaceDir: wsDir, force: true });
+    for (const snap of [syncSnap, asyncSnap]) {
+      assert.ok(snap.inventory.paths.skills['cospan-codex'].endsWith('/plugins/cospan/skills/cospan-codex'));
+      assert.ok(snap.inventory.paths.rules['AGENTS.md'].endsWith('/.gemini/AGENTS.md'));
+      assert.ok(snap.inventory.paths.rules['AGENTS.md (\u9879\u76ee)'].endsWith('/proj/AGENTS.md'));
+      assert.ok(snap.inventory.paths.rules['guide.md'].endsWith('/.agentSync/rules/guide.md'));
+    }
+
+    // Security rejections on revealLocalPath / openLocalPath (without launching any external app)
+    assert.deepEqual(revealLocalPath({ path: '\\\\evil\\share\\a' }), { ok: false, error: 'invalid_path' });
+    assert.deepEqual(revealLocalPath({ path: path.join(tmp, 'does-not-exist') }), { ok: false, error: 'invalid_path' });
+    assert.deepEqual(openLocalPath({ path: path.join(wsDir, 'bad.ps1') }), { ok: false, error: 'blocked_executable_ext' });
+    assert.deepEqual(openLocalPath({ path: path.join(wsDir, 'bad.exe') }), { ok: false, error: 'blocked_executable_ext' });
+
+    // mergeCapabilities propagates paths from inventory + liveCaps and buildCapabilitiesCard emits zero native titles
+    const merged = ovCss.mergeCapabilities(
+      {
+        loaded: true,
+        mcps: [{ name: 'company-mcp_iwiki', origName: 'iwiki', isGlobal: true, disabled: false, scopePath: 'C:\\Users\\a\\.gemini\\config\\plugins\\company-mcp\\mcp_config.json', status: 2, toolCount: 9 }],
+        pluginCaps: [{ isGlobal: true, scopePath: 'C:/Users/a/.gemini/config/plugins/cospan', skills: ['cospan-codex'], agents: [], rules: [] }],
+      },
+      syncSnap.inventory,
+      wsDir,
+      true
+    );
+    assert.ok(merged.paths.skills['cospan-codex'].endsWith('/skills/cospan-codex'));
+    assert.equal(merged.mcps[0].path, 'C:/Users/a/.gemini/config/plugins/company-mcp/mcp_config.json');
+
+    const mkNode = (tag) => {
+      const attrs = {};
+      const children = [];
+      return {
+        tagName: String(tag).toUpperCase(),
+        className: '',
+        textContent: '',
+        title: '',
+        attrs,
+        children,
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k] ?? null; },
+        appendChild(c) { children.push(c); return c; },
+        addEventListener() {},
+      };
+    };
+    const fakeDoc = { createElement: mkNode, createTextNode: (t) => ({ textContent: String(t) }) };
+    const card = ovCss.buildCapabilitiesCard(fakeDoc, {
+      cap: merged,
+      rulesList: merged.rules,
+      collapsed: { cap: false },
+      capSubOpen: { rules: true, skills: true, agents: true },
+      mk: (d, tag, cls, txt) => {
+        const el = d.createElement(tag);
+        if (cls) el.className = cls;
+        if (txt !== undefined && txt !== null) el.textContent = String(txt);
+        return el;
+      },
+      makeTitleWithChevron: (d, lbl) => {
+        const sp = d.createElement('span');
+        sp.textContent = lbl;
+        return sp;
+      },
+      onToggleCard: () => {},
+      onToggleSub: () => {},
+    });
+
+    const walkNodes = (n, out = []) => {
+      if (!n || typeof n !== 'object') return out;
+      out.push(n);
+      if (Array.isArray(n.children)) for (const c of n.children) walkNodes(c, out);
+      return out;
+    };
+    const allNodes = walkNodes(card);
+    assert.equal(allNodes.some((n) => Boolean(n.title)), false, 'overview capability items must not use native OS title tooltips');
+    const skillChip = allNodes.find((n) => n.className === 'ag-ov-chip' && n.textContent === 'cospan-codex');
+    assert.ok(skillChip, 'renders cospan-codex chip');
+    assert.equal(skillChip.attrs['data-ag-ov-ctx'], '1');
+    assert.equal(skillChip.attrs['data-ag-ov-kind'], 'skill');
+    assert.ok(skillChip.attrs['data-ag-ov-path'].endsWith('/plugins/cospan/skills/cospan-codex'));
+    const projAgentsChip = allNodes.find((n) => n.className === 'ag-ov-chip' && n.textContent === 'AGENTS.md (\u9879\u76ee)');
+    assert.equal(projAgentsChip.attrs['data-ag-ov-agents-scope'], 'workspace');
+    const mcpRow = allNodes.find((n) => n.className === 'ag-ov-svc-row');
+    assert.equal(mcpRow.attrs['data-ag-ov-ctx'], '1');
+    assert.equal(mcpRow.attrs['data-ag-ov-path'], 'C:/Users/a/.gemini/config/plugins/company-mcp/mcp_config.json');
+
+    // CSS & context-menu-btw.js exclusion contracts
+    assert.match(ovCss.CSS_TEXT, /#ag-prism-wb-ov-tip\{/);
+    assert.match(ovCss.CSS_TEXT, /\.ag-ov-ctx-menu\{/);
+    assert.match(ovCss.CSS_TEXT, /\[data-ag-cs-perf-mode="performance"\] \.ag-ov-ctx-menu.*backdrop-filter:none!important/);
+    const btwSrc = fs.readFileSync(path.join(ROOT, 'context-menu-btw.js'), 'utf8');
+    assert.match(btwSrc, /\.ag-ov-ctx-menu,#ag-prism-wb-ov-tip,\[data-ag-ov-ctx="1"\]/);
+
+    // Windows native shell helper (SHOpenFolderAndSelectItems / ShellExecuteW via watcher exe + graceful fallback)
+    const { revealPathOnWindows, openPathOnWindows, decodeBase64Utf8Path } = await import('../src/security/win-picker.mjs');
+    const fakeExe = path.join(tmp, 'obsidian-prism-watcher.exe');
+    fs.writeFileSync(fakeExe, 'MZ', 'utf8');
+    const spawned = [];
+    const mockSpawn = (cmd, args) => { spawned.push({ cmd, args }); return { on() {}, unref() {} }; };
+
+    const r1 = revealPathOnWindows('F:/文档/Agy-Prism/AGENTS.md', { isDir: false, watcherExePath: fakeExe, spawn: mockSpawn });
+    assert.equal(r1.method, 'native-shell');
+    assert.equal(spawned[0].cmd, fakeExe);
+    assert.equal(spawned[0].args[0], '--reveal-path-b64');
+    assert.equal(decodeBase64Utf8Path(spawned[0].args[1]), 'F:\\文档\\Agy-Prism\\AGENTS.md');
+
+    const r2 = openPathOnWindows('F:/文档/Agy-Prism/AGENTS.md', { watcherExePath: fakeExe, spawn: mockSpawn });
+    assert.equal(r2.method, 'native-shell');
+    assert.equal(spawned[1].args[0], '--open-path-b64');
+
+    const r3 = revealPathOnWindows('F:/文档/Agy-Prism', { isDir: true, watcherExePath: null, spawn: mockSpawn });
+    assert.equal(r3.method, 'shellexecute-fallback');
+    assert.equal(spawned[2].cmd, 'rundll32.exe');
+    assert.deepEqual(spawned[2].args, ['url.dll,FileProtocolHandler', 'F:\\文档\\Agy-Prism']);
+
+    const r4 = revealPathOnWindows('F:/文档/Agy-Prism/AGENTS.md', { isDir: false, watcherExePath: null, spawn: mockSpawn });
+    assert.equal(r4.method, 'explorer-fallback');
+    assert.equal(spawned[3].cmd, 'explorer.exe');
+    assert.deepEqual(spawned[3].args, ['/select,F:\\文档\\Agy-Prism\\AGENTS.md']);
+
+    const fpCs = fs.readFileSync(path.join(ROOT, 'installer', 'watcher', 'FilePicker.cs'), 'utf8');
+    assert.match(fpCs, /SHOpenFolderAndSelectItems/);
+    assert.match(fpCs, /ShellExecuteW/);
+
+    // P1 performance hardening regression locks (0 universal :is() in overview, dom-bus skipProse, rAF coalescing, rect hover cache, CDP wire dedup)
+    const { classifySelectorSubject } = require('../src/compiler/css-flatten.cjs');
+    assert.equal(/:is\(/.test(ovCss.CSS_TEXT), false, 'overview-css.js must keep 0 subject-position :is() rules');
+    const ovClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-overview/overview-client.js'), 'utf8');
+    assert.match(ovClientSrc, /skipProse:\s*true/);
+    const setUiSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-settings-ui/settings-ui.js'), 'utf8');
+    assert.match(setUiSrc, /settingsBusUnsub\s*=\s*bus\.subscribe/);
+    assert.match(setUiSrc, /skipProse:\s*true/);
+    const stClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-stream/stream-client.js'), 'utf8');
+    assert.match(stClientSrc, /if \(state\.bar\.textContent !== nextLabel\)/);
+    assert.match(stClientSrc, /if \(hasAnyTurnFolds\) clearTurnFolds\(doc\)/);
+    assert.match(stClientSrc, /wheelCheckRaf/);
+    assert.match(stClientSrc, /dragRaf/);
+    const omniSrc = fs.readFileSync(path.join(ROOT, 'vendor/omni-viewer/omni-client.js'), 'utf8');
+    assert.match(omniSrc, /buildHoverRectsForElement/);
+    const adapterSrc = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/live-host-adapter.mjs'), 'utf8');
+    assert.match(adapterSrc, /pathMetaCache/);
+    const rpcSrc = fs.readFileSync(path.join(ROOT, 'src/daemon/rpc-dispatcher.mjs'), 'utf8');
+    assert.match(rpcSrc, /__sameSnap/);
+    assert.equal(typeof classifySelectorSubject, 'function');
+  } finally {
+    clearOverviewSnapshotCache();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

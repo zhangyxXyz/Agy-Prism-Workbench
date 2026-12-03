@@ -706,6 +706,7 @@
     const textNodeTokenMap = new WeakMap();
     const excludedElCache = new WeakMap();
     const highlightedParentCount = new WeakMap();
+    const highlightedParentNodes = new WeakMap();
     const trackedHighlightNodes = new Set();
     let urlHighlight = null;
     let pathHighlight = null;
@@ -713,6 +714,7 @@
     let hoverTokenEl = null;
     let pointerMoveRaf = null, pendingPointerTarget = null, pendingPointerX = 0, pendingPointerY = 0;
     let lastPtrEvalX = -9999, lastPtrEvalY = -9999, lastPtrEvalTarget = null, lastHitCache = null;
+    let hoverRectEpoch = 0, hoverParentRectCache = null;
     let domObserver = null, rootAttrObserver = null, scanTimer = null, textScanTimer = null, scanSliceTimer = null;
     const pendingScanRoots = new Set(), pendingTextNodes = new Set(), scanWorkQueue = [], scanWorkSet = new Set();
     let scanWorkHead = 0;
@@ -1519,9 +1521,37 @@
       }
     }
 
+    function buildHoverRectsForElement(el) {
+      const nodeSet = highlightedParentNodes.get(el);
+      if (!nodeSet || !nodeSet.size) return null;
+      const rects = [];
+      let supportsRects = false;
+      for (const tn of nodeSet) {
+        if (!tn || !tn.isConnected) continue;
+        const rec = textNodeTokenMap.get(tn);
+        if (!rec || !rec.spans) continue;
+        const hitEl = tn.parentElement || el;
+        for (let i = 0; i < rec.spans.length; i++) {
+          const rng = rec.spans[i]?.range;
+          if (!rng || typeof rng.getClientRects !== 'function') continue;
+          const rList = rng.getClientRects();
+          if (rList && rList.length > 0) {
+            supportsRects = true;
+            for (let j = 0; j < rList.length; j++) {
+              const rc = rList[j];
+              if (rc.width > 0 || rc.height > 0) {
+                rects.push({ left: rc.left, right: rc.right, top: rc.top, bottom: rc.bottom, hitEl });
+              }
+            }
+          }
+        }
+      }
+      return supportsRects ? rects : null;
+    }
+
     // Event Handlers
     function evalPointerHoverAt(rawTarget, x, y) {
-      if (!enabled || !urlHighlight || (!urlHighlight.size && !pathHighlight?.size)) { lastHitCache = null; if (hoverTokenActive) setHoverTokenCursor(false); return; }
+      if (!enabled || !urlHighlight || (!urlHighlight.size && !pathHighlight?.size)) { lastHitCache = null; hoverParentRectCache = null; if (hoverTokenActive) setHoverTokenCursor(false); return; }
       const bus = W?.__agDomBus || W?.__agPrismDomBus;
       if (bus?.isScrollBusy?.()) return;
       const el = rawTarget && rawTarget.nodeType === 1 ? rawTarget : rawTarget?.parentElement;
@@ -1531,9 +1561,34 @@
         const rc = lastHitCache.rect;
         if (x >= rc.left - 2 && x <= rc.right + 2 && y >= rc.top - 2 && y <= rc.bottom + 2) { setHoverTokenCursor(true, lastHitCache.hitEl || el); return; }
       }
+      if (hoverParentRectCache && hoverParentRectCache.el === el && hoverParentRectCache.epoch === hoverRectEpoch) {
+        const rects = hoverParentRectCache.rects;
+        let inAnyTokenRect = false;
+        for (let i = 0; i < rects.length; i++) {
+          const rc = rects[i];
+          if (x >= rc.left - 2 && x <= rc.right + 2 && y >= rc.top - 2 && y <= rc.bottom + 2) {
+            inAnyTokenRect = true;
+            break;
+          }
+        }
+        if (!inAnyTokenRect) {
+          lastHitCache = null;
+          setHoverTokenCursor(false);
+          return;
+        }
+      }
       const hit = hitTestHighlightedToken(x, y);
-      lastHitCache = hit && hit._rect ? { el, node: hit._node, rect: hit._rect, hitEl: hit.element || el } : null;
-      setHoverTokenCursor(Boolean(hit), hit ? (hit.element || el) : null);
+      if (hit) {
+        lastHitCache = hit._rect ? { el, node: hit._node, rect: hit._rect, hitEl: hit.element || el } : null;
+        setHoverTokenCursor(true, hit.element || el);
+        return;
+      }
+      lastHitCache = null;
+      if (!hoverParentRectCache || hoverParentRectCache.el !== el || hoverParentRectCache.epoch !== hoverRectEpoch) {
+        const built = buildHoverRectsForElement(el);
+        hoverParentRectCache = built ? { el, epoch: hoverRectEpoch, rects: built } : null;
+      }
+      setHoverTokenCursor(false);
     }
     function flushPointerMove() { pointerMoveRaf = null; const target = pendingPointerTarget; pendingPointerTarget = null; evalPointerHoverAt(target, pendingPointerX, pendingPointerY); }
     function onDocPointerMove(ev) {
@@ -1638,10 +1693,21 @@
 
     function onWindowBlurOrScroll(ev) {
       if (activeMenuEl) { if (ev?.type === 'scroll' && findClosest(ev.target, '.ag-omni-menu')) return; closeContextMenu(); }
+      hoverRectEpoch += 1;
+      hoverParentRectCache = null;
       cancelPendingPointerRaf(); if (hoverTokenActive) setHoverTokenCursor(false);
       if (mountedAuxSwitches.size > 0) {
         if (ev?.type === 'resize') scheduleAuxLayoutSync(false);
-        else if (ev?.type === 'scroll') scheduleAuxLayoutSync(true);
+        else if (ev?.type === 'scroll') {
+          const st = ev?.target;
+          let affectsAux = !st || st === D || st === W;
+          if (!affectsAux && typeof st.contains === 'function') {
+            for (const rec of mountedAuxSwitches) {
+              if (rec.hostEl && (st.contains(rec.hostEl) || rec.hostEl === st)) { affectsAux = true; break; }
+            }
+          }
+          if (affectsAux) scheduleAuxLayoutSync(true);
+        }
       }
     }
     function onWindowMessage(ev) {
@@ -1694,13 +1760,27 @@
       return list;
     }
 
-    function adjustHighlightedAncestors(ancestors, delta) {
+    function adjustHighlightedAncestors(ancestors, delta, textNode = null) {
       if (!ancestors || !ancestors.length) return;
+      hoverRectEpoch += 1;
       for (let i = 0; i < ancestors.length; i++) {
         const el = ancestors[i];
         const next = (highlightedParentCount.get(el) || 0) + delta;
         if (next > 0) highlightedParentCount.set(el, next);
         else highlightedParentCount.delete(el);
+        if (textNode) {
+          if (delta > 0) {
+            let s = highlightedParentNodes.get(el);
+            if (!s) { s = new Set(); highlightedParentNodes.set(el, s); }
+            s.add(textNode);
+          } else {
+            const s = highlightedParentNodes.get(el);
+            if (s) {
+              s.delete(textNode);
+              if (s.size === 0) highlightedParentNodes.delete(el);
+            }
+          }
+        }
       }
     }
 
@@ -1715,7 +1795,7 @@
         }
       }
       if (prev && prev.ancestors) {
-        adjustHighlightedAncestors(prev.ancestors, -1);
+        adjustHighlightedAncestors(prev.ancestors, -1, textNode);
       }
       textNodeTokenMap.delete(textNode);
       trackedHighlightNodes.delete(textNode);
@@ -1830,8 +1910,10 @@
       if (spans.length > 0) {
         const ancestors = existing && existing.parentEl === curParent ? existing.ancestors : collectHighlightAncestors(curParent);
         if (!existing || existing.parentEl !== curParent) {
-          if (existing?.ancestors) adjustHighlightedAncestors(existing.ancestors, -1);
-          adjustHighlightedAncestors(ancestors, 1);
+          if (existing?.ancestors) adjustHighlightedAncestors(existing.ancestors, -1, textNode);
+          adjustHighlightedAncestors(ancestors, 1, textNode);
+        } else {
+          hoverRectEpoch += 1;
         }
         textNodeTokenMap.set(textNode, { rawValue: raw, spans, parentEl: curParent, ancestors });
         trackedHighlightNodes.add(textNode);

@@ -40,6 +40,10 @@
   let lastAutoScrollCid = '';
   let burstTimerA = null;
   let burstTimerB = null;
+  let wheelCheckRaf = 0;
+  let dragRaf = 0;
+  let hasAnyTurnFolds = false;
+  let pulseCraftDirty = true;
   let cachedScroller = null;
   let cachedMainBody = null;
   let lastOvPanelRef = null;
@@ -149,8 +153,9 @@
     if (!sc || !ev.target || !sc.contains(ev.target)) return;
     if (ev.deltaY < -2) {
       userManualScrollUp = true;
-    } else if (ev.deltaY > 2 && typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
+    } else if (ev.deltaY > 2 && typeof requestAnimationFrame === 'function' && !wheelCheckRaf) {
+      wheelCheckRaf = requestAnimationFrame(() => {
+        wheelCheckRaf = 0;
         if (!destroyed && sc.isConnected && isScrollerAtBottom(sc)) userManualScrollUp = false;
       });
     }
@@ -235,15 +240,18 @@
 
   function syncStepUnfold(doc) {
     if (!isOn(activeCfg, 'wbStepUnfold', true) || isOn(activeCfg, 'wbTurnEndFold', false)) return;
-    const wrappers = doc.querySelectorAll('[data-testid="worked-for-collapsible"]');
-    let clickedAny = false;
     const sc = getChatMessageScroller(doc);
-    const stick = !userManualScrollUp && isScrollerAtBottom(sc);
+    const scope = sc || doc;
+    const wrappers = scope.querySelectorAll('[data-testid="worked-for-collapsible"]');
+    if (!wrappers.length) return;
+    let clickedAny = false;
+    let stick = null;
     for (let i = 0; i < wrappers.length; i++) {
       const w = wrappers[i];
       const btn = w.matches('button') ? w : w.querySelector('button[aria-expanded="false"]');
       if (!btn || unfoldedBtns.has(btn)) continue;
       if (btn.getAttribute('aria-expanded') === 'false') {
+        if (stick === null) stick = !userManualScrollUp && isScrollerAtBottom(sc);
         unfoldedBtns.add(btn);
         try { btn.click(); clickedAny = true; } catch {}
       }
@@ -257,7 +265,7 @@
 
   function syncTurnEndFold(doc) {
     if (!isOn(activeCfg, 'wbTurnEndFold', false)) {
-      clearTurnFolds(doc);
+      if (hasAnyTurnFolds) clearTurnFolds(doc);
       return;
     }
     const turns = doc.querySelectorAll('[data-testid="agent-turn"], [data-testid="assistant-turn"]');
@@ -286,19 +294,26 @@
       } else {
         state.nodes = processNodes;
       }
+      hasAnyTurnFolds = true;
       applyTurnFoldVisual(state);
     }
   }
 
   function applyTurnFoldVisual(state) {
     const count = state.nodes.length;
-    for (let i = 0; i < count; i++) state.nodes[i].classList.toggle('ag-cs-turn-folded-node', state.folded);
-    state.bar.textContent = state.folded
+    for (let i = 0; i < count; i++) {
+      const n = state.nodes[i];
+      const hasCls = n.classList.contains('ag-cs-turn-folded-node');
+      if (hasCls !== state.folded) n.classList.toggle('ag-cs-turn-folded-node', state.folded);
+    }
+    const nextLabel = state.folded
       ? `\u25b8 Show ${count} process step${count > 1 ? 's' : ''}`
       : `\u25be Hide ${count} process step${count > 1 ? 's' : ''}`;
+    if (state.bar.textContent !== nextLabel) state.bar.textContent = nextLabel;
   }
 
   function clearTurnFolds(doc) {
+    hasAnyTurnFolds = false;
     doc.querySelectorAll('.ag-cs-turn-folded-node').forEach((n) => n.classList.remove('ag-cs-turn-folded-node'));
     doc.querySelectorAll('.ag-cs-turn-fold-bar').forEach((n) => n.remove());
   }
@@ -369,12 +384,22 @@
       const nextW = Math.round(Math.max(CHAT_W_MIN, Math.min(dragState.maxAvail, dragState.startW + dx * 2)) / 8) * 8;
       if (nextW !== dragState.curW) {
         dragState.curW = nextW;
-        doc.documentElement.style.setProperty('--ag-chat-col-w', `${nextW}px`);
-        showWidthBadge(doc, nextW);
+        const applyW = () => {
+          dragRaf = 0;
+          if (!dragState || destroyed) return;
+          doc.documentElement.style.setProperty('--ag-chat-col-w', `${dragState.curW}px`);
+          showWidthBadge(doc, dragState.curW);
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          if (!dragRaf) dragRaf = requestAnimationFrame(applyW);
+        } else {
+          applyW();
+        }
       }
     });
     const finish = () => {
       if (!dragState || dragState.rail !== rail) return;
+      if (dragRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(dragRaf); dragRaf = 0; }
       rail.removeAttribute('data-dragging');
       try { rail.releasePointerCapture(dragState.pid); } catch {}
       const finalW = dragState.curW === CHAT_W_DEF ? 0 : dragState.curW;
@@ -441,7 +466,9 @@
       const closed = curPressed === 'false';
       if (!closed && mainBody && ovPanel && ovPanel.offsetWidth > 60) {
         const cs = getComputedStyle(ovPanel);
-        const visible = cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && !ovPanel.closest('[aria-hidden="true"],[data-state="closed"]');
+        const hiddenAnc = ovPanel.closest('[aria-hidden="true"],[data-state="closed"]');
+        const hiddenOwn = Boolean(hiddenAnc && (!mainBody || !hiddenAnc.contains(mainBody)));
+        const visible = cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && !hiddenOwn;
         if (visible) {
           const mbW = mainBody.clientWidth || mainBody.offsetWidth;
           const mbR = mainBody.getBoundingClientRect();
@@ -495,7 +522,10 @@
     if (!doc || doc.hidden) return;
     isMutating = true;
     try {
-      G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, activeCfg?.workbenchStyleMode !== 'cyber');
+      if (pulseCraftDirty) {
+        pulseCraftDirty = false;
+        G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, activeCfg?.workbenchStyleMode !== 'cyber');
+      }
       updateOverviewAvoidance(doc, false);
       ensureResizeEdges(doc);
       syncStepUnfold(doc);
@@ -522,6 +552,7 @@
     const doc = getDoc();
     if (!doc) return false;
     G.__agPrismWbStreamCss?.ensureStyle?.(doc, activeCfg);
+    pulseCraftDirty = false;
     applyRootAttributes(doc, activeCfg);
     ensureResizeEdges(doc);
     ovLayoutDirty = true;
@@ -546,7 +577,11 @@
         const tid = t.getAttribute?.('data-testid') || '';
         if (t === doc.body || tid === 'overview-panel' || tid === 'overview-panel-host' || tid === 'toggle-overview-panel' || t.hasAttribute?.('data-main-content-body')) {
           ovLayoutDirty = true;
+          if (t === doc.body) pulseCraftDirty = true;
           break;
+        }
+        if (t.id === 'ag-prism-pulse-bar' || t.id === 'ag-pulse-status-bar') {
+          pulseCraftDirty = true;
         }
       }
       schedulePass();
@@ -577,6 +612,10 @@
     if (ro) { try { ro.disconnect(); } catch {} ro = null; roMainBody = null; roOvPanel = null; }
     if (burstTimerA) { clearTimeout(burstTimerA); burstTimerA = null; }
     if (burstTimerB) { clearTimeout(burstTimerB); burstTimerB = null; }
+    if (wheelCheckRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(wheelCheckRaf); wheelCheckRaf = 0; }
+    if (dragRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+    hasAnyTurnFolds = false;
+    pulseCraftDirty = true;
     if (resizeBound && typeof window !== 'undefined') {
       window.removeEventListener('resize', onWinResize);
       const d = getDoc();

@@ -262,16 +262,38 @@ export function createLiveHostAdapter(options = {}) {
     }
   };
 
+  let lastCodePathsSig = '';
+  let lastHostProjectsSig = '';
+  const pathMetaCache = new Map();
+  const PATH_META_TTL_MS = 30000;
+  const getCachedPathMeta = (rawPath, needFileId = false) => {
+    const key = typeof rawPath === 'string' ? rawPath.trim() : '';
+    if (!key) return { realKey: '', normKey: '', fileIdKey: '' };
+    const now = Date.now();
+    const cached = pathMetaCache.get(key);
+    if (cached && now - cached.ts < PATH_META_TTL_MS && (!needFileId || cached.hasFileId)) {
+      return cached;
+    }
+    const realKey = cached && now - cached.ts < PATH_META_TTL_MS ? cached.realKey : resolveRealPathKey(key);
+    const normKey = cached && now - cached.ts < PATH_META_TTL_MS ? cached.normKey : normalizeHostPathKey(key);
+    const fileIdKey = needFileId ? resolveFileIdentityKey(key) : (cached ? cached.fileIdKey : '');
+    const entry = { realKey, normKey, fileIdKey, hasFileId: Boolean(needFileId || cached?.hasFileId), ts: now };
+    if (pathMetaCache.size >= 256) pathMetaCache.clear();
+    pathMetaCache.set(key, entry);
+    return entry;
+  };
+
   const updateCodeDirKeys = (rawPaths) => {
+    const sig = Array.isArray(rawPaths) ? rawPaths.join('\x1f') : '';
+    if (sig === lastCodePathsSig && codeDirKeys.size > 0) return;
+    lastCodePathsSig = sig;
     const next = new Set();
     if (Array.isArray(rawPaths)) {
       for (const p of rawPaths) {
-        const k = resolveRealPathKey(p);
-        if (k) next.add(k);
-        const norm = normalizeHostPathKey(p);
-        if (norm) next.add(norm);
-        const fid = resolveFileIdentityKey(p);
-        if (fid) next.add(fid);
+        const meta = getCachedPathMeta(p, true);
+        if (meta.realKey) next.add(meta.realKey);
+        if (meta.normKey) next.add(meta.normKey);
+        if (meta.fileIdKey) next.add(meta.fileIdKey);
       }
     }
     codeDirKeys = next;
@@ -418,27 +440,38 @@ export function createLiveHostAdapter(options = {}) {
         updateCodeDirKeys(payload.codeWorkspacePaths);
       }
       if (Array.isArray(payload.hostProjects)) {
-        const nextDirKeys = new Set();
-        const nextIds = new Set();
+        const sigParts = [];
         for (const p of payload.hostProjects) {
           if (!isPlainObject(p)) continue;
-          if (typeof p.id === 'string' && p.id.trim()) nextIds.add(p.id.trim());
-          const pPaths = [];
-          if (typeof p.path === 'string' && p.path.trim()) pPaths.push(p.path.trim());
-          if (Array.isArray(p.paths)) {
-            for (const sub of p.paths) {
-              if (typeof sub === 'string' && sub.trim()) pPaths.push(sub.trim());
+          const idPart = typeof p.id === 'string' ? p.id.trim() : '';
+          const pathPart = typeof p.path === 'string' ? p.path.trim() : '';
+          const subPart = Array.isArray(p.paths) ? p.paths.join('\x1e') : '';
+          sigParts.push(`${idPart}\x1d${pathPart}\x1d${subPart}`);
+        }
+        const hpSig = sigParts.join('\x1f');
+        if (hpSig !== lastHostProjectsSig || (sigParts.length > 0 && hostProjectDirKeys.size === 0 && hostProjectIds.size === 0)) {
+          lastHostProjectsSig = hpSig;
+          const nextDirKeys = new Set();
+          const nextIds = new Set();
+          for (const p of payload.hostProjects) {
+            if (!isPlainObject(p)) continue;
+            if (typeof p.id === 'string' && p.id.trim()) nextIds.add(p.id.trim());
+            const pPaths = [];
+            if (typeof p.path === 'string' && p.path.trim()) pPaths.push(p.path.trim());
+            if (Array.isArray(p.paths)) {
+              for (const sub of p.paths) {
+                if (typeof sub === 'string' && sub.trim()) pPaths.push(sub.trim());
+              }
+            }
+            for (const dir of pPaths) {
+              const meta = getCachedPathMeta(dir, false);
+              if (meta.realKey) nextDirKeys.add(meta.realKey);
+              if (meta.normKey) nextDirKeys.add(meta.normKey);
             }
           }
-          for (const dir of pPaths) {
-            const rk = resolveRealPathKey(dir);
-            if (rk) nextDirKeys.add(rk);
-            const nk = normalizeHostPathKey(dir);
-            if (nk) nextDirKeys.add(nk);
-          }
+          hostProjectDirKeys = nextDirKeys;
+          hostProjectIds = nextIds;
         }
-        hostProjectDirKeys = nextDirKeys;
-        hostProjectIds = nextIds;
       }
       if (isPlainObject(payload.capabilities)) {
         capabilities = {

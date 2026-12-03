@@ -1,7 +1,7 @@
 // L3 Unified Fail-Closed RPC Dispatcher for Prism Workbench Suite (__agPrismWbCall)
 import { createRequire } from 'node:module';
 import { serializeJsonForEval } from './fs-atomic.mjs';
-import { buildOverviewSnapshotAsync, openLocalWorkspaceDir, readAgentsFile, saveAgentsFile } from '../../vendor/wb-overview/overview-service.mjs';
+import { buildOverviewSnapshotAsync, openLocalWorkspaceDir, revealLocalPath, openLocalPath, readAgentsFile, saveAgentsFile } from '../../vendor/wb-overview/overview-service.mjs';
 import {
   listProjects,
   addProject,
@@ -79,6 +79,10 @@ export async function handleWorkbenchSuiteBinding(
       result = await buildOverviewSnapshotAsync(params);
     } else if (action === 'overview-open-dir') {
       result = openLocalWorkspaceDir(params);
+    } else if (action === 'overview-reveal-path') {
+      result = revealLocalPath(params);
+    } else if (action === 'overview-open-path') {
+      result = openLocalPath(params);
     } else if (action === 'overview-agents-read') {
       result = readAgentsFile(params);
     } else if (action === 'overview-agents-save') {
@@ -95,6 +99,21 @@ export async function handleWorkbenchSuiteBinding(
       result = saveProjectAgentsMd(params);
     } else if (action === 'skills-create') {
       result = createLocalSkill(params);
+    } else if (action === 'sidebar-roots-get' || action === 'sidebar-roots-set' || action === 'sidebar-roots-pick') {
+      const svc = await rpc.channelOrchestrator?.ensureSidebarService?.();
+      if (!svc) {
+        result = { ok: false, error: 'sidebar_service_unavailable' };
+      } else if (action === 'sidebar-roots-pick') {
+        result = await svc.pickFolder(params);
+      } else {
+        const rpcAct = action === 'sidebar-roots-get' ? 'get-storage-roots' : 'set-storage-roots';
+        const r = await svc.handleRpcAction(rpcAct, params);
+        result = {
+          ok: Boolean(r && r.ok),
+          ...(r && r.result ? r.result : {}),
+          ...(r && r.error ? { error: r.error.message || String(r.error) } : {}),
+        };
+      }
     }
   } catch (err) {
     result = { ok: false, error: String(err && err.message || err).slice(0, 200) };
