@@ -33,6 +33,8 @@
   let activeCfg = null;
   let destroyed = false;
   let mo = null;
+  let hostMo = null;
+  let hostMoEl = null;
   let busUnsub = null;
   let timerId = null;
   let renderTimer = null;
@@ -56,6 +58,12 @@
   let tipAnchor = null;
   let ctxMenuEl = null;
   let ctxDismissCleanup = null;
+  let lensTarget = null;
+  let lensRect = null;
+  let lensRaf = 0;
+  let lensClientX = -9999;
+  let lensClientY = -9999;
+  let lensPanelCleanup = null;
   let rpcSeq = 0;
   const pending = new Map();
   const COLLAPSE_STORE_KEY = 'ag_prism_wb_ov_collapse_v1';
@@ -563,8 +571,37 @@
       p.setAttribute('d', 'M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.35 1.5h4.65A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z');
     } else if (kind === 'globe') {
       p.setAttribute('d', 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2ZM2.4 8h11.2M8 2c1.7 1.6 2.5 3.7 2.5 6S9.7 12.4 8 14c-1.7-1.6-2.5-3.7-2.5-6S6.3 3.6 8 2Z');
+    } else if (kind === 'context') {
+      p.setAttribute('d', 'M2.5 4.5h11M2.5 8h8M2.5 11.5h6');
     } else {
       p.setAttribute('d', 'M4 2.5h5.2L12.5 5.8V13a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1Zm5 0V6h3.5');
+    }
+    svg.appendChild(p);
+    return svg;
+  }
+
+  function makeRowIconSvg(doc, kind, cls = 'ag-ov-item-ico') {
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    for (const [k, v] of [['viewBox', '0 0 16 16'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.45'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['class', cls], ['data-ico', kind]]) {
+      svg.setAttribute(k, v);
+    }
+    const p = doc.createElementNS(SVG_NS, 'path');
+    if (kind === 'folder') {
+      p.setAttribute('d', 'M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.35 1.5h4.65A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z');
+      p.setAttribute('fill', 'currentColor');
+      p.setAttribute('fill-opacity', '0.18');
+    } else if (kind === 'monitor') {
+      p.setAttribute('d', 'M2.5 3.5h11A1 1 0 0 1 14.5 4.5v6a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1ZM6 13.5h4M8 11.5v2');
+      p.setAttribute('fill', 'currentColor');
+      p.setAttribute('fill-opacity', '0.14');
+    } else if (kind === 'external') {
+      p.setAttribute('d', 'M5.5 10.5L11.5 4.5M7 4.5h4.5V9');
+    } else if (kind === 'compact') {
+      p.setAttribute('d', 'M4 5.5L8 2.5l4 3M4 10.5L8 13.5l4-3M3 8h10');
+    } else {
+      p.setAttribute('d', 'M4 2.5h5.2L12.5 5.8V13a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1Zm5 0V6h3.5');
+      p.setAttribute('fill', 'currentColor');
+      p.setAttribute('fill-opacity', '0.14');
     }
     svg.appendChild(p);
     return svg;
@@ -590,6 +627,7 @@
     const kind = tgt.getAttribute('data-ag-ov-kind') || '';
     const scope = tgt.getAttribute('data-ag-ov-scope') || '';
     const meta = tgt.getAttribute('data-ag-ov-meta') || '';
+    const extra = tgt.getAttribute('data-ag-ov-extra') || '';
     const st = tgt.getAttribute('data-ag-ov-st') || '';
     const rawPath = tgt.getAttribute('data-ag-ov-path') || '';
 
@@ -611,11 +649,19 @@
         const dot = mk(doc, 'span', 'ag-ov-tip-dot');
         if (st) dot.setAttribute('data-st', st);
         r1.appendChild(dot);
+      } else if (kind === 'context') {
+        r1.appendChild(makeTipIconSvg(doc, 'context'));
       } else {
         r1.appendChild(makeTipIconSvg(doc, scope === 'project' ? 'folder' : 'globe'));
       }
       r1.appendChild(mk(doc, 'span', '', meta));
       tip.appendChild(r1);
+    }
+
+    if (extra) {
+      const rx = mk(doc, 'div', 'ag-ov-tip-row');
+      rx.appendChild(mk(doc, 'span', '', extra));
+      tip.appendChild(rx);
     }
 
     if (rawPath) {
@@ -793,6 +839,73 @@
     };
   }
 
+  function clearLensHover() {
+    if (lensRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(lensRaf);
+      lensRaf = 0;
+    }
+    if (lensTarget) {
+      try { lensTarget.removeAttribute('data-ag-ov-lens'); } catch {}
+      lensTarget = null;
+    }
+    lensRect = null;
+  }
+
+  function flushLensPos() {
+    lensRaf = 0;
+    if (destroyed || !lensTarget || !lensRect || !lensTarget.isConnected) {
+      clearLensHover();
+      return;
+    }
+    lensTarget.style.setProperty('--ag-ov-lx', `${Math.round(lensClientX - lensRect.left)}px`);
+    lensTarget.style.setProperty('--ag-ov-ly', `${Math.round(lensClientY - lensRect.top)}px`);
+  }
+
+  function bindPanelLens(panel) {
+    if (!panel || panel.__agOvLensBound) return;
+    if (lensPanelCleanup) { try { lensPanelCleanup(); } catch {} lensPanelCleanup = null; }
+    panel.__agOvLensBound = true;
+    const findLensEl = (t) => (
+      t && t.nodeType === 1
+        ? t.closest('.ag-ov-card, [data-ag-ov-shortcuts="1"] > button[data-testid^="overview-panel-row-"]')
+        : null
+    );
+    const onOver = (e) => {
+      if (destroyed) return;
+      const el = findLensEl(e.target);
+      if (el === lensTarget) return;
+      if (lensTarget) { try { lensTarget.removeAttribute('data-ag-ov-lens'); } catch {} }
+      lensTarget = el;
+      if (!el) { lensRect = null; return; }
+      lensRect = el.getBoundingClientRect();
+      lensClientX = e.clientX;
+      lensClientY = e.clientY;
+      el.style.setProperty('--ag-ov-lx', `${Math.round(lensClientX - lensRect.left)}px`);
+      el.style.setProperty('--ag-ov-ly', `${Math.round(lensClientY - lensRect.top)}px`);
+      el.setAttribute('data-ag-ov-lens', '1');
+    };
+    const onMove = (e) => {
+      if (destroyed || !lensTarget || !lensRect) return;
+      lensClientX = e.clientX;
+      lensClientY = e.clientY;
+      if (!lensRaf && typeof requestAnimationFrame === 'function') {
+        lensRaf = requestAnimationFrame(flushLensPos);
+      }
+    };
+    const onLeave = () => clearLensHover();
+    panel.addEventListener('mouseover', onOver, { passive: true });
+    panel.addEventListener('pointermove', onMove, { passive: true });
+    panel.addEventListener('pointerleave', onLeave, { passive: true });
+    panel.addEventListener('scroll', onLeave, { passive: true, capture: true });
+    lensPanelCleanup = () => {
+      panel.removeEventListener('mouseover', onOver);
+      panel.removeEventListener('pointermove', onMove);
+      panel.removeEventListener('pointerleave', onLeave);
+      panel.removeEventListener('scroll', onLeave, true);
+      panel.__agOvLensBound = false;
+    };
+  }
+
   function bindHostInteractions(doc, host) {
     if (!host || host.__agOvInteractBound) return;
     host.__agOvInteractBound = true;
@@ -879,6 +992,7 @@
       const staleHost = doc.getElementById(HOST_ID);
       if (staleHost && staleHost.style.display === 'none') staleHost.style.removeProperty('display');
       panel.setAttribute('data-ag-ov-enhanced', '1');
+      bindPanelLens(panel);
       const shortcutsWrap = enhanceNativeShortcuts(doc, panel);
       renderCardsInner(doc, panel, shortcutsWrap);
       bindNativeSectionMemory(panel);
@@ -949,12 +1063,14 @@
     hideHoverTip();
     host.replaceChildren();
 
-    // 1. Workspace Card (工作环境)
+    // 1. Workspace Card (工作环境 — full information density, crisp SVG alignment, zero inner dividers)
     const wsCard = mk(doc, 'div', 'ag-ov-card');
     const wsHead = mk(doc, 'div', 'ag-ov-head');
     wsHead.appendChild(makeTitleWithChevron(doc, '\u5de5\u4f5c\u73af\u5883', !collapsed.ws));
-    const openBtn = mk(doc, 'button', 'ag-ov-link', snap?.platform === 'darwin' ? 'Finder \u2197' : '\u8d44\u6e90\u7ba1\u7406\u5668 \u2197');
+    const openBtn = mk(doc, 'button', 'ag-ov-link');
     openBtn.type = 'button';
+    openBtn.appendChild(mk(doc, 'span', '', snap?.platform === 'darwin' ? 'Finder' : '\u8d44\u6e90\u7ba1\u7406\u5668'));
+    openBtn.appendChild(makeRowIconSvg(doc, 'external', 'ag-ov-item-arrow'));
     openBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (git.dir || lastWsDir) callRpc('overview-open-dir', { dir: git.dir || lastWsDir });
@@ -965,7 +1081,10 @@
 
     if (!collapsed.ws) {
       const r1 = mk(doc, 'div', 'ag-ov-row');
-      r1.appendChild(mk(doc, 'span', '', '\ud83d\udda5 \u672c\u673a\u5de5\u4f5c\u533a'));
+      const r1Lead = mk(doc, 'span', 'ag-ov-row-lead');
+      r1Lead.appendChild(makeRowIconSvg(doc, 'monitor'));
+      r1Lead.appendChild(mk(doc, 'span', 'ag-ov-row-txt', '\u672c\u673a\u5de5\u4f5c\u533a'));
+      r1.appendChild(r1Lead);
       if (git.available) {
         const pill = mk(doc, 'span', 'ag-ov-pill');
         pill.appendChild(mk(doc, 'span', '', `${git.branch || 'HEAD'} \u00b7`));
@@ -976,7 +1095,13 @@
       wsCard.appendChild(r1);
 
       const repoName = git.name || (lastWsDir ? lastWsDir.split(/[\\/]/).pop() : 'Antigravity');
-      wsCard.appendChild(mk(doc, 'div', 'ag-ov-row', `\ud83d\udcc1 ${repoName}`));
+      const r2 = mk(doc, 'div', 'ag-ov-row');
+      const r2Lead = mk(doc, 'span', 'ag-ov-row-lead');
+      r2Lead.appendChild(makeRowIconSvg(doc, 'folder'));
+      r2Lead.appendChild(mk(doc, 'span', 'ag-ov-row-txt', repoName));
+      r2.appendChild(r2Lead);
+      wsCard.appendChild(r2);
+
       const wsDisplayPath = (git.dir || lastWsDir || '').replace(/\\/g, '/');
       if (wsDisplayPath) {
         const wsPathEl = mk(doc, 'div', 'ag-ov-path', wsDisplayPath);
@@ -1006,16 +1131,20 @@
       agBar.setAttribute('data-ag-ov-meta', `${scope === 'workspace' ? '\u9879\u76ee' : '\u5168\u5c40'} \u00b7 \u89c4\u5219 (${agCount} \u4efd)`);
       agBar.setAttribute('data-ag-ov-agents-scope', scope);
       if (agPath) agBar.setAttribute('data-ag-ov-path', agPath);
-      agBar.appendChild(mk(doc, 'span', 'ag-ov-muted', `\ud83d\udcc4 AGENTS.md ${scope === 'workspace' ? '\u9879\u76ee' : '\u5168\u5c40'} \u00b7 ${agCount} \u4efd`));
-      const editBtn = mk(doc, 'button', 'ag-ov-btn', '\u7f16\u8f91');
+      const agLead = mk(doc, 'span', 'ag-ov-row-lead');
+      agLead.appendChild(makeRowIconSvg(doc, 'file'));
+      agLead.appendChild(mk(doc, 'span', 'ag-ov-muted', `AGENTS.md ${scope === 'workspace' ? '\u9879\u76ee' : '\u5168\u5c40'} \u00b7 ${agCount} \u4efd`));
+      agBar.appendChild(agLead);
+      const editBtn = mk(doc, 'button', 'ag-ov-btn');
       editBtn.type = 'button';
+      editBtn.appendChild(mk(doc, 'span', '', '\u7f16\u8f91'));
       editBtn.addEventListener('click', (e) => { e.stopPropagation(); openAgentsEditor(doc, scope); });
       agBar.appendChild(editBtn);
       wsCard.appendChild(agBar);
     }
     host.appendChild(wsCard);
 
-    // 2. Context Card (上下文)
+    // 2. Context Card (上下文 — full original density, zero inner hr divider, crisp button icon alignment)
     const ctxCard = mk(doc, 'div', 'ag-ov-card');
     const ctxHead = mk(doc, 'div', 'ag-ov-head');
     ctxHead.appendChild(makeTitleWithChevron(doc, '\u4e0a\u4e0b\u6587', !collapsed.ctx));
@@ -1040,11 +1169,11 @@
       ];
       for (const [color, lbl, val, pct] of legRows) {
         const r = mk(doc, 'div', 'ag-ov-row');
-        const l = mk(doc, 'span');
+        const l = mk(doc, 'span', 'ag-ov-row-lead');
         const dot = mk(doc, 'span', 'ag-ov-dot');
         dot.style.background = color;
         l.appendChild(dot);
-        l.appendChild(doc.createTextNode(lbl));
+        l.appendChild(mk(doc, 'span', '', lbl));
         const rVal = mk(doc, 'span', 'ag-ov-sub');
         rVal.appendChild(mk(doc, 'strong', '', `${val}  `));
         rVal.appendChild(doc.createTextNode(pct));
@@ -1053,27 +1182,30 @@
         ctxCard.appendChild(r);
       }
 
-      ctxCard.appendChild(mk(doc, 'div', 'ag-ov-hr'));
+      const metaGroup = mk(doc, 'div', 'ag-ov-ctx-group');
       const hitRow = mk(doc, 'div', 'ag-ov-row');
       hitRow.appendChild(mk(doc, 'span', 'ag-ov-muted', '\u7f13\u5b58\u547d\u4e2d\u7387'));
       const hitRight = mk(doc, 'span', 'ag-ov-sub');
       hitRight.appendChild(mk(doc, 'span', 'ag-ov-blue', `${ctx.hitRate}%`));
       hitRight.appendChild(doc.createTextNode(` \u00b7 \u7d2f\u8ba1 ${ctx.totalHitRate}%`));
       hitRow.appendChild(hitRight);
-      ctxCard.appendChild(hitRow);
+      metaGroup.appendChild(hitRow);
 
       const outRow = mk(doc, 'div', 'ag-ov-row');
       outRow.appendChild(mk(doc, 'span', 'ag-ov-muted', '\u7d2f\u8ba1\u8f93\u51fa'));
       outRow.appendChild(mk(doc, 'span', 'ag-ov-sub', `\u601d\u8003 ${fmtK(ctx.thinkingOut)} \u00b7 \u6b63\u6587 ${fmtK(ctx.respOut)}`));
-      ctxCard.appendChild(outRow);
+      metaGroup.appendChild(outRow);
 
       const footRow = mk(doc, 'div', 'ag-ov-row');
       footRow.appendChild(mk(doc, 'span', 'ag-ov-muted', `${ctx.rounds} \u8f6e \u00b7 ${ctx.requests} \u8c03\u7528`));
-      const cmpBtn = mk(doc, 'button', 'ag-ov-btn', '\u2702 \u538b\u7f29');
+      const cmpBtn = mk(doc, 'button', 'ag-ov-btn');
       cmpBtn.type = 'button';
+      cmpBtn.appendChild(makeRowIconSvg(doc, 'compact', 'ag-ov-item-arrow'));
+      cmpBtn.appendChild(mk(doc, 'span', '', '\u538b\u7f29'));
       cmpBtn.addEventListener('click', (e) => { e.stopPropagation(); triggerCompact(doc); });
       footRow.appendChild(cmpBtn);
-      ctxCard.appendChild(footRow);
+      metaGroup.appendChild(footRow);
+      ctxCard.appendChild(metaGroup);
     }
     host.appendChild(ctxCard);
 
@@ -1183,10 +1315,36 @@
     }, 80);
   }
 
+  function ensureHostMountObserver(doc) {
+    if (destroyed || !doc || typeof MutationObserver !== 'function') return;
+    const panelHost = doc.querySelector('[data-testid="overview-panel-host"]');
+    if (!panelHost) return;
+    if (hostMo && hostMoEl === panelHost) return;
+    if (hostMo) { try { hostMo.disconnect(); } catch {} hostMo = null; }
+    hostMoEl = panelHost;
+    hostMo = new MutationObserver(() => {
+      if (destroyed || isMutating || doc.hidden) return;
+      const panel = doc.querySelector('[data-testid="overview-panel"]');
+      if (panel && (panel.getAttribute('data-ag-ov-enhanced') !== '1' || !doc.getElementById(HOST_ID))) {
+        renderCards();
+      }
+    });
+    hostMo.observe(panelHost, { childList: true, subtree: false });
+  }
+
   function onSidebarClick(e) {
     if (destroyed) return;
     const t = e?.target;
-    if (t && t.nodeType === 1 && t.closest?.('[data-testid="conversation-row-sidebar"], [data-testid="conversation-list-sidebar"], .agy-sidebar-row, .ag-prism-sb-row')) {
+    if (!t || t.nodeType !== 1) return;
+    if (t.closest?.('button[data-testid="toggle-overview-panel"]')) {
+      const doc = getDoc();
+      ensureHostMountObserver(doc);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => { if (!destroyed) renderCards(); });
+      }
+      return;
+    }
+    if (t.closest?.('[data-testid="conversation-row-sidebar"], [data-testid="conversation-list-sidebar"], .agy-sidebar-row, .ag-prism-sb-row')) {
       onNavEvent();
     }
   }
@@ -1198,6 +1356,7 @@
     const doc = getDoc();
     if (!doc) return false;
     ensureStyle(doc);
+    ensureHostMountObserver(doc);
     renderCards();
     if (isOverviewVisible(doc)) requestSnapshot(false);
     if (!visBound) {
@@ -1213,6 +1372,7 @@
     }
     const onMut = (muts) => {
       if (isMutating || doc.hidden || isChatStreamOnlyMutations(muts)) return;
+      ensureHostMountObserver(doc);
       const routeNow = `${location?.pathname || ''}|${location?.search || ''}`;
       if (routeNow !== lastRouteKey) {
         syncRouteAndWorkspace(true);
@@ -1220,8 +1380,8 @@
       }
       const panel = doc.querySelector('[data-testid="overview-panel"]');
       if (!panel) return;
-      if (!doc.getElementById(HOST_ID)) {
-        scheduleRender();
+      if (panel.getAttribute('data-ag-ov-enhanced') !== '1' || !doc.getElementById(HOST_ID)) {
+        renderCards();
         return;
       }
       for (let i = 0; i < muts.length; i++) {
@@ -1261,8 +1421,12 @@
     if (navCheckTimer) { clearTimeout(navCheckTimer); navCheckTimer = null; }
     hideHoverTip();
     closeContextMenu();
+    clearLensHover();
+    if (lensPanelCleanup) { try { lensPanelCleanup(); } catch {} lensPanelCleanup = null; }
     if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
+    if (hostMo) { try { hostMo.disconnect(); } catch {} hostMo = null; }
+    hostMoEl = null;
     pending.clear();
     const doc = getDoc();
     if (doc) {

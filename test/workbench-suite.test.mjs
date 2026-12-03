@@ -1097,7 +1097,9 @@ test('Ch35 wbChat: standalone Chat mode removes Beta pill, opens outside-of-proj
   assert.ok(workTabBtn && chatTabBtn, 'Work & Chat tab buttons must exist');
   assert.equal((workTabBtn.textContent || '').trim(), 'Work', 'Left tab label must be Work');
   assert.equal(/beta/i.test(chatTabBtn.textContent || ''), false, 'Chat tab button must not show Beta badge');
-  assert.match(chatSrc, /\.ag-wb-chat-row-wrap\[data-active="1"\]::before/, 'Active Chat row must render left vertical selection bar');
+  assert.match(chatSrc, /mkBtn\('code',\s*'briefcase',\s*'Work'\)/, 'Work tab button must use briefcase icon');
+  assert.match(chatSrc, /\.ag-wb-chat-row-wrap\[data-active="1"\]\{border-radius:8px;background-color:var\(--ag-wc-active\)/, 'Active Chat row must use unified calm borderless pill');
+  assert.match(chatSrc, /\.ag-wb-chat-sec-head\{/, 'Chat list must render unified muted section headers');
   assert.match(chatSrc, /\.ag-wb-chat-row-right/, 'Running/unread status must align on the right side matching Work sidebar');
   assert.match(chatSrc, /\.ag-wb-chat-dot4/, 'Running indicator must use 2x2 dot4 wave matching Work sidebar');
 
@@ -1128,4 +1130,27 @@ test('Ch35 wbChat: standalone Chat mode removes Beta pill, opens outside-of-proj
   assert.equal(oopGroup.classList.contains('ag-wb-chat-group-hidden'), false);
   assert.equal(nativeList.classList.contains('ag-wb-chat-native-hidden'), false);
   assert.equal(nav.querySelector('[data-testid="prism-wb-chat-mode-dock"]'), null);
+});
+
+test('Ch33 wbProjects: filters virtual/sidecar projects, enters sidebar project folder on card click, exposes Folder & AGENTS.md actions, and delegates Add Project to native button', () => {
+  const wsSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-workspace/workbench-client.js'), 'utf8');
+  assert.match(wsSrc, /VIRTUAL_PROJECT_IDS/, 'must filter virtual project IDs');
+  assert.match(wsSrc, /Array\.isArray\(rp\.folderUris\)/, 'must read native folderUris');
+  assert.match(wsSrc, /isRealWorkspaceProject/, 'must drop projects without real local folder');
+  assert.match(wsSrc, /enterProjectInSidebar/, 'card click must enter sidebar project folder');
+  assert.match(wsSrc, /data-pd-action', 'open-dir'/, 'card must expose direct Folder button');
+  assert.match(wsSrc, /data-pd-action', 'edit-agents'/, 'card must expose direct AGENTS.md create/edit button');
+  assert.match(wsSrc, /\[data-testid="sidebar-add-project-button"\]/, '+ Add Project must delegate to native sidebar Add Project button');
+});
+
+test('Ch30 wbStream: aligns all stream cards flush on a single column rail and isolates Slash/Fastpick popups to UI sans across Craft/Cyber themes', () => {
+  const css = streamCss.STREAM_CSS;
+  assert.match(css, /\[data-testid="changed-files-card"\]:not\(#_\)\{width:100%!important;min-width:0!important;max-width:100%!important;margin-inline:0!important;/, 'changed-files-card must share full-column 0-margin rail with step-plan and TG');
+  assert.match(css, /\[data-testid="autoscroll-viewport"\] \[data-testid="tool-group-collapsible"\]\[aria-expanded="true"\] \+ div:not\(#_\),html\[data-ag-cs-style\] \[data-testid="tool-group-collapsible"\]\[aria-expanded="true"\] \+ div:not\(#_\)\{width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:8px 14px!important;margin:4px 0 8px 0!important;\}/, 'expanded tool-group card must stay 100% width with 0 horizontal margin and symmetrical 14px padding');
+  assert.match(css, /\.bleed-contain > \.overflow-y-auto:not\(#_\)\{margin-inline:0!important;padding-inline:0!important;\}/, 'bleed-contain must zero out stray 2px left padding');
+  assert.match(css, /\[data-testid="autoscroll-viewport"\] \[data-testid="thinking-collapsible-trigger"\]\[aria-expanded="true"\] \+ div:not\(#_\).*margin-left:8px!important;margin-right:0!important;padding-left:10px!important;/, 'expanded thinking rail must outrank bleed-contain zeroing so 1px rail centers at L+8.5px directly under 13px spark (pl 2px)');
+  assert.match(css, /--ag-ui-sans:/, 'must define dedicated --ag-ui-sans token immune to conversation-view custom mono overrides');
+  assert.match(css, /\[data-mention-menu\] \[role="option"\] > div > span:not\(#_\)\{font-family:var\(--ag-ui-sans\)!important;/, 'Slash menu spans must enforce UI sans-serif');
+  assert.match(css, /data-ag-wb-style="cyber"\]:not\(\[data-ag-cs-theme="light"\]\) \[data-mention-menu\]:not\(#_\)/, 'Slash/Fastpick must adapt to Cyber Dark palette');
+  assert.match(css, /data-ag-wb-style="cyber"\]\[data-ag-cs-theme="light"\] \[data-mention-menu\]:not\(#_\)/, 'Slash/Fastpick must adapt to Cyber Light palette');
 });

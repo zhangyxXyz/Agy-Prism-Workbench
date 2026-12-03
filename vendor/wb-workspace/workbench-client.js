@@ -61,6 +61,10 @@
     '.ag-cs-pd-name{font-size:13.5px;font-weight:600;color:var(--foreground,#ECECEA);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
     '.ag-cs-pd-badge{flex-shrink:0;font-size:10.5px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--foreground,#ECECEA) 7%,transparent);color:var(--muted-foreground,#8E8D88);}',
     '.ag-cs-pd-path{font-size:11.5px;color:var(--muted-foreground,#8E8D88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.ag-cs-pd-card-acts{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;}',
+    '.ag-cs-pd-act-btn{height:25px;padding:0 9px;border-radius:7px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 11%,transparent);background:color-mix(in srgb,var(--foreground,#ECECEA) 5%,transparent);color:var(--secondary-foreground,#B8B7B2);font-size:11.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease,border-color .14s ease;}',
+    '.ag-cs-pd-act-btn:hover{background:color-mix(in srgb,var(--primary,#669DF6) 15%,transparent);border-color:color-mix(in srgb,var(--primary,#669DF6) 38%,transparent);color:var(--foreground,#ECECEA);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-pd-act-btn{background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.12);color:#334155;}',
     '.ag-cs-pd-addbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 10%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 84%,var(--background,#212120));}',
     '.ag-cs-pd-inp{height:30px;padding:0 10px;border-radius:7px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 11%,transparent);background:color-mix(in srgb,var(--background,#212120) 70%,transparent);color:var(--foreground,#ECECEA);font-size:12.5px;flex:1 1 auto;min-width:0;outline:none;}',
     '.ag-cs-pd-editor-card{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 9%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 90%,var(--background,#212120));}',
@@ -244,6 +248,65 @@
     return s;
   }
 
+  const VIRTUAL_PROJECT_IDS = new Set(['outside-of-project', 'default-cli-project']);
+
+  function isRealWorkspaceProject(rp, dir) {
+    if (!rp || typeof rp !== 'object') return false;
+    const id = String(rp.id || '').trim();
+    if (VIRTUAL_PROJECT_IDS.has(id)) return false;
+    if (!dir || typeof dir !== 'string' || !dir.trim()) return false;
+    return true;
+  }
+
+  function enterProjectInSidebar(doc, proj) {
+    closeProjectsView(doc);
+    if (!proj) return;
+    if (!proj.isNative || !proj.id) {
+      if (proj.dir) void callRpc('overview-open-dir', { dir: proj.dir });
+      return;
+    }
+    try {
+      const wbChat = (typeof window !== 'undefined' && window.__agPrismWbChat) || G.__agPrismWbChat;
+      if (wbChat && typeof wbChat.setMode === 'function' && wbChat.getStatus?.()?.mode === 'chat') {
+        wbChat.setMode('code');
+      }
+    } catch {}
+    const focusSidebarProject = () => {
+      try {
+        const list = doc.querySelector('[data-testid="conversation-list-sidebar"]');
+        if (!list) return false;
+        const projHref = `/?project=${proj.id}`;
+        const link =
+          list.querySelector(`a[href="${projHref}"]`) ||
+          Array.from(list.querySelectorAll('a[href^="/?project="]')).find(
+            (a) => decodeURIComponent(String(a.getAttribute('href') || '')) === projHref
+          );
+        const container = link
+          ? (link.closest('[data-testid="project-header-container"]') || link.parentElement)
+          : Array.from(list.querySelectorAll('[data-testid="project-header-container"]')).find(
+              (el) => (el.textContent || '').trim() === String(proj.name || '').trim()
+            );
+        if (container) {
+          const toggleBtn = container.querySelector('button[data-testid="project-header"]');
+          if (toggleBtn && toggleBtn.getAttribute('aria-expanded') === 'false') {
+            toggleBtn.click();
+          }
+          if (typeof container.scrollIntoView === 'function') {
+            container.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        }
+        if (link && typeof link.click === 'function') {
+          link.click();
+          return true;
+        }
+      } catch {}
+      return false;
+    };
+    if (!focusSidebarProject()) {
+      setTimeout(() => { focusSidebarProject(); }, 80);
+    }
+  }
+
   function collectNativeOpenProjects(doc) {
     const out = [];
     const seen = new Set();
@@ -273,9 +336,13 @@
         const dirByPid = new Map();
         for (const sum of Object.values(summaries)) {
           if (!sum) continue;
-          const pid = sum.projectId || sum.trajectoryMetadata?.projectId || '';
-          if (pid) countByPid.set(pid, (countByPid.get(pid) || 0) + 1);
-          const ws = (sum.workspaces && sum.workspaces[0]) || (sum.trajectoryMetadata?.workspaces && sum.trajectoryMetadata.workspaces[0]);
+          const meta = sum.trajectoryMetadata || {};
+          if (meta.parentConversationId || meta.isBattleModeFork) continue;
+          const pid = sum.projectId || meta.projectId || '';
+          if (pid && !sum.archived && !sum.annotations?.archived) {
+            countByPid.set(pid, (countByPid.get(pid) || 0) + 1);
+          }
+          const ws = (sum.workspaces && sum.workspaces[0]) || (meta.workspaces && meta.workspaces[0]);
           const u = typeof ws === 'string' ? ws : (ws?.workspaceFolderAbsoluteUri || ws?.uri || '');
           const dp = decodeProjectUri(u);
           if (pid && dp && !dirByPid.has(pid)) dirByPid.set(pid, dp);
@@ -283,16 +350,25 @@
         const rawProjs = st?.sidebarProjects?.projects || [];
         for (const rp of rawProjs) {
           if (!rp) continue;
-          const rawP = rp.workspaceFolderAbsoluteUri || rp.path || rp.uri || (Array.isArray(rp.workspaces) && rp.workspaces[0]?.uri) || dirByPid.get(rp.id) || '';
+          const firstFolderUri = Array.isArray(rp.folderUris) && rp.folderUris.length > 0 ? rp.folderUris[0] : '';
+          const rawP =
+            firstFolderUri ||
+            rp.workspaceFolderAbsoluteUri ||
+            rp.path ||
+            rp.uri ||
+            (Array.isArray(rp.workspaces) && rp.workspaces[0]?.uri) ||
+            dirByPid.get(rp.id) ||
+            '';
           const dir = decodeProjectUri(rawP);
-          const name = String(rp.name || (dir ? dir.split(/[\\/]/).pop() : '') || '').trim();
-          if (!name && !dir) continue;
-          const key = (dir || name).toLowerCase();
+          if (!isRealWorkspaceProject(rp, dir)) continue;
+          const name = String(rp.name || (dir ? dir.split(/[\\/]/).filter(Boolean).pop() : '') || '').trim();
+          if (!name) continue;
+          const key = dir.toLowerCase();
           if (seen.has(key)) continue;
           seen.add(key);
           out.push({
             id: rp.id || key,
-            name: name || dir,
+            name,
             dir,
             convCount: countByPid.get(rp.id) || 0,
             isNative: true,
@@ -402,6 +478,8 @@
       const grid = mk(doc, 'div', 'ag-cs-pd-grid');
       for (const proj of items) {
         const card = mk(doc, 'div', 'ag-cs-pd-card');
+        card.setAttribute('data-project-id', String(proj.id || ''));
+        card.title = isZh ? '\u70b9\u51fb\u8fdb\u5165\u4fa7\u680f\u5bf9\u5e94\u9879\u76ee\u6587\u4ef6\u5939' : 'Click to open this project in sidebar';
         const ico = mk(doc, 'div', 'ag-cs-pd-ico');
         ico.appendChild(makeFolderSvg(doc));
         const meta = mk(doc, 'div', 'ag-cs-pd-meta');
@@ -409,13 +487,34 @@
         nameRow.appendChild(mk(doc, 'span', 'ag-cs-pd-name', proj.name));
         nameRow.appendChild(mk(doc, 'span', 'ag-cs-pd-badge', proj.convCount ? `${proj.convCount} \u4f1a\u8bdd` : (proj.isNative ? '\u5de5\u4f5c\u533a' : '\u81ea\u5b9a\u4e49')));
         meta.appendChild(nameRow);
-        meta.appendChild(mk(doc, 'span', 'ag-cs-pd-path', (proj.dir || '').replace(/\\/g, '/') || (isZh ? '\u672a\u7ed1\u5b9a\u672c\u5730\u8def\u5f84' : 'No local path')));
-        const arrow = mk(doc, 'span', 'ag-cs-pd-sec-sub', '\u203a');
-        arrow.style.fontSize = '16px';
+        meta.appendChild(mk(doc, 'span', 'ag-cs-pd-path', (proj.dir || '').replace(/\\/g, '/')));
+
+        const cardActs = mk(doc, 'div', 'ag-cs-pd-card-acts');
+        if (proj.dir) {
+          const folderBtn = mk(doc, 'button', 'ag-cs-pd-act-btn', isZh ? '\u76ee\u5f55' : 'Folder');
+          folderBtn.type = 'button';
+          folderBtn.setAttribute('data-pd-action', 'open-dir');
+          folderBtn.title = isZh ? '\u5728\u7cfb\u7edf\u6587\u4ef6\u7ba1\u7406\u5668\u4e2d\u6253\u5f00\u76ee\u5f55' : 'Reveal project folder in OS file explorer';
+          folderBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            void callRpc('overview-open-dir', { dir: proj.dir });
+          });
+          const agentsBtn = mk(doc, 'button', 'ag-cs-pd-act-btn', 'AGENTS.md');
+          agentsBtn.type = 'button';
+          agentsBtn.setAttribute('data-pd-action', 'edit-agents');
+          agentsBtn.title = isZh ? '\u65b0\u5efa\u6216\u7f16\u8f91\u8be5\u9879\u76ee\u7684 AGENTS.md' : 'Create or edit AGENTS.md for this project';
+          agentsBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            void renderProjectDetail(proj);
+          });
+          cardActs.appendChild(folderBtn);
+          cardActs.appendChild(agentsBtn);
+        }
+
         card.appendChild(ico);
         card.appendChild(meta);
-        card.appendChild(arrow);
-        if (proj.dir) card.addEventListener('click', () => renderProjectDetail(proj));
+        card.appendChild(cardActs);
+        card.addEventListener('click', () => enterProjectInSidebar(doc, proj));
         grid.appendChild(card);
       }
       gridHost.appendChild(grid);
@@ -429,7 +528,22 @@
       const toggleAddBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '+ \u6dfb\u52a0\u9879\u76ee' : '+ Add Project');
       toggleAddBtn.type = 'button';
       toggleAddBtn.setAttribute('data-primary', '1');
-      toggleAddBtn.addEventListener('click', () => { showAddBar = !showAddBar; renderList(); });
+      toggleAddBtn.addEventListener('click', () => {
+        try {
+          const wbChat = (typeof window !== 'undefined' && window.__agPrismWbChat) || G.__agPrismWbChat;
+          if (wbChat && typeof wbChat.setMode === 'function' && wbChat.getStatus?.()?.mode === 'chat') {
+            wbChat.setMode('code');
+          }
+        } catch {}
+        const nativeAddBtn = doc.querySelector('[data-testid="sidebar-add-project-button"]');
+        if (nativeAddBtn && typeof nativeAddBtn.click === 'function') {
+          closeProjectsView(doc);
+          nativeAddBtn.click();
+          return;
+        }
+        showAddBar = !showAddBar;
+        renderList();
+      });
       const closeBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u8fd4\u56de\u5bf9\u8bdd' : 'Back');
       closeBtn.type = 'button';
       closeBtn.addEventListener('click', () => closeProjectsView(doc));
@@ -487,6 +601,12 @@
       backBtn.type = 'button';
       backBtn.addEventListener('click', renderList);
       const acts = mk(doc, 'div', 'ag-cs-pd-actions');
+      if (proj.isNative && proj.id) {
+        const enterBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u8fdb\u5165\u9879\u76ee' : 'Open Project');
+        enterBtn.type = 'button';
+        enterBtn.addEventListener('click', () => enterProjectInSidebar(doc, proj));
+        acts.appendChild(enterBtn);
+      }
       if (proj.dir) {
         const openBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u8d44\u6e90\u7ba1\u7406\u5668 \u2197' : 'Open Folder \u2197');
         openBtn.type = 'button';
@@ -512,21 +632,46 @@
       wrap.appendChild(info);
 
       const edCard = mk(doc, 'div', 'ag-cs-pd-editor-card');
-      edCard.appendChild(mk(doc, 'span', 'ag-cs-pd-sec-title', 'AGENTS.md'));
-      const ta = mk(doc, 'textarea', 'ag-cs-pd-editor-ta');
       const loaded = await callRpc('projects-read-agents', { dir: proj.dir });
+      const existsNow = Boolean(loaded?.exists);
+      const edHdr = mk(doc, 'div', 'ag-cs-pd-sec-hdr');
+      edHdr.style.marginTop = '0';
+      edHdr.appendChild(mk(doc, 'span', 'ag-cs-pd-sec-title', 'AGENTS.md'));
+      const existBadge = mk(
+        doc,
+        'span',
+        'ag-cs-pd-sec-sub',
+        existsNow
+          ? (isZh ? '\u5df2\u5b58\u5728\uff0c\u53ef\u76f4\u63a5\u7f16\u8f91\u4fdd\u5b58' : 'Existing file')
+          : (isZh ? '\u5c1a\u672a\u521b\u5efa\uff0c\u4fdd\u5b58\u5373\u76f4\u63a5\u5728\u9879\u76ee\u6839\u76ee\u5f55\u751f\u6210 AGENTS.md' : 'Not created yet — saving creates AGENTS.md in project root')
+      );
+      edHdr.appendChild(existBadge);
+      edCard.appendChild(edHdr);
+      const ta = mk(doc, 'textarea', 'ag-cs-pd-editor-ta');
+      ta.placeholder = isZh ? '# AGENTS.md\n\n\u5728\u6b64\u7f16\u5199\u9879\u76ee\u7ea7 Agent \u89c4\u5219\u4e0e\u5de5\u4f5c\u7ea6\u5b9a...' : '# AGENTS.md\n\nWrite project-level agent instructions here...';
       ta.value = String(loaded?.content || '');
       edCard.appendChild(ta);
 
       const saveRow = mk(doc, 'div', 'ag-cs-inline-edit-acts');
       const statusEl = mk(doc, 'span', 'ag-cs-pd-sec-sub', '');
       statusEl.style.marginRight = 'auto';
-      const saveBtn = mk(doc, 'button', 'ag-cs-wb-btn', isZh ? '\u4fdd\u5b58 AGENTS.md' : 'Save AGENTS.md');
+      const saveBtn = mk(
+        doc,
+        'button',
+        'ag-cs-wb-btn',
+        existsNow ? (isZh ? '\u4fdd\u5b58 AGENTS.md' : 'Save AGENTS.md') : (isZh ? '\u521b\u5efa\u5e76\u4fdd\u5b58 AGENTS.md' : 'Create & Save AGENTS.md')
+      );
       saveBtn.type = 'button';
       saveBtn.setAttribute('data-primary', '1');
       saveBtn.addEventListener('click', async () => {
         const r = await callRpc('projects-save-agents', { dir: proj.dir, content: ta.value });
-        statusEl.textContent = r?.ok ? (isZh ? '\u5df2\u4fdd\u5b58' : 'Saved') : (isZh ? '\u4fdd\u5b58\u5931\u8d25' : 'Save failed');
+        if (r?.ok) {
+          statusEl.textContent = isZh ? '\u5df2\u4fdd\u5b58' : 'Saved';
+          existBadge.textContent = isZh ? '\u5df2\u5b58\u5728\uff0c\u53ef\u76f4\u63a5\u7f16\u8f91\u4fdd\u5b58' : 'Existing file';
+          saveBtn.textContent = isZh ? '\u4fdd\u5b58 AGENTS.md' : 'Save AGENTS.md';
+        } else {
+          statusEl.textContent = isZh ? '\u4fdd\u5b58\u5931\u8d25' : 'Save failed';
+        }
       });
       saveRow.appendChild(statusEl);
       saveRow.appendChild(saveBtn);
