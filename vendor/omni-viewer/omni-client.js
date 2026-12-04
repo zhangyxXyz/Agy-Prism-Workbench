@@ -35,6 +35,10 @@
   const FALLBACK_ROWS = {
     omniOpenBuiltin: ['在右侧面板打开', '在右側面板開啟', 'Open in Side Pane', '右パネルで開く', '오른쪽 패널에서 열기', 'Abrir en panel lateral', 'Ouvrir dans le panneau latéral', 'Im Seitenbereich öffnen', 'Yan panelde aç'],
     omniOpenPreview: ['在右侧检视台预览', '在右側檢視台預覽', 'Preview in Workbench', 'ワークベンチでプレビュー', '워크벤치에서 미리보기', 'Previsualizar en Workbench', 'Aperçu dans Workbench', 'In Workbench vorschauen', 'Çalışma alanında önizle'],
+    omniOpenDiffReview: ['在侧栏查看变更对比', '在側欄檢視變更對比', 'Open Diff in Sidebar', 'サイドバーで差分を表示', '사이드바에서 차이 보기', 'Ver diff en panel lateral', 'Voir le diff dans le panneau', 'Diff im Seitenbereich öffnen', 'Farkı yan panelde aç'],
+    omniJumpDiffReview: ['定位到此文件对比', '定位到此檔案對比', 'Jump to File Diff', 'このファイルの差分へ移動', '이 파일 차이로 이동', 'Ir al diff del archivo', 'Aller au diff du fichier', 'Zum Datei-Diff springen', 'Dosya farkına git'],
+    omniCollapseFileDiff: ['收起此文件对比', '收合此檔案對比', 'Collapse File Diff', 'このファイルの差分を折りたたむ', '이 파일 차이 접기', 'Contraer diff del archivo', 'Replier le diff du fichier', 'Datei-Diff einklappen', 'Dosya farkını daralt'],
+    omniExpandFileDiff: ['展开此文件对比', '展開此檔案對比', 'Expand File Diff', 'このファイルの差分を展開', '이 파일 차이 펼치기', 'Expandir diff del archivo', 'Déplier le diff du fichier', 'Datei-Diff ausklappen', 'Dosya farkını genişlet'],
     omniOpenExternal: ['使用系统默认程序打开', '使用系統預設程式開啟', 'Open in Default App', '既定のアプリで開く', '기본 앱으로 열기', 'Abrir en app predeterminada', 'Ouvrir avec l’app par défaut', 'In Standard-App öffnen', 'Varsayılan uygulamada aç'],
     omniOpenBrowser: ['在系统浏览器中打开', '在系統瀏覽器中開啟', 'Open in System Browser', '標準ブラウザで開く', '시스템 브라우저에서 열기', 'Abrir en el navegador', 'Ouvrir dans le navigateur', 'Im Systembrowser öffnen', 'Sistem tarayıcısında aç'],
     omniRevealFolder: ['在文件夹中显示', '在資料夾中顯示', 'Reveal in Folder', 'フォルダに表示', '폴더에서 보기', 'Mostrar en carpeta', 'Afficher dans le dossier', 'Im Ordner anzeigen', 'Klasörde göster'],
@@ -112,6 +116,9 @@
     '[contenteditable="true"]',
     '[data-testid="agent-input-box"]',
     '[data-testid="entity-pill"]',
+    '[data-testid="changed-files-card"]',
+    '[data-testid="changed-file-row"]',
+    '[data-testid="file-title-name"]',
     '.inline-pill',
     '.code-block',
     '.ag-prism-thought-overlay',
@@ -133,6 +140,20 @@
     '[data-testid="artifact-card"]',
     '[data-testid="bubble-artifact-card"]',
     '[data-testid="artifact-row"]',
+  ].join(', ');
+
+  // @host-compat Changed-files card row & Review pane file list / sticky diff header
+  const DIFF_FILE_ROW_SELECTOR = [
+    '[data-testid="changed-files-card-file"]',
+    '[data-testid="changed-file-row"]',
+  ].join(', ');
+  const DIFF_CODE_BODY_GUARD_SELECTOR = [
+    '.code-line',
+    '[data-testid="code-gutter-diff"]',
+    'pre',
+    'code',
+    '.monaco-editor',
+    '.cm-editor',
   ].join(', ');
 
   const AUX_FILE_VIEW_SELECTOR = [
@@ -537,6 +558,68 @@
     return null;
   }
 
+  function resolveDiffFileRowTarget(el) {
+    if (!el || el.nodeType !== 1 || findClosest(el, DIFF_CODE_BODY_GUARD_SELECTOR)) return null;
+    const explicitRow = findClosest(el, DIFF_FILE_ROW_SELECTOR);
+    if (explicitRow) {
+      const tid = String(explicitRow.getAttribute?.('data-testid') || '');
+      return {
+        uriNode: explicitRow,
+        diffRole: tid === 'changed-files-card-file' ? 'changed-card-file' : 'review-file-row',
+        primaryEl: explicitRow,
+        titleNavEl: explicitRow.querySelector?.('[data-testid="file-title-name"]') || null,
+        accordionBtn: null,
+      };
+    }
+    let cur = el;
+    for (let d = 0; d < 6 && cur && cur.nodeType === 1; d++, cur = cur.parentElement) {
+      const tag = String(cur.tagName || '').toUpperCase();
+      if (tag === 'BODY' || tag === 'MAIN' || cur.hasAttribute?.('data-group-key') || cur.getAttribute?.('data-testid') === 'conversation-view') break;
+      if (
+        cur.hasAttribute?.('data-file-uri') &&
+        !cur.classList?.contains?.('code-line') &&
+        (cur.querySelector?.('[data-testid="file-title-name"]') || cur.getAttribute?.('draggable') === 'true')
+      ) {
+        let accordionBtn = null;
+        for (let p = cur.parentElement, k = 0; p && k < 4 && !p.hasAttribute?.('data-group-key'); p = p.parentElement, k++) {
+          accordionBtn = p.querySelector?.('[data-testid="file-diff-accordion-toggle"]') || null;
+          if (accordionBtn) break;
+        }
+        return {
+          uriNode: cur,
+          diffRole: 'review-sticky-header',
+          primaryEl: cur,
+          titleNavEl: cur.querySelector?.('[data-testid="file-title-name"]') || null,
+          accordionBtn,
+        };
+      }
+      const styleStr = String(cur.getAttribute?.('style') || '');
+      const isStickyHdr =
+        cur.classList?.contains?.('sticky') ||
+        styleStr.includes('sticky') ||
+        cur.getAttribute?.('data-testid') === 'file-diff-accordion-toggle';
+      if (isStickyHdr) {
+        const hostBox = cur.getAttribute?.('data-testid') === 'file-diff-accordion-toggle' ? cur.parentElement : cur;
+        const innerUriEl = hostBox?.querySelector?.('[data-file-uri]') || null;
+        if (
+          innerUriEl &&
+          !innerUriEl.hasAttribute?.('data-group-key') &&
+          !innerUriEl.classList?.contains?.('code-line') &&
+          innerUriEl.querySelector?.('[data-testid="file-title-name"]')
+        ) {
+          return {
+            uriNode: innerUriEl,
+            diffRole: 'review-sticky-header',
+            primaryEl: innerUriEl,
+            titleNavEl: innerUriEl.querySelector?.('[data-testid="file-title-name"]') || null,
+            accordionBtn: hostBox?.querySelector?.('[data-testid="file-diff-accordion-toggle"]') || null,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
   function extractTargetMeta(startNode, defaultMermaidLabel = 'Mermaid Diagram') {
     const el = startNode && startNode.nodeType === 1 ? startNode : startNode?.parentElement;
     if (!el || findClosest(el, '.ag-omni-menu')) return null;
@@ -554,6 +637,31 @@
           lineStart: Number.isFinite(ls) ? ls : null, lineEnd: Number.isFinite(le) ? le : null,
           text: (autoSpan.textContent || '').trim(), element: autoSpan,
         };
+      }
+    }
+
+    const diffHit = resolveDiffFileRowTarget(el);
+    if (diffHit) {
+      const rawRef =
+        firstAttr(diffHit.uriNode, ['data-file-uri', 'data-uri', 'data-file-path']) ||
+        readFiberFileHint(diffHit.uriNode);
+      if (rawRef && !/^https?:\/\//i.test(rawRef)) {
+        const parsed = parseFileUriToPath(rawRef);
+        if (parsed.filePath) {
+          const titleTxt = (diffHit.titleNavEl?.textContent || '').trim();
+          return {
+            kind: 'file',
+            filePath: parsed.filePath,
+            rawUri: rawRef.startsWith('file://') ? rawRef : toFileUri(parsed.filePath),
+            lineStart: parsed.lineStart,
+            lineEnd: parsed.lineEnd,
+            text: titleTxt || getBaseName(parsed.filePath),
+            element: diffHit.primaryEl,
+            diffRole: diffHit.diffRole,
+            titleNavEl: diffHit.titleNavEl,
+            accordionBtn: diffHit.accordionBtn,
+          };
+        }
       }
     }
 
@@ -658,7 +766,7 @@
     'html[data-ag-cs-style]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) .ag-omni-menu,html[data-ag-cs-style]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) .ag-prism-omni-menu{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
     `.ag-omni-menu-header{padding:4px 8px 5px;font-size:11px;color:var(--muted-foreground,rgba(148,163,184,.85));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--ag-cs-border-1,var(--border,rgba(148,163,184,.14)));margin-bottom:4px;font-family:${MONO}}`,
     '.ag-omni-menu-sep{height:1px;margin:4px;background:var(--ag-cs-border-1,var(--border,rgba(148,163,184,.15)))}',
-    '.ag-omni-menu-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:6px 9px;border:0;border-radius:var(--ag-cs-r-sm,4px);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}',
+    '.ag-omni-menu-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:6px 9px;border:0;border-radius:var(--ag-cs-r-sm,4px);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;outline:none;box-shadow:none}',
     `.ag-omni-menu-item:hover,.ag-omni-menu-item[data-active="1"]{background:color-mix(in srgb,${ACC} 16%,transparent);color:var(--foreground,inherit)}`,
     `.ag-omni-menu-kbd{font-size:10.5px;color:var(--muted-foreground,inherit);opacity:.78;font-family:${MONO};flex-shrink:0}`,
     '.ag-omni-btn{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border:1px solid transparent;border-radius:var(--ag-cs-r-sm,4px);background:transparent;color:inherit;font-size:12px;line-height:1;cursor:pointer;opacity:.82}',
@@ -1188,23 +1296,40 @@
       const clean = splitPathAndLineRange(filePath).pathPart;
       const rel = computeRelativePath(clean, discoverWorkspaceRoot());
       const tokenPath = rel && !rel.startsWith('..') ? rel : normalizeSlashes(clean);
-      const existing = String(ce.textContent || '');
+      const lex = ce.__lexicalEditor;
+      const existing = typeof ce.__lexicalTextContent === 'string' ? ce.__lexicalTextContent : String(ce.textContent || '');
       const mentionStr = `${existing.length > 0 && !/\s$/.test(existing) ? ' ' : ''}@${tokenPath} `;
+      if (lex && lex._commands && typeof lex._commands.keys === 'function' && typeof lex.dispatchCommand === 'function') {
+        let insCmd = null;
+        for (const k of lex._commands.keys()) {
+          if (k?.type === 'CONTROLLED_TEXT_INSERTION_COMMAND') { insCmd = k; break; }
+        }
+        if (insCmd) {
+          try {
+            if (typeof lex.focus === 'function') {
+              lex.focus(() => { lex.dispatchCommand(insCmd, mentionStr); }, { defaultSelection: 'rootEnd' });
+            } else {
+              ce.focus?.();
+              lex.dispatchCommand(insCmd, mentionStr);
+            }
+            return true;
+          } catch (_) {}
+        }
+      }
+      const isLex = Boolean(lex || ce.getAttribute?.('data-lexical-editor') === 'true');
       try { ce.focus?.(); } catch (_) {}
-      let inserted = false;
       try {
         if (typeof D.execCommand === 'function') {
           const before = ce.textContent;
-          if (D.execCommand('insertText', false, mentionStr) && ce.textContent !== before) inserted = true;
+          if (D.execCommand('insertText', false, mentionStr) || isLex || ce.textContent !== before) return true;
         }
       } catch (_) {}
-      if (!inserted) {
-        ce.textContent = existing + mentionStr;
-        try {
-          const EvCtor = W?.InputEvent || W?.Event;
-          if (typeof EvCtor === 'function') ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: mentionStr, inputType: 'insertText' }));
-        } catch (_) {}
-      }
+      if (isLex) return false;
+      ce.textContent = existing + mentionStr;
+      try {
+        const EvCtor = W?.InputEvent || W?.Event;
+        if (typeof EvCtor === 'function') ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: mentionStr, inputType: 'insertText' }));
+      } catch (_) {}
       return true;
     }
 
@@ -1341,6 +1466,12 @@
     function openContextMenuAt(clientX, clientY, headerLabel, entries) {
       if (!D) return;
       closeContextMenu();
+      if (typeof W?.dispatchEvent === 'function') {
+        try {
+          const CEv = W.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+          if (CEv) W.dispatchEvent(new CEv('ag-prism:ctx-open', { detail: { source: 'omni' } }));
+        } catch (_) {}
+      }
 
       const menu = markNoTranslate(D.createElement('div'));
       menu.className = 'ag-omni-menu ag-prism-omni-menu';
@@ -1433,9 +1564,22 @@
         const absBase = meta.filePath;
         const range = meta.lineStart ? (meta.lineEnd ? `#L${meta.lineStart}-L${meta.lineEnd}` : `#L${meta.lineStart}`) : '';
         const relWithRange = computeRelativePath(absBase + range, wsRoot);
-        add('open-preview', s.omniOpenPreview, () => openFile(absBase, { mode: 'workbench', rawUri: meta.rawUri, lineStart: meta.lineStart, lineEnd: meta.lineEnd }));
+        if (meta.diffRole === 'changed-card-file') {
+          add('open-diff-review', s.omniOpenDiffReview, () => { meta.element?.click?.(); }, s.omniHintClick);
+          if (AUX_SWITCHABLE_EXTS.has(getFileExt(absBase))) {
+            add('open-preview', s.omniOpenPreview, () => openFile(absBase, { mode: 'workbench', rawUri: meta.rawUri, lineStart: meta.lineStart, lineEnd: meta.lineEnd }));
+          }
+        } else if (meta.diffRole === 'review-file-row') {
+          add('jump-diff-review', s.omniJumpDiffReview, () => { meta.element?.click?.(); }, s.omniHintClick);
+        } else if (!meta.diffRole) {
+          add('open-preview', s.omniOpenPreview, () => openFile(absBase, { mode: 'workbench', rawUri: meta.rawUri, lineStart: meta.lineStart, lineEnd: meta.lineEnd }));
+        }
         add('reveal-folder', s.omniRevealFolder, () => revealFileInFolder(absBase, meta.rawUri));
         add('open-external', s.omniOpenExternal, () => openFile(absBase, { mode: 'external', rawUri: meta.rawUri }));
+        if (meta.diffRole === 'review-sticky-header' && meta.accordionBtn) {
+          const isExpanded = meta.accordionBtn.getAttribute?.('aria-expanded') !== 'false';
+          add('toggle-file-diff', isExpanded ? s.omniCollapseFileDiff : s.omniExpandFileDiff, () => { meta.accordionBtn?.click?.(); });
+        }
         sep();
         add('insert-mention', s.omniInsertMention, () => insertFileMentionIntoComposer(absBase), '@');
         sep();
@@ -1455,7 +1599,7 @@
           }
           return copyTextToClipboard(finalRel);
         });
-        if (selectedText) add('copy-text', s.omniCopyText, () => copyTextToClipboard(selectedText));
+        if (selectedText && !meta.diffRole) add('copy-text', s.omniCopyText, () => copyTextToClipboard(selectedText));
         return { header: getBaseName(absBase), entries };
       }
 
@@ -1658,8 +1802,17 @@
       }
     }
 
+    function onDocPointerDown(ev) {
+      if (activeMenuEl && !findClosest(ev?.target, '.ag-omni-menu')) closeContextMenu();
+    }
+
+    function onPrismCtxOpen(ev) {
+      if (activeMenuEl && ev?.detail?.source !== 'omni') closeContextMenu();
+    }
+
     function onDocContextMenu(ev) {
       if (!enabled) return;
+      if (ev.shiftKey) { closeContextMenu(); return; }
       const el = ev.target && ev.target.nodeType === 1 ? ev.target : ev.target?.parentElement;
       if (!el) return;
       if (findClosest(el, '[data-testid="agent-input-box"] [contenteditable="true"]')) { closeContextMenu(); return; }
@@ -2684,10 +2837,10 @@ rootAttrObserver.observe(D.documentElement, { attributes: true, attributeFilter:
 function attachRuntime() {
 if (mounted || !D || !W) return;
 mounted = true; installRpcResolver(); ensureStyleInjected(); ensureRootAttrObserver();
-D.addEventListener('click', onDocClickCapture, true); D.addEventListener('contextmenu', onDocContextMenu, true);
+D.addEventListener('click', onDocClickCapture, true); D.addEventListener('pointerdown', onDocPointerDown, true); D.addEventListener('contextmenu', onDocContextMenu, true);
 D.addEventListener('keydown', onDocKeyDown, true); D.addEventListener('mousemove', onDocPointerMove, { passive: true });
 D.addEventListener('visibilitychange', onWindowBlurOrScroll); D.addEventListener('scroll', onWindowBlurOrScroll, { capture: true, passive: true });
-W.addEventListener?.('blur', onWindowBlurOrScroll); W.addEventListener?.('resize', onWindowBlurOrScroll); W.addEventListener?.('message', onWindowMessage);
+W.addEventListener?.('blur', onWindowBlurOrScroll); W.addEventListener?.('resize', onWindowBlurOrScroll); W.addEventListener?.('message', onWindowMessage); W.addEventListener?.('ag-prism:ctx-open', onPrismCtxOpen);
 const domAttrFilter = ['data-ag-cs-spark-streaming', 'data-ag-cs-thought-streaming', 'data-active-file-uri', 'data-file-uri', 'data-uri', 'data-file-path'];
 const onDomMutations = (mutations) => {
 const batchIgnored = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -2746,7 +2899,7 @@ if (domObserver) { try { domObserver.disconnect(); } catch (_) {} domObserver = 
 if (removeRootAttrs && rootAttrObserver) { try { rootAttrObserver.disconnect(); } catch (_) {} rootAttrObserver = null; }
 closeContextMenu(); purgeLegacyOmniDock(); unwrapAllModifications();
 if (D) {
-D.removeEventListener('click', onDocClickCapture, true); D.removeEventListener('contextmenu', onDocContextMenu, true);
+D.removeEventListener('click', onDocClickCapture, true); D.removeEventListener('pointerdown', onDocPointerDown, true); D.removeEventListener('contextmenu', onDocContextMenu, true);
 D.removeEventListener('keydown', onDocKeyDown, true); D.removeEventListener('mousemove', onDocPointerMove, { passive: true });
 D.removeEventListener('visibilitychange', onWindowBlurOrScroll); D.removeEventListener('scroll', onWindowBlurOrScroll, { capture: true, passive: true });
 try { D.getElementById?.(STYLE_EL_ID)?.remove?.(); } catch (_) {}
@@ -2756,7 +2909,7 @@ D.documentElement.removeAttribute?.('data-ag-omni-hover-token');
 if (removeRootAttrs) { D.documentElement.removeAttribute?.('data-ag-prism-omni'); D.documentElement.removeAttribute?.('data-ag-prism-link-target'); }
 }
 }
-if (W) { W.removeEventListener?.('blur', onWindowBlurOrScroll); W.removeEventListener?.('resize', onWindowBlurOrScroll); W.removeEventListener?.('message', onWindowMessage); }
+if (W) { W.removeEventListener?.('blur', onWindowBlurOrScroll); W.removeEventListener?.('resize', onWindowBlurOrScroll); W.removeEventListener?.('message', onWindowMessage); W.removeEventListener?.('ag-prism:ctx-open', onPrismCtxOpen); }
 mounted = false;
 }
 function sync(cfg = null, incomingServerMeta = null) {

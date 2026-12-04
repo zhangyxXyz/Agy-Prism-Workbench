@@ -10,7 +10,7 @@
   'use strict';
 
   var HOLD_RING_MS = 110, HOLD_OPEN_MS = 420, HOLD_DRIFT_SQ = 144;
-  var SUP_CLICK_MS = 650, SUP_TRAIL_MS = 260, SHORT_VP_H = 360, NARROW_W = 620, XS_W = 480, LOCK_GUARD_MS = 280;
+  var SUP_CLICK_MS = 650, SUP_TRAIL_MS = 260, SHORT_VP_H = 360, NARROW_W = 620, XS_W = 480, MIN_OPEN_W = 500, LOCK_GUARD_MS = 280;
   var THEME_ATTRS = ['data-ag-cs-palette', 'data-ag-cs-theme', 'data-theme', 'data-ag-cs-light-preset', 'data-ag-cs-accent', 'data-ag-cs-corners', 'data-ag-cs-motion', 'data-ag-cs-perf-mode', 'data-ag-cs-ignore-rm', 'data-ag-cs-lang', 'class'];
 
   function resolveSibling(rt, key, reqPath) {
@@ -70,7 +70,7 @@
     var hold = null, ringOn = false, replaying = false, pendLpBtn = null;
     var supMs = 0, supBtn = null, trailMs = 0, trailBtn = null;
     var badgeTm = 0, lockTm = 0, resizeRaf = 0, pendOpenOff = null, pendVerifyTm = 0;
-    var themeObs = null, liveModelMgr = null, rmMql = null, rmHandler = null;
+    var themeObs = null, liveModelMgr = null, rmMql = null, rmHandler = null, compRo = null;
     var cachedW = (rt && Number(rt.innerWidth)) || 1024, cachedH = (rt && Number(rt.innerHeight)) || 800;
     var dLs = [], rLs = [];
 
@@ -91,11 +91,68 @@
       if (closeTm) { clrT(closeTm); closeTm = 0; }
       if (closingView) { closingView.destroy(); closingView = null; }
     }
-    function readDims(hostNode) {
+    function stopCompRo() { if (compRo) { try { compRo.disconnect(); } catch (e) {} compRo = null; } }
+    function findComposerEl(trigBtn) {
+      if (doc && isFn(doc.getElementById)) {
+        var box = doc.getElementById('antigravity.agentSidePanelInputBox');
+        if (box && (!trigBtn || sy.isIn(box, trigBtn))) return box;
+      }
+      var c = null;
+      if (trigBtn && isFn(trigBtn.closest)) {
+        try { c = trigBtn.closest('#antigravity\\.agentSidePanelInputBox,.surface-composer,.surface-composer-card,[data-testid="agent-input-box"]'); } catch (e) {}
+      }
+      if (!c && doc && isFn(doc.querySelector)) {
+        try { c = doc.querySelector('.surface-composer,.surface-composer-card,[data-testid="agent-input-box"]'); } catch (e2) {}
+      }
+      return c;
+    }
+    function measureComposerDims(hostNode, trigBtn) {
       var rw = (rt && Number(rt.innerWidth)) || 1024;
       var pw = (hostNode && Number(hostNode.clientWidth)) || rw;
-      cachedW = Math.min(rw, pw > 0 ? pw : rw);
+      var baseW = Math.min(rw, pw > 0 ? pw : rw);
+      var comp = findComposerEl(trigBtn || anchorBtn);
+      var cw = comp ? Number(comp.clientWidth) || 0 : 0;
+      var effW = cw > 0 ? Math.min(baseW, cw) : baseW;
+      var alignLeft = null, alignWidth = null;
+      if (comp && hostNode && cw > 0 && isFn(comp.getBoundingClientRect) && isFn(hostNode.getBoundingClientRect)) {
+        var cr = comp.getBoundingClientRect(), hr = hostNode.getBoundingClientRect();
+        if (cr && hr && cr.width > 0 && hr.width > 0 && Math.abs(cr.width - cw) <= 12 && Math.abs(hr.width - pw) <= 24) {
+          alignWidth = cr.width;
+          alignLeft = Math.max(0, cr.left - hr.left);
+          effW = cr.width;
+        }
+      }
+      return { comp: comp, width: effW, alignLeft: alignLeft, alignWidth: alignWidth };
+    }
+    function isTooNarrowToOpen(trigBtn, hostNode) {
+      var h = hostNode;
+      if (!h) {
+        var m = sy.resolveHost(doc, br, trigBtn || anchorBtn);
+        h = m && m.host;
+      }
+      var d = measureComposerDims(h, trigBtn || anchorBtn);
+      return d.width > 0 && d.width < MIN_OPEN_W;
+    }
+    function applyComposerAlign(rootEl, inFlow, dims) {
+      if (!rootEl) return;
+      if (inFlow && dims && dims.alignWidth !== null && dims.alignLeft !== null) {
+        rootEl.setAttribute('data-composer-aligned', '1');
+        sty.setStyleVar(rootEl, '--p2-shell-w', dims.alignWidth + 'px');
+        sty.setStyleVar(rootEl, '--p2-align-pl', dims.alignLeft + 'px');
+      } else {
+        rootEl.removeAttribute('data-composer-aligned');
+        if (rootEl.style && isFn(rootEl.style.removeProperty)) {
+          rootEl.style.removeProperty('--p2-shell-w');
+          rootEl.style.removeProperty('--p2-align-pl');
+        }
+      }
+    }
+    function readDims(hostNode) {
+      var d = measureComposerDims(hostNode, anchorBtn);
+      cachedW = d.width;
       cachedH = (rt && Number(rt.innerHeight)) || 800;
+      if (view && view.rootEl) applyComposerAlign(view.rootEl, view.rootEl.getAttribute('data-in-flow') === '1', d);
+      return d;
     }
 
     var badgeEnv = {
@@ -292,6 +349,10 @@
       if (dead || curMode === 'off' || !doc) return false;
       var trig = btn || br.findFallbackModelTrigger(doc);
       if (isLock(trig)) return false;
+      var m = sy.resolveHost(doc, br, trig);
+      if (!m.host) return false;
+      var dims = measureComposerDims(m.host, trig);
+      if (dims.width > 0 && dims.width < MIN_OPEN_W) return false;
       anchorBtn = trig || null; sty.ensureStyles(doc); hydrate(anchorBtn); hovZ = null; hovAux = null;
       var reviving = Boolean(!view && closingView && sy.isConn(doc, closingView.rootEl));
       if (reviving) {
@@ -311,12 +372,12 @@
           });
         }
       }
-      var m = sy.resolveHost(doc, br, anchorBtn);
-      if (!m.host) return false;
       /* Read geometry first, then batch all DOM mutations offline before a single appendChild (0 getComputedStyle reflow) */
-      readDims(m.host);
+      cachedW = dims.width;
+      cachedH = (rt && Number(rt.innerHeight)) || 800;
       var freshMount = view.rootEl.parentNode !== m.host;
       view.rootEl.setAttribute('data-in-flow', m.inFlow ? '1' : '0');
+      applyComposerAlign(view.rootEl, m.inFlow, dims);
       view.rootEl.removeAttribute('data-closing');
       if (view.setPrismReflect) view.setPrismReflect(true);
       syncView();
@@ -327,11 +388,20 @@
       if (br.dismissNativeHostMenu) br.dismissNativeHostMenu(hostCtx, doc);
       stopLock();
       if (setI) lockTm = setI(function () { if (dead || !view) stopLock(); else if (isLock(anchorBtn)) close(true); }, LOCK_GUARD_MS);
+      stopCompRo();
+      var RO = (rt && rt.ResizeObserver) || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (RO && dims.comp) {
+        try {
+          compRo = new RO(function () { onResize(); });
+          compRo.observe(dims.comp);
+          if (m.host && m.host !== dims.comp) compRo.observe(m.host);
+        } catch (eRo) { stopCompRo(); }
+      }
       syncRim(); return true;
     }
 
     function close(immediate) {
-      stopLock(); cancelResizeRaf(); hovZ = null; hovAux = null;
+      stopLock(); stopCompRo(); cancelResizeRaf(); hovZ = null; hovAux = null;
       if (view) {
         var mTier = curMotionTier();
         if (view.setPrismReflect) view.setPrismReflect(false);
@@ -412,6 +482,7 @@
       if (hb && !br.isInsideExcludedZone(hb)) {
         var bt = hb.closest('button,[role="button"]') || br.matchModelTriggerButton(hb, rt, doc);
         if (isLock(bt)) { if (view) close(); return; }
+        if (!view && isTooNarrowToOpen(bt)) { cancelHold(false); pendLpBtn = null; armSup(bt || hb); sy.stopEv(ev); return; }
         cancelHold(false); pendLpBtn = null; armSup(bt || hb); sy.stopEv(ev);
         if (view) close(); else open(bt);
         return;
@@ -420,6 +491,7 @@
       var trig = br.matchModelTriggerButton(tgt, rt, doc);
       if (!trig) { if (view) close(); return; }
       if (isLock(trig)) { cancelHold(false); if (view) close(); return; }
+      if (!view && isTooNarrowToOpen(trig)) { cancelHold(false); return; }
       sy.stopEv(ev); cancelHold(false); pendLpBtn = null; trailMs = 0; trailBtn = null;
       if (br.setHoldTooltipSuppression) br.setHoldTooltipSuppression(doc, true);
       if (br.suppressNativeTooltip) br.suppressNativeTooltip(doc, trig, true);
@@ -515,12 +587,19 @@
     function onResize() {
       if (hold) cancelHold(false);
       if (!view || dead) return;
-      if (!reqRaf) { readDims(view.rootEl.parentElement); syncView(); if (view.refreshCursor) view.refreshCursor(true); return; }
+      if (!reqRaf) {
+        readDims(view.rootEl.parentElement);
+        if (cachedW > 0 && cachedW < MIN_OPEN_W) { close(true); return; }
+        syncView();
+        if (view && view.refreshCursor) view.refreshCursor(true);
+        return;
+      }
       if (resizeRaf) return;
       resizeRaf = reqRaf(function () {
         resizeRaf = 0;
         if (dead || !view) return;
         readDims(view.rootEl.parentElement);
+        if (cachedW > 0 && cachedW < MIN_OPEN_W) { close(true); return; }
         syncView();
         if (view && view.refreshCursor) view.refreshCursor(true);
       });

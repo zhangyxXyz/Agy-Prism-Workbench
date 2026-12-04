@@ -1380,3 +1380,37 @@ test('v1.0.8 Opt #2/#3/#4: PR #182 click debounce + ringOn skip, zero-reflow ope
   assert.deepEqual(rpcLog[1], { action: 'request-periodic-picker', reason: 'click' });
   stub.destroy();
 });
+
+test('Composer-flush width alignment (0px left/right delta) & <500px narrow guard skips opening and auto-closes on resize', () => {
+  const sb = createDomSandbox({ lang: 'zh-CN', width: 1400, height: 900 });
+  attachMockHost(sb.win, sb.triggerBtn);
+  sb.convView.clientWidth = 1400;
+  sb.convView.getBoundingClientRect = () => ({ left: 200, top: 60, width: 1400, height: 840, right: 1600, bottom: 900 });
+  sb.inputBox.clientWidth = 888;
+  sb.inputBox.getBoundingClientRect = () => ({ left: 412.5, top: 700, width: 888, height: 98, right: 1300.5, bottom: 798 });
+
+  const ctrl = sb.win.__agPrismPeriodicPickerFactory.mountPeriodicPicker({ root: sb.win, doc: sb.doc, mode: 'on' });
+  assert.equal(ctrl.open(sb.triggerBtn), true);
+  const rootEl = sb.doc.getElementById('ag-prism-periodic-picker-root');
+  assert.equal(rootEl.getAttribute('data-composer-aligned'), '1');
+  assert.equal(rootEl.style['--p2-shell-w'], '888px');
+  assert.equal(rootEl.style['--p2-align-pl'], '212.5px');
+
+  // Resize composer down below 500px -> auto-closes cleanly
+  sb.inputBox.clientWidth = 440;
+  sb.inputBox.getBoundingClientRect = () => ({ left: 220, top: 700, width: 440, height: 98, right: 660, bottom: 798 });
+  sb.dispatchWinEvent('resize');
+  sb.flushRaf();
+  assert.equal(ctrl.isOpen(), false, 'Resizing composer <500px must auto-close periodic picker');
+
+  // While <500px, neither open() nor clicking .ag-pp-mini-keycap nor long-pressing trigger pops open periodic table
+  assert.equal(ctrl.open(sb.triggerBtn), false, 'open() must return false when composer width <500px');
+  const badge = sb.triggerBtn.querySelector('.ag-pp-mini-keycap');
+  badge.dispatchEvent(new sb.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 240, clientY: 740 }));
+  assert.equal(ctrl.isOpen(), false, 'Clicking mini-keycap while composer <500px must skip opening');
+  sb.triggerBtn.dispatchEvent(new sb.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 280, clientY: 740 }));
+  sb.advance(500);
+  assert.equal(ctrl.isOpen(), false, 'Long-press while composer <500px must skip opening');
+
+  ctrl.destroy();
+});

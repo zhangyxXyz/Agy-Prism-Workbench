@@ -64,6 +64,7 @@
   let lensClientX = -9999;
   let lensClientY = -9999;
   let lensPanelCleanup = null;
+  let panelTipCleanup = null;
   let rpcSeq = 0;
   const pending = new Map();
   const COLLAPSE_STORE_KEY = 'ag_prism_wb_ov_collapse_v1';
@@ -89,16 +90,24 @@
     try { localStorage.setItem(COLLAPSE_STORE_KEY, JSON.stringify(collapsed)); } catch {}
   }
 
+  let nativeCollapseMapCache = null;
+
   function readNativeCollapseMap() {
+    if (nativeCollapseMapCache) return nativeCollapseMapCache;
     try {
       const raw = localStorage.getItem(NATIVE_COLLAPSE_KEY);
       const parsed = raw ? JSON.parse(raw) : null;
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch { return {}; }
+      nativeCollapseMapCache = parsed && typeof parsed === 'object' ? parsed : {};
+      return nativeCollapseMapCache;
+    } catch {
+      nativeCollapseMapCache = {};
+      return nativeCollapseMapCache;
+    }
   }
 
   function saveNativeCollapseMap(map) {
-    try { localStorage.setItem(NATIVE_COLLAPSE_KEY, JSON.stringify(map)); } catch {}
+    nativeCollapseMapCache = map && typeof map === 'object' ? map : {};
+    try { localStorage.setItem(NATIVE_COLLAPSE_KEY, JSON.stringify(nativeCollapseMapCache)); } catch {}
   }
 
   function bindNativeSectionMemory(panel) {
@@ -107,7 +116,7 @@
     const btns = panel.querySelectorAll('button[aria-expanded]');
     for (let i = 0; i < btns.length; i++) {
       const btn = btns[i];
-      if (btn.closest(`#${HOST_ID}`)) continue;
+      if (btn.closest(`#${HOST_ID}, [data-ag-ov-native-subagents-hidden="1"]`)) continue;
       const tid = btn.getAttribute('data-testid') || '';
       if (tid.startsWith('overview-panel-row-')) continue;
       const rawTxt = (btn.textContent || '').replace(/\d+/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
@@ -489,10 +498,76 @@
         if (el.getAttribute('data-ag-sub-running') === '1' || el.querySelector('[data-testid="status-loading-spinner"], .animate-spin')) state = 'running';
         else if (/fail|error|red|destructive/.test(`${rawSt} ${svgCls}`)) state = 'error';
         else if (/cancel|abort|stop|kill|skip|terminat/.test(`${rawSt} ${svgCls}`)) state = 'cancelled';
-        items.push({ name, state });
+        items.push({ name, state, cascadeId: el.getAttribute('data-cascade-id') || '', el });
       }
     } catch {}
     return items.slice(0, 6);
+  }
+
+  const CUSTOMIZE_MENU_ZH = {
+    'Customize Sections': '\u81ea\u5b9a\u4e49\u5206\u533a',
+    'Pull Requests': '\u62c9\u53d6\u8bf7\u6c42',
+    Subagents: '\u5b50\u667a\u80fd\u4f53',
+    'Side Questions': '\u4fa7\u8fb9\u8ffd\u95ee',
+    'Background Tasks': '\u540e\u53f0\u4efb\u52a1',
+    Goals: '\u957f\u671f\u76ee\u6807',
+    Documents: '\u6587\u6863',
+    Artifacts: '\u4ea7\u7269\u6587\u6863',
+    Links: '\u94fe\u63a5',
+    'Modified Files': '\u5df2\u4fee\u6539\u6587\u4ef6',
+    Uploads: '\u5df2\u4e0a\u4f20\u6587\u4ef6',
+    'Skills Used': '\u5df2\u7528\u6280\u80fd',
+  };
+
+  function localizeCustomizeSectionsMenu(doc) {
+    if (!doc || !isZhDoc(doc) || typeof doc.querySelectorAll !== 'function') return;
+    const menus = doc.querySelectorAll('.agy-overlay[role="menu"]');
+    for (let i = 0; i < menus.length; i++) {
+      const menu = menus[i];
+      const hdr = menu.querySelector('[role="presentation"]');
+      const hdrTxt = (hdr?.textContent || '').trim();
+      if (hdrTxt !== 'Customize Sections' && hdrTxt !== '\u81ea\u5b9a\u4e49\u5206\u533a') continue;
+      if (hdrTxt === 'Customize Sections') hdr.textContent = CUSTOMIZE_MENU_ZH['Customize Sections'];
+      const items = menu.querySelectorAll('[role="menuitemcheckbox"] > span:first-child');
+      for (let j = 0; j < items.length; j++) {
+        const sp = items[j];
+        const raw = (sp.textContent || '').trim();
+        if (Object.prototype.hasOwnProperty.call(CUSTOMIZE_MENU_ZH, raw)) {
+          sp.textContent = CUSTOMIZE_MENU_ZH[raw];
+        }
+      }
+    }
+  }
+
+  function syncNativeSubagentSection(panel, shortcutsWrap) {
+    if (!panel || typeof panel.querySelectorAll !== 'function') return;
+    const scroller = panel.querySelector('.divide-y') || shortcutsWrap?.parentElement || panel;
+    const kids = scroller.children || [];
+    for (let i = 0; i < kids.length; i++) {
+      const sec = kids[i];
+      if (!sec || sec.id === HOST_ID || sec.getAttribute?.('data-ag-ov-shortcuts') === '1') continue;
+      const hasSubNode = Boolean(sec.querySelector?.('[data-testid="subagent-node"]'));
+      const hdrBtn = sec.querySelector?.(':scope > button[aria-expanded], button[aria-expanded]');
+      const hdrLbl = hdrBtn
+        ? (hdrBtn.querySelector?.('.agy-hover-label')?.textContent || hdrBtn.textContent || '').replace(/\d+/g, '').replace(/\s+/g, ' ').trim()
+        : '';
+      const isSubSec = hasSubNode || /^(?:subagents?|\u5b50\u667a\u80fd\u4f53|\u5b50\s*agent)$/i.test(hdrLbl);
+      if (isSubSec) {
+        if (sec.getAttribute('data-ag-ov-native-subagents-hidden') !== '1') {
+          sec.setAttribute('data-ag-ov-native-subagents-hidden', '1');
+        }
+        if (hdrBtn && hdrBtn.getAttribute('aria-expanded') === 'false' && !hdrBtn.__agOvAutoExpanded) {
+          hdrBtn.__agOvAutoExpanded = true;
+          setTimeout(() => {
+            try {
+              if (!destroyed && hdrBtn.isConnected && hdrBtn.getAttribute('aria-expanded') === 'false') hdrBtn.click();
+            } catch {}
+          }, 16);
+        }
+      } else if (sec.hasAttribute?.('data-ag-ov-native-subagents-hidden')) {
+        sec.removeAttribute('data-ag-ov-native-subagents-hidden');
+      }
+    }
   }
 
   function makeCircleStatusSvg(doc, cls, pathD) {
@@ -550,7 +625,10 @@
     const box = doc.querySelector('[data-testid="agent-input-box"] [contenteditable="true"], [id="antigravity.agentSidePanelInputBox"] [contenteditable="true"]');
     if (!box) return;
     box.focus();
-    try { if (typeof doc.execCommand === 'function') doc.execCommand('insertText', false, '/compact'); } catch {}
+    const cur = String(box.textContent || '').trim();
+    if (cur === '/compact' || cur.endsWith(' /compact')) return;
+    const prefix = cur.length > 0 ? ' /compact' : '/compact';
+    try { if (typeof doc.execCommand === 'function') doc.execCommand('insertText', false, prefix); } catch {}
   }
 
   function shortenPathForTip(rawPath) {
@@ -596,8 +674,6 @@
       p.setAttribute('fill-opacity', '0.14');
     } else if (kind === 'external') {
       p.setAttribute('d', 'M5.5 10.5L11.5 4.5M7 4.5h4.5V9');
-    } else if (kind === 'compact') {
-      p.setAttribute('d', 'M4 5.5L8 2.5l4 3M4 10.5L8 13.5l4-3M3 8h10');
     } else {
       p.setAttribute('d', 'M4 2.5h5.2L12.5 5.8V13a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1Zm5 0V6h3.5');
       p.setAttribute('fill', 'currentColor');
@@ -874,10 +950,11 @@
       if (destroyed) return;
       const el = findLensEl(e.target);
       if (el === lensTarget) return;
+      const nextRect = el ? el.getBoundingClientRect() : null;
       if (lensTarget) { try { lensTarget.removeAttribute('data-ag-ov-lens'); } catch {} }
       lensTarget = el;
-      if (!el) { lensRect = null; return; }
-      lensRect = el.getBoundingClientRect();
+      if (!el || !nextRect) { lensRect = null; return; }
+      lensRect = nextRect;
       lensClientX = e.clientX;
       lensClientY = e.clientY;
       el.style.setProperty('--ag-ov-lx', `${Math.round(lensClientX - lensRect.left)}px`);
@@ -906,28 +983,63 @@
     };
   }
 
-  function bindHostInteractions(doc, host) {
-    if (!host || host.__agOvInteractBound) return;
-    host.__agOvInteractBound = true;
-    host.addEventListener('mouseover', (e) => {
+  function upgradeNativePanelTooltips(panel) {
+    if (!panel || typeof panel.querySelectorAll !== 'function') return;
+    const nodes = panel.querySelectorAll('[title]');
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.closest?.(`#${HOST_ID}`)) continue;
+      const t = (el.getAttribute('title') || '').trim();
+      if (!t) continue;
+      el.setAttribute('data-ag-ov-orig-title', t);
+      el.removeAttribute('title');
+      el.setAttribute('data-ag-ov-ctx', '1');
+      el.setAttribute('data-ag-ov-native-tip', '1');
+      const visibleTxt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      const label = visibleTxt && visibleTxt.length <= 80 ? visibleTxt : t;
+      el.setAttribute('data-ag-ov-label', label);
+      if (t !== label) el.setAttribute('data-ag-ov-extra', t);
+      else el.removeAttribute('data-ag-ov-extra');
+    }
+  }
+
+  function bindPanelHoverTips(doc, panel) {
+    if (!panel || panel.__agOvTipBound) return;
+    if (panelTipCleanup) { try { panelTipCleanup(); } catch {} panelTipCleanup = null; }
+    panel.__agOvTipBound = true;
+    const onOver = (e) => {
       if (destroyed || ctxMenuEl) return;
       const tgt = e.target && e.target.nodeType === 1 ? e.target.closest('[data-ag-ov-ctx="1"]') : null;
       if (!tgt || tgt === tipAnchor) return;
       if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
       tipAnchor = tgt;
-      tipTimer = setTimeout(() => renderHoverTip(doc, tgt), 180);
-    }, { passive: true });
-    host.addEventListener('mouseout', (e) => {
+      tipTimer = setTimeout(() => renderHoverTip(doc, tgt), 160);
+    };
+    const onOut = (e) => {
       if (!tipAnchor) return;
       const rel = e.relatedTarget;
       if (rel && tipAnchor.contains(rel)) return;
       hideHoverTip();
-    }, { passive: true });
-    host.addEventListener('mousedown', () => hideHoverTip(), { passive: true });
+    };
+    const onDown = () => hideHoverTip();
+    panel.addEventListener('mouseover', onOver, { passive: true });
+    panel.addEventListener('mouseout', onOut, { passive: true });
+    panel.addEventListener('mousedown', onDown, { passive: true });
+    panelTipCleanup = () => {
+      panel.removeEventListener('mouseover', onOver);
+      panel.removeEventListener('mouseout', onOut);
+      panel.removeEventListener('mousedown', onDown);
+      panel.__agOvTipBound = false;
+    };
+  }
+
+  function bindHostInteractions(doc, host) {
+    if (!host || host.__agOvInteractBound) return;
+    host.__agOvInteractBound = true;
     host.addEventListener('contextmenu', (e) => {
       if (destroyed) return;
       const tgt = e.target && e.target.nodeType === 1 ? e.target.closest('[data-ag-ov-ctx="1"]') : null;
-      if (!tgt) return;
+      if (!tgt || tgt.getAttribute('data-ag-ov-native-tip') === '1') return;
       e.preventDefault();
       e.stopPropagation();
       openItemContextMenu(doc, e, tgt);
@@ -943,7 +1055,7 @@
       if (spans.length > 0) lblEl = spans[0];
     }
     if (lblEl) {
-      lblEl.classList.add('ag-ov-tile-lbl');
+      if (!lblEl.classList.contains('ag-ov-tile-lbl')) lblEl.classList.add('ag-ov-tile-lbl');
       if (lblEl.getAttribute('data-ag-no-i18n') !== '1') lblEl.setAttribute('data-ag-no-i18n', '1');
       const cur = (lblEl.textContent || '').trim();
       if (!cur || (zh && /^[A-Za-z\s]+$/.test(cur)) || cur === '\u5ba1\u67e5' || cur === '\u6587\u4ef6\u5217\u8868') {
@@ -967,10 +1079,14 @@
     const detail = reviewBtn.querySelector('[data-testid="overview-panel-row-review-detail"]');
     const detTxt = detail && detail.textContent ? detail.textContent.replace(/\s+/g, '') : '';
     const hasDiff = detTxt.length > 0 && !/^(?:0|\+0-0|\+0|-0)$/.test(detTxt);
-    reviewBtn.setAttribute('data-ag-has-diff', hasDiff ? '1' : '0');
+    const hasDiffVal = hasDiff ? '1' : '0';
+    if (reviewBtn.getAttribute('data-ag-has-diff') !== hasDiffVal) reviewBtn.setAttribute('data-ag-has-diff', hasDiffVal);
     const compactLvl = hasDiff ? (detTxt.length >= 11 ? '2' : detTxt.length >= 8 ? '1' : '') : '';
-    if (compactLvl) reviewBtn.setAttribute('data-ag-diff-compact', compactLvl);
-    else reviewBtn.removeAttribute('data-ag-diff-compact');
+    if (compactLvl) {
+      if (reviewBtn.getAttribute('data-ag-diff-compact') !== compactLvl) reviewBtn.setAttribute('data-ag-diff-compact', compactLvl);
+    } else if (reviewBtn.hasAttribute('data-ag-diff-compact')) {
+      reviewBtn.removeAttribute('data-ag-diff-compact');
+    }
 
     const zh = isZhDoc(doc);
     localizeShortcutBtn(doc, reviewBtn, '\u5ba1\u9605', 'Review', zh);
@@ -991,19 +1107,22 @@
     try {
       const staleHost = doc.getElementById(HOST_ID);
       if (staleHost && staleHost.style.display === 'none') staleHost.style.removeProperty('display');
-      panel.setAttribute('data-ag-ov-enhanced', '1');
+      if (panel.getAttribute('data-ag-ov-enhanced') !== '1') panel.setAttribute('data-ag-ov-enhanced', '1');
       bindPanelLens(panel);
+      bindPanelHoverTips(doc, panel);
       const shortcutsWrap = enhanceNativeShortcuts(doc, panel);
+      syncNativeSubagentSection(panel, shortcutsWrap);
       renderCardsInner(doc, panel, shortcutsWrap);
+      upgradeNativePanelTooltips(panel);
       bindNativeSectionMemory(panel);
     } finally {
       isMutating = false;
     }
   }
 
-  function scheduleRender() {
+  function scheduleRender(delayMs = 120) {
     if (destroyed || isMutating || renderTimer) return;
-    renderTimer = setTimeout(renderCards, 300);
+    renderTimer = setTimeout(renderCards, delayMs);
   }
 
   function renderCardsInner(doc, panel, shortcutsWrap) {
@@ -1144,16 +1263,24 @@
     }
     host.appendChild(wsCard);
 
-    // 2. Context Card (上下文 — full original density, zero inner hr divider, crisp button icon alignment)
-    const ctxCard = mk(doc, 'div', 'ag-ov-card');
+    // 2. Context Card (上下文 — modern layered telemetry card + Usage-popup-synced amber /compact pill & warn palette)
+    const ctxCard = mk(doc, 'div', 'ag-ov-card ag-ov-ctx-card');
+    const isCtxWarn = ctx.usedPct >= 80;
+    ctxCard.setAttribute('data-ctx-lvl', isCtxWarn ? 'warn' : 'ok');
     const ctxHead = mk(doc, 'div', 'ag-ov-head');
     ctxHead.appendChild(makeTitleWithChevron(doc, '\u4e0a\u4e0b\u6587', !collapsed.ctx));
-    ctxHead.appendChild(mk(doc, 'span', 'ag-ov-sub', `${ctx.usedPct}% \u5df2\u7528  ${fmtK(ctx.used)} / ${fmtK(ctx.max)}`));
+    const headMeta = mk(doc, 'span', 'ag-ov-ctx-head-meta');
+    const pctBadge = mk(doc, 'strong', 'ag-ov-ctx-pct', `${ctx.usedPct}%`);
+    pctBadge.setAttribute('data-lvl', isCtxWarn ? 'warn' : 'ok');
+    headMeta.appendChild(pctBadge);
+    headMeta.appendChild(mk(doc, 'span', 'ag-ov-sub', `${fmtK(ctx.used)} / ${fmtK(ctx.max)}`));
+    ctxHead.appendChild(headMeta);
     ctxHead.addEventListener('click', () => { collapsed.ctx = !collapsed.ctx; saveCollapseState(); renderCards(); });
     ctxCard.appendChild(ctxHead);
 
     if (!collapsed.ctx) {
       const bar3 = mk(doc, 'div', 'ag-ov-bar3');
+      if (ctx.cachedPct > 0 && ctx.freshPct > 0) bar3.setAttribute('data-dual', '1');
       const segC = mk(doc, 'div', 'ag-ov-seg-cache');
       segC.style.width = `${ctx.cachedPct}%`;
       const segN = mk(doc, 'div', 'ag-ov-seg-new');
@@ -1162,56 +1289,68 @@
       bar3.appendChild(segN);
       ctxCard.appendChild(bar3);
 
+      const legList = mk(doc, 'div', 'ag-ov-leg-list');
       const legRows = [
-        ['#4285F4', '\u7f13\u5b58\u4e0a\u4e0b\u6587', fmtK(ctx.cached), `${ctx.cachedPct}%`],
-        ['#F59E0B', '\u65b0\u589e\u4e0a\u4e0b\u6587', fmtK(ctx.fresh), `${ctx.freshPct}%`],
-        ['rgba(148,163,184,.45)', '\u5269\u4f59\u7a7a\u95f4', fmtK(ctx.rem), `${ctx.remPct}%`],
+        ['cache', '\u7f13\u5b58\u4e0a\u4e0b\u6587', fmtK(ctx.cached), `${ctx.cachedPct}%`],
+        ['new', '\u65b0\u589e\u4e0a\u4e0b\u6587', fmtK(ctx.fresh), `${ctx.freshPct}%`],
+        ['rem', '\u5269\u4f59\u7a7a\u95f4', fmtK(ctx.rem), `${ctx.remPct}%`],
       ];
-      for (const [color, lbl, val, pct] of legRows) {
-        const r = mk(doc, 'div', 'ag-ov-row');
+      for (const [seg, lbl, val, pct] of legRows) {
+        const r = mk(doc, 'div', 'ag-ov-leg-row');
         const l = mk(doc, 'span', 'ag-ov-row-lead');
         const dot = mk(doc, 'span', 'ag-ov-dot');
-        dot.style.background = color;
+        dot.setAttribute('data-seg', seg);
         l.appendChild(dot);
         l.appendChild(mk(doc, 'span', '', lbl));
-        const rVal = mk(doc, 'span', 'ag-ov-sub');
-        rVal.appendChild(mk(doc, 'strong', '', `${val}  `));
-        rVal.appendChild(doc.createTextNode(pct));
+        const rVal = mk(doc, 'span', 'ag-ov-leg-val');
+        rVal.appendChild(mk(doc, 'strong', 'ag-ov-leg-num', val));
+        rVal.appendChild(mk(doc, 'span', 'ag-ov-leg-pct', pct));
         r.appendChild(l);
         r.appendChild(rVal);
-        ctxCard.appendChild(r);
+        legList.appendChild(r);
       }
+      ctxCard.appendChild(legList);
 
-      const metaGroup = mk(doc, 'div', 'ag-ov-ctx-group');
-      const hitRow = mk(doc, 'div', 'ag-ov-row');
-      hitRow.appendChild(mk(doc, 'span', 'ag-ov-muted', '\u7f13\u5b58\u547d\u4e2d\u7387'));
-      const hitRight = mk(doc, 'span', 'ag-ov-sub');
-      hitRight.appendChild(mk(doc, 'span', 'ag-ov-blue', `${ctx.hitRate}%`));
-      hitRight.appendChild(doc.createTextNode(` \u00b7 \u7d2f\u8ba1 ${ctx.totalHitRate}%`));
-      hitRow.appendChild(hitRight);
-      metaGroup.appendChild(hitRow);
+      const statGrid = mk(doc, 'div', 'ag-ov-stat-grid');
+      const hitTile = mk(doc, 'div', 'ag-ov-stat-tile');
+      hitTile.appendChild(mk(doc, 'span', 'ag-ov-stat-lbl', '\u7f13\u5b58\u547d\u4e2d\u7387'));
+      const hitVal = mk(doc, 'span', 'ag-ov-stat-val');
+      hitVal.appendChild(mk(doc, 'span', 'ag-ov-blue', `${ctx.hitRate}%`));
+      hitVal.appendChild(mk(doc, 'span', 'ag-ov-stat-sub', `\u7d2f\u8ba1 ${ctx.totalHitRate}%`));
+      hitTile.appendChild(hitVal);
+      statGrid.appendChild(hitTile);
 
-      const outRow = mk(doc, 'div', 'ag-ov-row');
-      outRow.appendChild(mk(doc, 'span', 'ag-ov-muted', '\u7d2f\u8ba1\u8f93\u51fa'));
-      outRow.appendChild(mk(doc, 'span', 'ag-ov-sub', `\u601d\u8003 ${fmtK(ctx.thinkingOut)} \u00b7 \u6b63\u6587 ${fmtK(ctx.respOut)}`));
-      metaGroup.appendChild(outRow);
+      const outTile = mk(doc, 'div', 'ag-ov-stat-tile');
+      outTile.appendChild(mk(doc, 'span', 'ag-ov-stat-lbl', '\u7d2f\u8ba1\u8f93\u51fa'));
+      const outVal = mk(doc, 'span', 'ag-ov-stat-val');
+      const thSpan = mk(doc, 'span', 'ag-ov-stat-pair', '\u601d\u8003 ');
+      thSpan.appendChild(mk(doc, 'strong', '', fmtK(ctx.thinkingOut)));
+      const rpSpan = mk(doc, 'span', 'ag-ov-stat-pair', '\u6b63\u6587 ');
+      rpSpan.appendChild(mk(doc, 'strong', '', fmtK(ctx.respOut)));
+      outVal.appendChild(thSpan);
+      outVal.appendChild(mk(doc, 'span', 'ag-ov-stat-sep', '\u00b7'));
+      outVal.appendChild(rpSpan);
+      outTile.appendChild(outVal);
+      statGrid.appendChild(outTile);
+      ctxCard.appendChild(statGrid);
 
-      const footRow = mk(doc, 'div', 'ag-ov-row');
-      footRow.appendChild(mk(doc, 'span', 'ag-ov-muted', `${ctx.rounds} \u8f6e \u00b7 ${ctx.requests} \u8c03\u7528`));
-      const cmpBtn = mk(doc, 'button', 'ag-ov-btn');
+      const footRow = mk(doc, 'div', 'ag-ov-ctx-foot');
+      footRow.appendChild(mk(doc, 'span', 'ag-ov-ctx-turns', `${ctx.rounds} \u8f6e \u00b7 ${ctx.requests} \u8c03\u7528`));
+      const cmpBtn = mk(doc, 'button', 'ag-ov-cmd-pill');
       cmpBtn.type = 'button';
-      cmpBtn.appendChild(makeRowIconSvg(doc, 'compact', 'ag-ov-item-arrow'));
-      cmpBtn.appendChild(mk(doc, 'span', '', '\u538b\u7f29'));
+      cmpBtn.setAttribute('data-testid', 'overview-compact-btn');
+      cmpBtn.appendChild(mk(doc, 'span', 'ag-ov-cmd-slash', '/compact'));
+      cmpBtn.appendChild(mk(doc, 'span', 'ag-ov-cmd-lbl', '\u538b\u7f29'));
       cmpBtn.addEventListener('click', (e) => { e.stopPropagation(); triggerCompact(doc); });
       footRow.appendChild(cmpBtn);
-      metaGroup.appendChild(footRow);
-      ctxCard.appendChild(metaGroup);
+      ctxCard.appendChild(footRow);
     }
     host.appendChild(ctxCard);
 
-    // 3. Subagents Card (子智能体)
+    // 3. Subagents Card (子智能体 — deduplicates hidden native Subagents section & respects Customize Sections toggle)
     if (subs.length > 0) {
       const subCard = mk(doc, 'div', 'ag-ov-card');
+      subCard.setAttribute('data-testid', 'prism-ov-subagents-card');
       const subHead = mk(doc, 'div', 'ag-ov-head');
       subHead.appendChild(makeTitleWithChevron(doc, '\u5b50\u667a\u80fd\u4f53', !collapsed.sub));
       subHead.appendChild(mk(doc, 'span', 'ag-ov-count', String(subs.length)));
@@ -1220,7 +1359,19 @@
       if (!collapsed.sub) {
         const stateLbl = { done: '\u5df2\u5b8c\u6210', running: '\u8fd0\u884c\u4e2d', error: '\u62a5\u9519', cancelled: '\u5df2\u53d6\u6d88' };
         for (const s of subs) {
-          const sr = mk(doc, 'div', 'ag-ov-row');
+          const sr = mk(doc, 'div', 'ag-ov-row ag-ov-sub-row');
+          sr.setAttribute('role', 'button');
+          sr.tabIndex = 0;
+          const activateSub = (ev) => {
+            ev?.stopPropagation?.();
+            const liveBtn = (s.cascadeId && panel.querySelector?.(`[data-testid="subagent-node"][data-cascade-id="${s.cascadeId}"]`))
+              || (s.el && s.el.isConnected !== false ? s.el : null);
+            try { liveBtn?.click?.(); } catch {}
+          };
+          sr.addEventListener('click', activateSub);
+          sr.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activateSub(ev); }
+          });
           const lead = mk(doc, 'span', 'ag-ov-sub-name');
           if (s.state === 'running') {
             const sp = mk(doc, 'span', 'ag-ov-sub-spin');
@@ -1336,6 +1487,14 @@
     if (destroyed) return;
     const t = e?.target;
     if (!t || t.nodeType !== 1) return;
+    if (t.closest?.('[data-testid="overview-panel-customize-trigger"]')) {
+      const d = getDoc();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => { if (!destroyed) localizeCustomizeSectionsMenu(d); });
+      }
+      setTimeout(() => { if (!destroyed) localizeCustomizeSectionsMenu(d); }, 32);
+      return;
+    }
     if (t.closest?.('button[data-testid="toggle-overview-panel"]')) {
       const doc = getDoc();
       ensureHostMountObserver(doc);
@@ -1379,19 +1538,37 @@
         return;
       }
       const panel = doc.querySelector('[data-testid="overview-panel"]');
+      let hasMenuMut = false;
+      let hasPanelMut = false;
+      for (let i = 0; i < muts.length; i++) {
+        const m = muts[i];
+        const rawTgt = m?.target;
+        const tgt = rawTgt && rawTgt.nodeType === 1 ? rawTgt : rawTgt?.parentElement;
+        if (!hasMenuMut) {
+          if (tgt && tgt.closest?.('.agy-overlay, [role="menu"], [data-radix-popper-content-wrapper]')) {
+            hasMenuMut = true;
+          } else if (m?.addedNodes && m.addedNodes.length) {
+            for (let j = 0; j < m.addedNodes.length; j++) {
+              const n = m.addedNodes[j];
+              if (n && n.nodeType === 1 && (n.matches?.('.agy-overlay, [role="menu"], [data-radix-popper-content-wrapper]') || n.querySelector?.('.agy-overlay, [role="menu"]'))) {
+                hasMenuMut = true;
+                break;
+              }
+            }
+          }
+        }
+        if (panel && !hasPanelMut && tgt && panel.contains(tgt) && !tgt.closest?.(`#${HOST_ID}`)) {
+          hasPanelMut = true;
+        }
+        if (hasMenuMut && hasPanelMut) break;
+      }
+      if (hasMenuMut) localizeCustomizeSectionsMenu(doc);
       if (!panel) return;
       if (panel.getAttribute('data-ag-ov-enhanced') !== '1' || !doc.getElementById(HOST_ID)) {
         renderCards();
         return;
       }
-      for (let i = 0; i < muts.length; i++) {
-        const rawTgt = muts[i]?.target;
-        const tgt = rawTgt && rawTgt.nodeType === 1 ? rawTgt : rawTgt?.parentElement;
-        if (tgt && panel.contains(tgt) && !tgt.closest?.(`#${HOST_ID}`)) {
-          enhanceNativeShortcuts(doc, panel);
-          break;
-        }
-      }
+      if (hasPanelMut) scheduleRender(120);
     };
     const bus = G.__agDomBus || G.__agPrismDomBus;
     if (!busUnsub && !mo && bus && typeof bus.subscribe === 'function') {
@@ -1423,6 +1600,7 @@
     closeContextMenu();
     clearLensHover();
     if (lensPanelCleanup) { try { lensPanelCleanup(); } catch {} lensPanelCleanup = null; }
+    if (panelTipCleanup) { try { panelTipCleanup(); } catch {} panelTipCleanup = null; }
     if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     if (hostMo) { try { hostMo.disconnect(); } catch {} hostMo = null; }
@@ -1447,6 +1625,16 @@
       try { doc.getElementById(TIP_ID)?.remove(); } catch {}
       try { doc.getElementById(MENU_ID)?.remove(); } catch {}
       doc.querySelectorAll('.ag-ov-tile-lbl[data-ag-prism-owned="1"]').forEach((n) => n.remove());
+      doc.querySelectorAll('[data-ag-ov-orig-title]').forEach((n) => {
+        const orig = n.getAttribute('data-ag-ov-orig-title');
+        if (orig) n.setAttribute('title', orig);
+        n.removeAttribute('data-ag-ov-orig-title');
+        n.removeAttribute('data-ag-ov-ctx');
+        n.removeAttribute('data-ag-ov-native-tip');
+        n.removeAttribute('data-ag-ov-label');
+        n.removeAttribute('data-ag-ov-extra');
+      });
+      doc.querySelectorAll('[data-ag-ov-native-subagents-hidden]').forEach((n) => n.removeAttribute('data-ag-ov-native-subagents-hidden'));
       doc.querySelectorAll('[data-ag-ov-enhanced="1"]').forEach((n) => n.removeAttribute('data-ag-ov-enhanced'));
       doc.querySelectorAll('[data-ag-ov-shortcuts="1"]').forEach((n) => n.removeAttribute('data-ag-ov-shortcuts'));
     }

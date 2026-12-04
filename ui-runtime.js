@@ -1486,8 +1486,9 @@ const AH_ID = 'ag-prism-host-alert-css', TS_A = 'data-ag-turbo-dedup', TI_A = 'd
 const NO_TH_RE = new RegExp('table\\.md-table-el:not\\(' + HAS_T.replace('(', '\\(') + '\\s*>\\s*thead\\s*\\)\\)', 'g');
 const TR_STAR_RE = /tr:first-child\s*>\s*\*/g;
 let savedAlertCss = '', alertCssHasRtl = false;
-const isRtlEl = (e) => e?.dir === 'rtl' || ga(e, 'dir') === 'rtl';
-const hasRtlDoc = () => isRtlEl(de()) || isRtlEl(D.body) || !!qs(D, '[dir="rtl"]');
+const isRtlEl = (e) => (e?.dir === 'rtl' || ga(e, 'dir') === 'rtl') && !e?.classList?.contains?.('truncate') && ga(e, 'data-testid') !== 'menu-option-description' && !cl(e, '[data-testid="changed-file-row"],[data-mention-menu]');
+const hasRtlIn = (r) => isRtlEl(r) || (!!r?.querySelectorAll && Array.from(qa(r, '[dir="rtl"]')).some(isRtlEl));
+const hasRtlDoc = () => isRtlEl(de()) || hasRtlIn(D.body);
 const sanitizeAlertCss = (c, keepRtl) => {
 if (!c) return c;
 let out = !keepRtl && incS(c, RTL_D) && incS(c, HAS_T) ? c.replace(/\/\*[\s\S]*?\*\/|([^{};/@][^{};]*)\{([^{}]*)\}/g, (m, h, b) => {
@@ -1536,7 +1537,7 @@ sa(m, TI_A, '1');
 };
 for (const el of isA(roots) ? roots : [roots || D]) {
 if (!el || el[K_IC] === false) continue;
-if (!sawRtl && savedAlertCss && !alertCssHasRtl && (isRtlEl(el) || qs(el, '[dir="rtl"]'))) sawRtl = true;
+if (!sawRtl && savedAlertCss && !alertCssHasRtl && hasRtlIn(el)) sawRtl = true;
 const tg = tagU(el);
 if (tg === 'STYLE') ds(el); else if (tg === 'IMG') oi(el);
 else if (el.querySelectorAll) { qaE(el, `style:not([id]):not([${TS_A}])`, ds); qaE(el, `img:not([${TI_A}])`, oi); }

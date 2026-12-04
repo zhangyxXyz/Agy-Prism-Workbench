@@ -1117,6 +1117,23 @@ test('Ch35 wbChat: standalone Chat mode removes Beta pill, opens outside-of-proj
   const chatRows = pane.querySelectorAll('.ag-wb-chat-row-wrap');
   assert.equal(chatRows.length, 2, 'Chat list should include active standalone chat + archived standalone chat (no subagent or code row)');
 
+  // Filter & Sort popover on Chat header (matching Work sidebar sliders menu)
+  const filterBtn = pane.querySelector('[data-testid="prism-wb-chat-filter-btn"]');
+  assert.ok(filterBtn, 'Chat section header must expose filter/sort sliders button');
+  filterBtn.click();
+  const filterMenu = doc.body.querySelector('[data-testid="prism-wb-chat-filter-menu"]');
+  assert.ok(filterMenu, 'Clicking filter button must open Chat filter popover');
+  const onlyArchBtn = filterMenu.querySelector('[data-testid="prism-wb-chat-only-archived"]');
+  assert.ok(onlyArchBtn, 'Filter popover must include Archived-only switch');
+  onlyArchBtn.click();
+  const archOnlyRows = pane.querySelectorAll('.ag-wb-chat-row-wrap');
+  assert.equal(archOnlyRows.length, 1, 'Archived-only filter must show only archived standalone chats');
+  assert.equal(archOnlyRows[0].getAttribute('data-cascade-id'), 'chat-arch');
+  const resetFilterBtn = filterMenu.querySelector('[data-testid="prism-wb-chat-reset-filter"]');
+  assert.ok(resetFilterBtn, 'Active filter must expose Reset button');
+  resetFilterBtn.click();
+  assert.equal(pane.querySelectorAll('.ag-wb-chat-row-wrap').length, 2, 'Resetting filters must restore default Chat list');
+
   // Click "+ 新建对话" -> navigates to native outside-of-project standalone composer
   const newBtn = pane.querySelector('[data-testid="prism-wb-chat-new-btn"]');
   assert.ok(newBtn, 'New Chat button must exist');
@@ -1141,6 +1158,7 @@ test('Ch33 wbProjects: filters virtual/sidecar projects, enters sidebar project 
   assert.match(wsSrc, /data-pd-action', 'open-dir'/, 'card must expose direct Folder button');
   assert.match(wsSrc, /data-pd-action', 'edit-agents'/, 'card must expose direct AGENTS.md create/edit button');
   assert.match(wsSrc, /\[data-testid="sidebar-add-project-button"\]/, '+ Add Project must delegate to native sidebar Add Project button');
+  assert.match(wsSrc, /anchorRow\.parentElement !== navParent/, 'Projects nav button must climb out of nested row wrappers around Plugins/Customizations');
 });
 
 test('Ch30 wbStream: aligns all stream cards flush on a single column rail and isolates Slash/Fastpick popups to UI sans across Craft/Cyber themes', () => {
@@ -1151,6 +1169,78 @@ test('Ch30 wbStream: aligns all stream cards flush on a single column rail and i
   assert.match(css, /\[data-testid="autoscroll-viewport"\] \[data-testid="thinking-collapsible-trigger"\]\[aria-expanded="true"\] \+ div:not\(#_\).*margin-left:8px!important;margin-right:0!important;padding-left:10px!important;/, 'expanded thinking rail must outrank bleed-contain zeroing so 1px rail centers at L+8.5px directly under 13px spark (pl 2px)');
   assert.match(css, /--ag-ui-sans:/, 'must define dedicated --ag-ui-sans token immune to conversation-view custom mono overrides');
   assert.match(css, /\[data-mention-menu\] \[role="option"\] > div > span:not\(#_\)\{font-family:var\(--ag-ui-sans\)!important;/, 'Slash menu spans must enforce UI sans-serif');
+  assert.match(css, /\[data-mention-menu\] \[data-testid="menu-section-header"\]:not\(#_\)\{[^}]*background:transparent!important;[^}]*pointer-events:none!important;/, 'Mention menu section headers (Recently opened / Files) must never get option pill background or hover');
+  assert.match(css, /\[data-mention-menu\] \[role="option"\]\[aria-selected="true"\] > div:not\(\[data-testid="menu-section-header"\]\)/, 'Active/hover mention option pill must exclude [data-testid="menu-section-header"]');
   assert.match(css, /data-ag-wb-style="cyber"\]:not\(\[data-ag-cs-theme="light"\]\) \[data-mention-menu\]:not\(#_\)/, 'Slash/Fastpick must adapt to Cyber Dark palette');
   assert.match(css, /data-ag-wb-style="cyber"\]\[data-ag-cs-theme="light"\] \[data-mention-menu\]:not\(#_\)/, 'Slash/Fastpick must adapt to Cyber Light palette');
+  assert.match(css, /--ag-sb-label-x:calc\(var\(--ag-sb-pad-x\) \+ var\(--ag-sb-ico-w\) \+ var\(--ag-sb-ico-gap\)\)/, 'Sidebar text alignment must be computed from CSS custom properties');
+  assert.match(css, /max\(var\(--ag-sb-pad-x\),calc\(var\(--ag-sb-label-x\) - var\(--ag-sb-row-indent\)\)\)/, 'Sidebar conversation row padding-left must subtract nested wrapper indent via calc()');
+});
+
+test('Ch32 wbOverview: Context card renders modern 2-column telemetry tiles, Usage-synced amber /compact pill & warn palette, and upgrades native [title] tooltips', () => {
+  const ovClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-overview/overview-client.js'), 'utf8');
+  const ovCssMod = require('../vendor/wb-overview/overview-css.js');
+  assert.match(ovClientSrc, /ag-ov-stat-grid/, 'Context card must render 2-column recessed telemetry tile grid');
+  assert.match(ovClientSrc, /ag-ov-cmd-pill/, 'Context card must render icon-free /compact command pill');
+  assert.match(ovClientSrc, /ag-ov-cmd-slash',\s*'\/compact'/, 'Command pill must display /compact command token');
+  assert.equal(/makeRowIconSvg\(doc,\s*'compact'/.test(ovClientSrc), false, 'Clunky compact SVG icon must be removed');
+  assert.match(ovCssMod.CSS_TEXT, /\.ag-ov-cmd-pill\{[^}]*rgba\(245,158,11,\.12\)/, 'Command pill must match Usage popup amber capsule');
+  assert.match(ovCssMod.CSS_TEXT, /\.ag-ov-ctx-card\[data-ctx-lvl="warn"\] \.ag-ov-seg-cache\{background:linear-gradient\(90deg,#C75714,#F59E0B\)!important;\}/, 'High-usage Context card must sync amber-gold bar with Usage popup');
+  assert.match(ovClientSrc, /upgradeNativePanelTooltips/, 'Overview panel must upgrade native [title] attributes (e.g. artifact-row) to themed #ag-prism-wb-ov-tip');
+  assert.match(ovClientSrc, /syncNativeSubagentSection/, 'Overview panel must hide duplicate native Subagents section while keeping upper Subagents card synced to Customize Sections toggle');
+  assert.match(ovCssMod.CSS_TEXT, /\[data-ag-ov-native-subagents-hidden="1"\]:not\(#_\)\{display:none!important;\}/, 'CSS must hide duplicate native Subagents section when enhanced Overview is active');
+  assert.match(ovClientSrc, /prism-ov-subagents-card/, 'Upper Subagents card must carry stable data-testid and delegate clicks to native subagent-node');
+  assert.equal(ovCssMod.CSS_TEXT.includes(':is('), false, 'overview-css must remain free of unexpanded :is()');
+});
+
+test('Ch30 + Ch35: restores native menuitemcheckbox switches, unifies Work/Chat filter menus, keeps mascots alive in Chat via data-ag-wb-mode, flattens nested file hover & shows file path tooltip', () => {
+  const css = streamCss.STREAM_CSS;
+  const chatSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-chat/chat-client.js'), 'utf8');
+  const streamClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-stream/stream-client.js'), 'utf8');
+  assert.match(css, /\.agy-overlay-item\[role="menuitemcheckbox"\] > span\.rounded-full:not\(#_\)\{box-sizing:border-box!important;width:30px!important;/, 'stream-css must restore 30x18 native switch track');
+  assert.match(css, /\.agy-overlay-item\[role="menuitemcheckbox"\] > span\.rounded-full > span\.rounded-full:not\(#_\)\{box-sizing:border-box!important;width:12px!important;/, 'stream-css must restore 12x12 white switch thumb');
+  assert.match(chatSrc, /function hasActiveFilter\(\)\s*\{\s*return sortBy !== 'updated' \|\| onlyArchived \|\| onlyPinned;\s*\}/, 'Chat filter badge must not light up merely because showArchivedSection is false');
+  assert.match(chatSrc, /prism-wb-work-show-archived/, 'Work customize-sidebar-menu must inject Show Archived switch');
+  assert.match(chatSrc, /readWorkArchivedByProject/, 'Work mode must group archived conversations by project');
+  assert.match(chatSrc, /ag-prism-wb-work-archived/, 'Work mode must append collapsible project-grouped archived section');
+  assert.match(chatSrc, /ensureNativeListObserver/, 'Work mode must observe conversation-list-sidebar in microtask to prevent Projects/rows flash');
+  assert.match(chatSrc, /setAttrIfDiff\(doc\.documentElement,\s*'data-ag-wb-mode',\s*activeMode\)/, 'wbChat must diff-stamp data-ag-wb-mode instead of legacy data-ag-prism-mode so mascots never enter chatSleep or trigger idle root recalc');
+  assert.match(chatSrc, /\.ag-wb-chat-filter-row\[role="menuitemcheckbox"\]\{color:var\(--muted-foreground,#8E8D88\)\}/, 'Chat filter switches must match Work menu muted-foreground color when unchecked');
+  assert.ok(chatSrc.indexOf('prism-wb-chat-show-archived') < chatSrc.indexOf('prism-wb-chat-only-pinned'), 'Chat filter menu must place Show Archived immediately after Only Archived matching Work menu');
+  assert.match(css, /\[data-testid="model-selector-panel"\] \.ces-ag-effort-row:not\(#_\).*box-shadow:none!important;border:0!important;/, 'Effort slider row inside model-selector-panel must strip duplicate nested border/box-shadow');
+  assert.match(css, /\.ag-cs-model-glyph ~ \[data-testid="model-selector-icon"\]:not\(#_\),.*span\[data-icon=""\]\[aria-hidden="true"\]:not\(#_\)\{display:none!important;\}/, 'Antigravity >=2.38 duplicate model-selector-icon and Orchestrator spacer must hide when .ag-cs-model-glyph is mounted');
+  assert.match(css, /\.ag-pp-mk-z:not\(#_\),.*font-size:9\.5px!important;font-weight:700!important;line-height:1!important;/, 'mini-keycap atomic number and symbol must share identical 700 9.5px geometric cap-height');
+  assert.match(css, /\.inline-pill:hover:not\(#_\)[^{]*\{background:transparent!important;/, 'Nested .inline-pill inside interactive tool row must flatten duplicate inner hover');
+  assert.match(streamClientSrc, /decodeFileUriToPath/, 'wbStream must decode file:/// data-uri and show themed #ag-prism-wb-file-tip on hover');
+  const studioBuilderSrc = fs.readFileSync(path.join(ROOT, 'src/channels/builders-studio.cjs'), 'utf8');
+  assert.equal(studioBuilderSrc.includes('font-size:7.5px'), false, 'periodic stub must not shrink .ag-pp-mk-z to 7.5px');
+});
+
+test('P0/P1 Performance Guards: zero idle 19Hz chat mutation loop, zero universal-bucket workbench CSS, read-before-write reflow guards, and skipProse across all sidebar/workspace bus subscribers', () => {
+  const chatSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-chat/chat-client.js'), 'utf8');
+  const streamClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-stream/stream-client.js'), 'utf8');
+  const ovClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-overview/overview-client.js'), 'utf8');
+  const footerSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-sidebar-footer/footer-client.js'), 'utf8');
+  const wsSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-workspace/workbench-client.js'), 'utf8');
+  const ovCssMod = require('../vendor/wb-overview/overview-css.js');
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+
+  assert.match(chatSrc, /function setAttrIfDiff/, 'chat-client must guard attribute writes to prevent idle MutationObserver self-feeding loop');
+  assert.match(chatSrc, /const nextHiddenGroups = new Set\(\)/, 'applyCodeModeFilter must diff hidden groups instead of strip-then-readd thrash');
+  assert.match(chatSrc, /priority:\s*'low',\s*throttleMs:\s*160,\s*skipProse:\s*true/, 'chat-client dom-bus subscription must use low priority + skipProse');
+  assert.equal(ovCssMod.CSS_TEXT.includes('.ag-ov-card > *'), false, 'overview-css must not put .ag-ov-card > * in Blink universal bucket');
+  assert.equal(streamCss.STREAM_CSS.includes(' > :first-child:not(#_)'), false, 'stream-css must use concrete span:first-child subject');
+  assert.equal(streamCss.STREAM_CSS.includes(' > :nth-child(2):not(#_)'), false, 'stream-css must use concrete div:nth-child(2) subject');
+  assert.match(uiSrc, /menu-option-description/, 'ui-runtime RTL detection must ignore left-ellipsis path truncation spans');
+  assert.ok(
+    streamClientSrc.indexOf('syncStreamingBottomLock(doc);') < streamClientSrc.indexOf('polishInlinePills(doc);'),
+    'stream-client runPass must read scroll metrics before DOM writes'
+  );
+  assert.match(ovClientSrc, /const nextRect = el \? el\.getBoundingClientRect\(\) : null;/, 'overview-client bindPanelLens must read rect before removing data-ag-ov-lens');
+  assert.match(ovClientSrc, /nativeCollapseMapCache/, 'overview-client must memoize native collapse localStorage map');
+  assert.match(footerSrc, /getAttribute\('data-ag-sb-footer'\) !== 'on'/, 'footer-client must guard root data-ag-sb-footer attribute write');
+  assert.match(footerSrc, /bus\.subscribe\(onMut,\s*\{\s*priority:\s*'low',\s*throttleMs:\s*350,\s*skipProse:\s*true\s*\}\)/, 'footer-client must set skipProse: true');
+  assert.match(wsSrc, /bus\.subscribe\(onMut,\s*\{\s*priority:\s*'low',\s*throttleMs:\s*350,\s*skipProse:\s*true\s*\}\)/, 'workbench-client must set skipProse: true');
+  assert.match(wsSrc, /ag-cs-inline-edit-ta no-focus-ring/, 'inline edit textarea must carry no-focus-ring to suppress host focus-visible blue border');
+  assert.match(wsSrc, /textarea\.ag-cs-inline-edit-ta:focus-visible:not\(#_\).*outline:none !important;.*--tw-ring-shadow:0 0 #0000 !important;/, 'inline edit textarea must outrank host focus-visible ring rule');
 });

@@ -93,6 +93,11 @@
   let fiberScanCount = 0;
   let rootBfsAttempts = 0;
   let cachedReduxStore = null;
+  let lastSpinSummaries = null;
+  let lastSpinViews = null;
+  let lastSpinActiveId = '';
+  let lastSpinFocus = null;
+  let lastSpinCounts = null;
 
   const isOn = (cfg, key, def = true) => (!cfg || cfg[key] === undefined ? def : cfg[key] !== 'off' && cfg[key] !== false);
   const getDoc = () => (typeof document !== 'undefined' ? document : null);
@@ -399,36 +404,52 @@
           const activeId = st?.conversation?.activeConversationId || st?.conversation?.currentConversationId || '';
           const localViews = st?.conversation?.localLastViewedTimes || {};
           const hasFocus = typeof doc.hasFocus === 'function' ? doc.hasFocus() : true;
-          const sbOwnerFn =
-            typeof G.__agPrismWbChat?.getSessionOwnerMode === 'function'
-              ? G.__agPrismWbChat.getSessionOwnerMode
-              : typeof G.__agPrismSidebar?.getSessionOwnerMode === 'function'
-                ? G.__agPrismSidebar.getSessionOwnerMode
-                : null;
-          for (const cid of Object.keys(summaries)) {
-            const s = summaries[cid];
-            if (!s || s.archived || s.annotations?.archived || hasIdx(idxs.archived, cid)) continue;
-            const tt = s.trajectoryType;
-            if (tt === 'SIDE_QUESTION' || tt === 'COMMIT_MESSAGE_GENERATION' || tt === 2 || tt === 3) continue;
-            const meta = s.trajectoryMetadata;
-            if (meta?.parentConversationId || meta?.isBattleModeFork || meta?.sourceMetadata?.hideFromConversationList) continue;
-            if (sbSz > 0 && !s.annotations?.pinned && !hasIdx(idxs.pinned, cid) && !hasIdx(idxs.sidebar, cid)) continue;
-            const pid = s.projectId || meta?.projectId || '';
-            const isChat = sbOwnerFn
-              ? sbOwnerFn(cid) === 'chat'
-              : !Boolean(s.workspaces?.length || meta?.workspaces?.length || (pid && pid !== 'outside-of-project'));
-            const bucket = isChat ? counts.chat : counts.code;
-            const stNum = typeof s.status === 'number' ? s.status : -1;
-            const stStr = String(s.status || s.runStatus || s.cascadeStatus || '').toUpperCase();
-            const isRunning = !s.killed && (stNum === 2 || stNum === 3 || stNum === 4 || Boolean(s.hasRunningSubagents) || ((stNum === 0 || stNum === 1) && Boolean(s.notFullyIdle)) || stStr.includes('RUNNING') || s.isRunning === true);
-            const marked = Boolean(s.annotations?.markedAsUnread);
-            const lastMod = protoSec(s.lastModifiedTime);
-            const lastView = Math.max(protoSec(s.annotations?.lastUserViewTime), protoSec(localViews[cid]));
-            const isUnviewed = marked || (!(activeId === cid && hasFocus) && lastMod > 0 && lastMod > lastView);
-            const isError = (stNum === 5 || stNum === 6 || stStr.includes('ERROR') || stStr.includes('FAIL') || Boolean(s.error || s.lastError || s.errorMessage)) && (isUnviewed || lastMod === 0);
-            if (isRunning) bucket.running += 1;
-            else if (isError) bucket.error += 1;
-            else if (!s.notFullyIdle && isUnviewed) bucket.unread += 1;
+          if (
+            lastSpinCounts &&
+            summaries === lastSpinSummaries &&
+            localViews === lastSpinViews &&
+            activeId === lastSpinActiveId &&
+            hasFocus === lastSpinFocus
+          ) {
+            counts.code = lastSpinCounts.code;
+            counts.chat = lastSpinCounts.chat;
+          } else {
+            const sbOwnerFn =
+              typeof G.__agPrismWbChat?.getSessionOwnerMode === 'function'
+                ? G.__agPrismWbChat.getSessionOwnerMode
+                : typeof G.__agPrismSidebar?.getSessionOwnerMode === 'function'
+                  ? G.__agPrismSidebar.getSessionOwnerMode
+                  : null;
+            for (const cid of Object.keys(summaries)) {
+              const s = summaries[cid];
+              if (!s || s.archived || s.annotations?.archived || hasIdx(idxs.archived, cid)) continue;
+              const tt = s.trajectoryType;
+              if (tt === 'SIDE_QUESTION' || tt === 'COMMIT_MESSAGE_GENERATION' || tt === 2 || tt === 3) continue;
+              const meta = s.trajectoryMetadata;
+              if (meta?.parentConversationId || meta?.isBattleModeFork || meta?.sourceMetadata?.hideFromConversationList) continue;
+              if (sbSz > 0 && !s.annotations?.pinned && !hasIdx(idxs.pinned, cid) && !hasIdx(idxs.sidebar, cid)) continue;
+              const pid = s.projectId || meta?.projectId || '';
+              const isChat = sbOwnerFn
+                ? sbOwnerFn(cid) === 'chat'
+                : !Boolean(s.workspaces?.length || meta?.workspaces?.length || (pid && pid !== 'outside-of-project'));
+              const bucket = isChat ? counts.chat : counts.code;
+              const stNum = typeof s.status === 'number' ? s.status : -1;
+              const stStr = String(s.status || s.runStatus || s.cascadeStatus || '').toUpperCase();
+              const isRunning = !s.killed && (stNum === 2 || stNum === 3 || stNum === 4 || Boolean(s.hasRunningSubagents) || ((stNum === 0 || stNum === 1) && Boolean(s.notFullyIdle)) || stStr.includes('RUNNING') || s.isRunning === true);
+              const marked = Boolean(s.annotations?.markedAsUnread);
+              const lastMod = protoSec(s.lastModifiedTime);
+              const lastView = Math.max(protoSec(s.annotations?.lastUserViewTime), protoSec(localViews[cid]));
+              const isUnviewed = marked || (!(activeId === cid && hasFocus) && lastMod > 0 && lastMod > lastView);
+              const isError = (stNum === 5 || stNum === 6 || stStr.includes('ERROR') || stStr.includes('FAIL') || Boolean(s.error || s.lastError || s.errorMessage)) && (isUnviewed || lastMod === 0);
+              if (isRunning) bucket.running += 1;
+              else if (isError) bucket.error += 1;
+              else if (!s.notFullyIdle && isUnviewed) bucket.unread += 1;
+            }
+            lastSpinSummaries = summaries;
+            lastSpinViews = localViews;
+            lastSpinActiveId = activeId;
+            lastSpinFocus = hasFocus;
+            lastSpinCounts = { code: Object.assign({}, counts.code), chat: Object.assign({}, counts.chat) };
           }
         }
       }
@@ -443,7 +464,7 @@
           else if (!chatBtn && (/^Chat(\s*BETA)?$/i.test(txt) || /\bChat\b/i.test(txt))) chatBtn = b;
         }
       }
-      const isChatRoute = /^\/chat\b/i.test(String(location?.pathname || '')) || doc.documentElement?.getAttribute('data-ag-prism-mode') === 'chat';
+      const isChatRoute = /^\/chat\b/i.test(String(location?.pathname || '')) || doc.documentElement?.getAttribute('data-ag-wb-mode') === 'chat' || doc.documentElement?.getAttribute('data-ag-prism-mode') === 'chat';
       const applyState = (btn, stat, tabKind) => {
         if (!btn) return;
         const isActive = btn.hasAttribute('data-active')
@@ -457,7 +478,7 @@
           }
           return;
         }
-        btn.setAttribute('data-ag-wb-tab-managed', '1');
+        if (btn.getAttribute('data-ag-wb-tab-managed') !== '1') btn.setAttribute('data-ag-wb-tab-managed', '1');
         const showRun = stat.running > 0;
         const dotKind = stat.error > 0 ? 'err' : (stat.unread > 0 ? 'unread' : '');
         const sig = `${showRun ? 1 : 0}:${dotKind}`;
@@ -555,7 +576,9 @@
       closePopover(doc);
       return;
     }
-    doc.documentElement?.setAttribute('data-ag-sb-footer', 'on');
+    if (doc.documentElement && doc.documentElement.getAttribute('data-ag-sb-footer') !== 'on') {
+      doc.documentElement.setAttribute('data-ag-sb-footer', 'on');
+    }
     const staleFooter = doc.getElementById(FOOTER_ID);
     if (staleFooter && staleFooter.style.display === 'none') staleFooter.style.removeProperty('display');
 
@@ -664,7 +687,9 @@
       doc.querySelectorAll('.ag-cs-folder-badges').forEach((n) => n.remove());
       return;
     }
-    const folders = doc.querySelectorAll('[data-testid="project-folder-header"], button[aria-expanded="false"][data-testid*="project"]');
+    const nav = doc.querySelector('[role="navigation"], .bg-sidebar');
+    if (!nav) return;
+    const folders = nav.querySelectorAll('[data-testid="project-folder-header"], button[aria-expanded="false"][data-testid*="project"]');
     for (let i = 0; i < folders.length; i++) {
       const hdr = folders[i];
       const expanded = hdr.getAttribute('aria-expanded') === 'true';
@@ -768,7 +793,7 @@
     };
     const bus = G.__agDomBus || G.__agPrismDomBus;
     if (!busUnsub && !mo && bus && typeof bus.subscribe === 'function') {
-      busUnsub = bus.subscribe(onMut, { priority: 'low', throttleMs: 350 });
+      busUnsub = bus.subscribe(onMut, { priority: 'low', throttleMs: 350, skipProse: true });
     } else if (!busUnsub && !mo && typeof MutationObserver === 'function' && doc.body) {
       mo = new MutationObserver(onMut);
       mo.observe(doc.body, { childList: true, subtree: true });
@@ -788,6 +813,9 @@
     lastFooterSig = '';
     fiberScanCount = 0;
     rootBfsAttempts = 0;
+    lastSpinSummaries = null;
+    lastSpinViews = null;
+    lastSpinCounts = null;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (timerId) { clearInterval(timerId); timerId = null; }
     if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }

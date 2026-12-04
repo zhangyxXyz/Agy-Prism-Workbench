@@ -2105,3 +2105,189 @@ test('auto-preview circuit breaker skips >128KB HTML/SVG via sync hint, resolveP
     client3.destroy();
   }
 });
+
+test('diff list card, Review file list, and Review sticky file header open tailored context menus without hijacking .code-line', async () => {
+  const env = createFakeDomEnvironment();
+  const { window, document, FakeEvent } = env;
+  mountMockHostRoot(document, { withBrowserCtx: true, withV2: true });
+  document.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+
+  // 1) Conversation changed-files-card-file
+  const card = document.createElement('div');
+  card.setAttribute('data-testid', 'changed-files-card');
+  const cardFile = document.createElement('div');
+  cardFile.setAttribute('data-testid', 'changed-files-card-file');
+  cardFile.setAttribute('data-file-uri', 'file:///e%3A/AIInfra/Agy-Prism-Workbench/vendor/periodic-picker/bento-ui.js');
+  cardFile.setAttribute('role', 'button');
+  const cardFileTitle = document.createElement('span');
+  cardFileTitle.setAttribute('data-testid', 'file-title-name');
+  cardFileTitle.textContent = 'bento-ui.js';
+  cardFile.appendChild(cardFileTitle);
+  let cardRowClicked = 0;
+  cardFile.click = () => { cardRowClicked += 1; };
+  card.appendChild(cardFile);
+  document.body.appendChild(card);
+
+  // 2) Review right-hand changed-file-row
+  const revSection = document.createElement('div');
+  revSection.setAttribute('data-testid', 'review-changes-section-agentEdits');
+  const revRow = document.createElement('div');
+  revRow.setAttribute('data-testid', 'changed-file-row');
+  revRow.setAttribute('data-file-uri', 'file:///e:/AIInfra/Agy-Prism-Workbench/src/channels/builders-studio.cjs');
+  revRow.setAttribute('draggable', 'true');
+  const revTitle = document.createElement('span');
+  revTitle.setAttribute('data-testid', 'file-title-name');
+  revTitle.textContent = 'builders-studio.cjs';
+  revRow.appendChild(revTitle);
+  let revRowClicked = 0;
+  revRow.click = () => { revRowClicked += 1; };
+  revSection.appendChild(revRow);
+  document.body.appendChild(revSection);
+
+  // 3) Review virtualized group with sticky header + .code-line body
+  const grp = document.createElement('div');
+  grp.setAttribute('data-file-uri', 'file:///e:/AIInfra/Agy-Prism-Workbench/src/channels/builders-studio.cjs');
+  grp.setAttribute('data-group-key', 'agentEdits');
+
+  const stickyWrap = document.createElement('div');
+  stickyWrap.className = 'bg-background sticky top-0 z-20 w-full';
+  const hdrBar = document.createElement('div');
+  hdrBar.className = 'flex items-center justify-between border-b';
+  const hdrUri = document.createElement('div');
+  hdrUri.setAttribute('data-file-uri', 'file:///e:/AIInfra/Agy-Prism-Workbench/src/channels/builders-studio.cjs');
+  hdrUri.setAttribute('draggable', 'true');
+  const hdrTitle = document.createElement('span');
+  hdrTitle.setAttribute('data-testid', 'file-title-name');
+  hdrTitle.textContent = 'builders-studio.cjs';
+  let hdrTitleClicked = 0;
+  hdrTitle.click = () => { hdrTitleClicked += 1; };
+  hdrUri.appendChild(hdrTitle);
+  const accBtn = document.createElement('button');
+  accBtn.setAttribute('data-testid', 'file-diff-accordion-toggle');
+  accBtn.setAttribute('aria-expanded', 'true');
+  let accClicked = 0;
+  accBtn.click = () => { accClicked += 1; };
+  hdrBar.appendChild(hdrUri);
+  hdrBar.appendChild(accBtn);
+  stickyWrap.appendChild(hdrBar);
+  grp.appendChild(stickyWrap);
+
+  const codeLine = document.createElement('div');
+  codeLine.className = 'code-line flex';
+  codeLine.setAttribute('data-file-uri', 'file:///e:/AIInfra/Agy-Prism-Workbench/src/channels/builders-studio.cjs');
+  const codeTxt = document.createElement('span');
+  codeTxt.textContent = "const x = 1;";
+  codeLine.appendChild(codeTxt);
+  grp.appendChild(codeLine);
+  document.body.appendChild(grp);
+
+  const client = omniMod.createOmniClient({ window, document });
+  try {
+    client.sync({ omniModule: 'on' }, { baseUrl: 'http://127.0.0.1:46790', token: 'tok_diff_ctx' });
+
+    // Plain left-click on changed-files-card-file yields to host native Review handler
+    const leftClickEv = new FakeEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    cardFileTitle.dispatchEvent(leftClickEv);
+    assert.equal(leftClickEv.defaultPrevented, false);
+
+    // Right-click on changed-files-card-file opens curated menu with open-diff-review first
+    const ctx1 = new FakeEvent('contextmenu', { bubbles: true, cancelable: true });
+    cardFileTitle.dispatchEvent(ctx1);
+    assert.equal(ctx1.defaultPrevented, true);
+    let menu = document.querySelector('[data-testid="ag-omni-context-menu"]');
+    assert.ok(menu);
+    assert.equal(menu.querySelector('.ag-omni-menu-header')?.textContent, 'bento-ui.js');
+    const acts1 = [...menu.querySelectorAll('[data-omni-action]')].map((b) => b.getAttribute('data-omni-action'));
+    assert.deepEqual(acts1, [
+      'open-diff-review',
+      'reveal-folder',
+      'open-external',
+      'insert-mention',
+      'copy-abs-path',
+      'copy-rel-path',
+    ]);
+    menu.querySelector('[data-omni-action="open-diff-review"]').dispatchEvent(new FakeEvent('click', { bubbles: true }));
+    assert.equal(cardRowClicked, 1);
+
+    // Right-click on Review changed-file-row opens jump-diff-review menu (without redundant preview)
+    const ctx2 = new FakeEvent('contextmenu', { bubbles: true, cancelable: true });
+    revTitle.dispatchEvent(ctx2);
+    assert.equal(ctx2.defaultPrevented, true);
+    menu = document.querySelector('[data-testid="ag-omni-context-menu"]');
+    assert.ok(menu);
+    const acts2 = [...menu.querySelectorAll('[data-omni-action]')].map((b) => b.getAttribute('data-omni-action'));
+    assert.deepEqual(acts2, [
+      'jump-diff-review',
+      'reveal-folder',
+      'open-external',
+      'insert-mention',
+      'copy-abs-path',
+      'copy-rel-path',
+    ]);
+    menu.querySelector('[data-omni-action="jump-diff-review"]').dispatchEvent(new FakeEvent('click', { bubbles: true }));
+    assert.equal(revRowClicked, 1);
+
+    // Right-click on Review sticky file header omits dead open-builtin & redundant open-preview, keeping reveal/open/toggle/mention/copy
+    const ctx3 = new FakeEvent('contextmenu', { bubbles: true, cancelable: true });
+    hdrBar.dispatchEvent(ctx3);
+    assert.equal(ctx3.defaultPrevented, true);
+    menu = document.querySelector('[data-testid="ag-omni-context-menu"]');
+    assert.ok(menu);
+    const acts3 = [...menu.querySelectorAll('[data-omni-action]')].map((b) => b.getAttribute('data-omni-action'));
+    assert.deepEqual(acts3, [
+      'reveal-folder',
+      'open-external',
+      'toggle-file-diff',
+      'insert-mention',
+      'copy-abs-path',
+      'copy-rel-path',
+    ]);
+    menu.querySelector('[data-omni-action="toggle-file-diff"]').dispatchEvent(new FakeEvent('click', { bubbles: true }));
+    assert.equal(accClicked, 1);
+
+    // Verify @mention inserts EXACTLY ONCE on Lexical composer even when focus was in side panel and execCommand returns false
+    const composerBox = document.createElement('div');
+    composerBox.setAttribute('data-testid', 'agent-input-box');
+    const lexCe = document.createElement('div');
+    lexCe.setAttribute('contenteditable', 'true');
+    lexCe.setAttribute('data-lexical-editor', 'true');
+    lexCe.__lexicalTextContent = '';
+    const insKey = { type: 'CONTROLLED_TEXT_INSERTION_COMMAND' };
+    const dispatchedPayloads = [];
+    lexCe.__lexicalEditor = {
+      _commands: new Map([[insKey, []]]),
+      focus(cb) {
+        // Simulate Lexical async commit listener invoking cb after focus
+        if (typeof cb === 'function') cb();
+      },
+      dispatchCommand(cmd, payload) {
+        if (cmd === insKey) {
+          dispatchedPayloads.push(payload);
+          lexCe.__lexicalTextContent += payload;
+          lexCe.textContent = lexCe.__lexicalTextContent;
+        }
+        return true;
+      },
+    };
+    let execCmdCalls = 0;
+    document.execCommand = () => { execCmdCalls += 1; return false; };
+    composerBox.appendChild(lexCe);
+    document.body.appendChild(composerBox);
+
+    hdrTitle.dispatchEvent(new FakeEvent('contextmenu', { bubbles: true, cancelable: true }));
+    menu = document.querySelector('[data-testid="ag-omni-context-menu"]');
+    menu.querySelector('[data-omni-action="insert-mention"]').dispatchEvent(new FakeEvent('click', { bubbles: true }));
+    assert.equal(dispatchedPayloads.length, 1, 'Must dispatch Lexical CONTROLLED_TEXT_INSERTION_COMMAND once');
+    assert.equal(execCmdCalls, 0, 'Must not also call document.execCommand');
+    assert.match(lexCe.textContent, /builders-studio\.cjs\s*$/);
+    assert.equal((lexCe.textContent.match(/@/g) || []).length, 1, '@mention must appear once, never duplicated');
+
+    // Right-click inside .code-line[data-file-uri] MUST NOT be intercepted
+    const codeCtx = new FakeEvent('contextmenu', { bubbles: true, cancelable: true });
+    codeTxt.dispatchEvent(codeCtx);
+    assert.equal(codeCtx.defaultPrevented, false);
+    assert.equal(document.querySelector('[data-testid="ag-omni-context-menu"]'), null);
+  } finally {
+    client.destroy();
+  }
+});
