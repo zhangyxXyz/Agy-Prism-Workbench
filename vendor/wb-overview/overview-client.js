@@ -51,6 +51,8 @@
   let lastStoreScanAt = 0;
   let liveCaps = { loaded: false, ts: 0, mcps: [], pluginCaps: [], skills: [], agents: [] };
   let hostCapsInFlight = null;
+  let mcpRetryTimer = null;
+  let mcpRetryCount = 0;
   let visBound = false;
   let navBound = false;
   let navCheckTimer = null;
@@ -232,14 +234,17 @@
       let store = cachedReduxStore;
       let ls = cachedLsClient;
       const now = Date.now();
-      if ((!store || !ls) && now - lastStoreScanAt > 30000) {
+      const scanCooldown = (!ls ? 4000 : 30000);
+      if ((!store || !ls) && now - lastStoreScanAt > scanCooldown) {
         lastStoreScanAt = now;
         const rootEl = document.getElementById('root');
         const fk = rootEl && Object.keys(rootEl).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
         const seen = new Set();
+        let visited = 0;
         const walk = (node, depth) => {
-          if (!node || typeof node !== 'object' || depth > 38 || (store && ls) || seen.has(node)) return;
+          if (!node || typeof node !== 'object' || depth > 48 || visited > 2500 || (store && ls) || seen.has(node)) return;
           seen.add(node);
+          visited += 1;
           const p = node.memoizedProps;
           const mv = p && p.value;
           if (!store) {
@@ -253,7 +258,7 @@
           }
           if (store && ls) return;
           if (node.child) walk(node.child, depth + 1);
-          if (node.sibling && depth < 16) walk(node.sibling, depth + 1);
+          if (node.sibling && depth < 24) walk(node.sibling, depth + 1);
         };
         if (fk) walk(rootEl[fk], 0);
         if (store) cachedReduxStore = store;
@@ -308,7 +313,33 @@
     return Boolean(panel && (panel.offsetWidth === undefined || panel.offsetWidth > 0));
   }
 
+  function normalizeMcpStatus(rawStatus, toolCount) {
+    if (typeof rawStatus === 'number' && Number.isFinite(rawStatus)) {
+      if (rawStatus === 0 && toolCount > 0) return 2;
+      return rawStatus;
+    }
+    const s = String(rawStatus || '').toUpperCase();
+    if (s.includes('CONNECTED') && !s.includes('DISCONNECTED')) return 2;
+    if (s.includes('CONNECTING') || s.includes('STARTING') || s.includes('INITIALIZING')) return 1;
+    if (s.includes('ERROR') || s.includes('FAIL')) return 3;
+    const n = Number(rawStatus);
+    if (Number.isFinite(n) && n > 0) return n;
+    return toolCount > 0 ? 2 : 0;
+  }
+
+  function schedulePendingMcpRetry() {
+    if (destroyed || mcpRetryTimer || mcpRetryCount >= 3) return;
+    const doc = getDoc();
+    if (!doc || !isOverviewVisible(doc)) return;
+    mcpRetryCount += 1;
+    mcpRetryTimer = setTimeout(() => {
+      mcpRetryTimer = null;
+      if (!destroyed && isOverviewVisible(getDoc())) refreshHostCapabilities(true);
+    }, 2500);
+  }
+
   function refreshHostCapabilities(force = false) {
+    if (!cachedLsClient) resolveActiveWorkspaceDir();
     const ls = cachedLsClient;
     if (!ls || hostCapsInFlight) return;
     if (!force && liveCaps.loaded && Date.now() - liveCaps.ts < 15000) return;
@@ -326,14 +357,15 @@
           const name = String(sp?.serverName || s?.serverName || '').trim();
           if (!name || mSeen.has(name.toLowerCase())) continue;
           mSeen.add(name.toLowerCase());
+          const toolCount = Array.isArray(s?.tools) ? s.tools.length : (Number(s?.toolCount) || 0);
           mcps.push({
             name,
             origName: String(sp?.originalServerName || '').trim(),
             isGlobal: sp?.isGlobal !== false,
             disabled: Boolean(sp?.disabled),
             scopePath: String(sp?.configPath || sp?.pluginRoot || sp?.cwd || '').trim(),
-            status: Number(s?.status) || 0,
-            toolCount: Array.isArray(s?.tools) ? s.tools.length : 0,
+            status: normalizeMcpStatus(s?.status, toolCount),
+            toolCount,
           });
         }
         const rawP = Array.isArray(pr?.plugins) ? pr.plugins : Array.isArray(pr?.installedPlugins) ? pr.installedPlugins : [];
@@ -429,8 +461,10 @@
         return;
       }
       pollDelayMs = 15000;
+      mcpRetryCount = 0;
       if (typeof res.sig === 'string') lastRemoteSig = res.sig;
       lastSnapshot = res;
+      refreshHostCapabilities(true);
       renderCards();
     });
   }
@@ -1143,6 +1177,11 @@
     const inv = (sameWs && snap?.inventory) || { mcpServers: [], skills: [], agents: [], rules: [] };
     const hasProjAgents = Boolean(sameWs && snap?.agentsMd?.hasProject);
     const cap = mergeCapabilities(inv, hasProjAgents);
+    if (cap.mcps.some((m) => m && (m.status === 0 || m.status === 1))) {
+      schedulePendingMcpRetry();
+    } else {
+      mcpRetryCount = 0;
+    }
     const ctx = readLiveContextData();
     const subs = readNativeSubagents(panel);
     const rulesList = Array.isArray(cap.rules) ? cap.rules : Array.from(new Set([
@@ -1523,8 +1562,13 @@
     if (t.closest?.('button[data-testid="toggle-overview-panel"]')) {
       const doc = getDoc();
       ensureHostMountObserver(doc);
+      mcpRetryCount = 0;
       if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => { if (!destroyed) renderCards(); });
+        requestAnimationFrame(() => {
+          if (destroyed) return;
+          renderCards();
+          if (isOverviewVisible(doc)) refreshHostCapabilities(true);
+        });
       }
       return;
     }
@@ -1621,6 +1665,8 @@
     if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
     if (timerId) { clearTimeout(timerId); timerId = null; }
     if (navCheckTimer) { clearTimeout(navCheckTimer); navCheckTimer = null; }
+    if (mcpRetryTimer) { clearTimeout(mcpRetryTimer); mcpRetryTimer = null; }
+    mcpRetryCount = 0;
     hideHoverTip();
     closeContextMenu();
     clearLensHover();

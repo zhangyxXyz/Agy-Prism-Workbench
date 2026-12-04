@@ -1192,6 +1192,8 @@ test('Ch32 wbOverview: Context card renders modern 2-column telemetry tiles, Usa
   assert.match(ovClientSrc, /prism-ov-subagents-card/, 'Upper Subagents card must carry stable data-testid and delegate clicks to native subagent-node');
   assert.match(ovClientSrc, /prism-ov-agents-list/, 'Workspace card must render dual-row AGENTS.md list with independent Project and Global edit actions');
   assert.match(ovClientSrc, /prism-ov-agents-edit-\$\{entry\.scopeKind\}/, 'Each AGENTS.md row must expose independent edit/create button for project and global scopes');
+  assert.match(ovClientSrc, /function normalizeMcpStatus\(/, 'Overview must normalize numeric/enum MCP states and infer connected when toolCount > 0');
+  assert.match(ovClientSrc, /schedulePendingMcpRetry/, 'Overview must perform bounded short retry when newly added MCPs are still cfg/wait');
   assert.match(ovCssMod.CSS_TEXT, /\.ag-ov-sublist\{/, 'overview-css must style recessed dual-row AGENTS.md file list');
   assert.equal(ovCssMod.CSS_TEXT.includes(':is('), false, 'overview-css must remain free of unexpanded :is()');
 });
