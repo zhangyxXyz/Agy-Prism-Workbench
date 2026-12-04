@@ -588,12 +588,12 @@
     overlay.setAttribute('data-ag-prism-owned', '1');
     const box = mk(doc, 'div', 'ag-ov-modal-box');
     const hdr = mk(doc, 'div', 'ag-ov-row');
-    hdr.appendChild(mk(doc, 'strong', '', scope === 'workspace' ? 'AGENTS.md (\u5de5\u4f5c\u533a)' : 'AGENTS.md (\u5168\u5c40)'));
+    hdr.appendChild(mk(doc, 'strong', '', scope === 'workspace' ? 'AGENTS.md (\u9879\u76ee)' : 'AGENTS.md (\u5168\u5c40)'));
     const closeBtn = mk(doc, 'button', 'ag-ov-btn', '\u00d7');
     closeBtn.type = 'button';
     closeBtn.addEventListener('click', () => overlay.remove());
     hdr.appendChild(closeBtn);
-    const ta = mk(doc, 'textarea', 'ag-ov-modal-ta');
+    const ta = mk(doc, 'textarea', 'ag-ov-modal-ta no-focus-ring');
     const foot = mk(doc, 'div', 'ag-ov-row');
     const stEl = mk(doc, 'span', 'ag-ov-muted', '\u52a0\u8f7d\u4e2d...');
     const saveBtn = mk(doc, 'button', 'ag-ov-btn', '\u4fdd\u5b58');
@@ -602,6 +602,7 @@
       stEl.textContent = '\u4fdd\u5b58\u4e2d...';
       const r = await callRpc('overview-agents-save', { scope, workspaceDir: lastWsDir, content: ta.value });
       stEl.textContent = r?.ok ? '\u5df2\u4fdd\u5b58' : '\u4fdd\u5b58\u5931\u8d25';
+      if (r?.ok) requestSnapshot(true);
     });
     foot.appendChild(stEl);
     foot.appendChild(saveBtn);
@@ -1153,7 +1154,7 @@
       capSubOpen.rules ? 1 : 0, capSubOpen.skills ? 1 : 0, capSubOpen.agents ? 1 : 0,
       snap?.platform || '', lastWsDir,
       git.available ? `${git.dir}|${git.name}|${git.branch}|${git.added}|${git.deleted}` : '',
-      snap?.agentsMd ? `${snap.agentsMd.hasProject ? 1 : 0}:${snap.agentsMd.count || 0}` : '',
+      snap?.agentsMd ? `${snap.agentsMd.hasProject ? 1 : 0}:${snap.agentsMd.hasGlobal ? 1 : 0}:${snap.agentsMd.count || 0}` : '',
       `${ctx.used}:${ctx.max}:${ctx.cached}:${ctx.fresh}:${ctx.hitRate}:${ctx.totalHitRate}:${ctx.thinkingOut}:${ctx.respOut}:${ctx.rounds}:${ctx.requests}`,
       subs.map((s) => `${s.name}:${s.state}`).join(','),
       `${cap.onlineCount}/${cap.mcps.length}:${cap.skills.length}:${cap.agents.length}:${rulesList.length}:${cap.pathCount || 0}`,
@@ -1234,32 +1235,56 @@
         wsCard.appendChild(wsPathEl);
       }
 
-      const agBar = mk(doc, 'div', 'ag-ov-subbar');
-      const agCount = snap?.agentsMd?.count || 1;
-      const scope = snap?.agentsMd?.hasProject ? 'workspace' : 'global';
-      const agRuleKey = scope === 'workspace' ? 'AGENTS.md (\u9879\u76ee)' : 'AGENTS.md';
-      const agPath = String(
-        cap.paths?.rules?.[agRuleKey]
-        || (scope === 'workspace' && wsDisplayPath ? `${wsDisplayPath}/AGENTS.md` : '')
-      );
-      agBar.setAttribute('data-ag-ov-ctx', '1');
-      agBar.setAttribute('data-ag-ov-kind', 'rule');
-      agBar.setAttribute('data-ag-ov-name', agRuleKey);
-      agBar.setAttribute('data-ag-ov-label', agRuleKey);
-      agBar.setAttribute('data-ag-ov-scope', scope === 'workspace' ? 'project' : 'global');
-      agBar.setAttribute('data-ag-ov-meta', `${scope === 'workspace' ? '\u9879\u76ee' : '\u5168\u5c40'} \u00b7 \u89c4\u5219 (${agCount} \u4efd)`);
-      agBar.setAttribute('data-ag-ov-agents-scope', scope);
-      if (agPath) agBar.setAttribute('data-ag-ov-path', agPath);
-      const agLead = mk(doc, 'span', 'ag-ov-row-lead');
-      agLead.appendChild(makeRowIconSvg(doc, 'file'));
-      agLead.appendChild(mk(doc, 'span', 'ag-ov-muted', `AGENTS.md ${scope === 'workspace' ? '\u9879\u76ee' : '\u5168\u5c40'} \u00b7 ${agCount} \u4efd`));
-      agBar.appendChild(agLead);
-      const editBtn = mk(doc, 'button', 'ag-ov-btn');
-      editBtn.type = 'button';
-      editBtn.appendChild(mk(doc, 'span', '', '\u7f16\u8f91'));
-      editBtn.addEventListener('click', (e) => { e.stopPropagation(); openAgentsEditor(doc, scope); });
-      agBar.appendChild(editBtn);
-      wsCard.appendChild(agBar);
+      const agList = mk(doc, 'div', 'ag-ov-sublist');
+      agList.setAttribute('data-testid', 'prism-ov-agents-list');
+      const hasGlobalAgents = Boolean(snap?.agentsMd?.hasGlobal || cap.paths?.rules?.['AGENTS.md']);
+      const agEntries = [
+        {
+          scope: 'global',
+          scopeKind: 'global',
+          scopeLbl: '\u5168\u5c40',
+          ruleKey: 'AGENTS.md',
+          exists: hasGlobalAgents,
+          filePath: String(cap.paths?.rules?.['AGENTS.md'] || ''),
+        },
+      ];
+      if (wsDisplayPath || hasProjAgents) {
+        agEntries.push({
+          scope: 'workspace',
+          scopeKind: 'project',
+          scopeLbl: '\u9879\u76ee',
+          ruleKey: 'AGENTS.md (\u9879\u76ee)',
+          exists: Boolean(hasProjAgents),
+          filePath: String(cap.paths?.rules?.['AGENTS.md (\u9879\u76ee)'] || (wsDisplayPath ? `${wsDisplayPath}/AGENTS.md` : '')),
+        });
+      }
+      for (const entry of agEntries) {
+        const agRow = mk(doc, 'div', 'ag-ov-sublist-row');
+        agRow.setAttribute('data-testid', `prism-ov-agents-row-${entry.scopeKind}`);
+        agRow.setAttribute('data-ag-ov-ctx', '1');
+        agRow.setAttribute('data-ag-ov-kind', 'rule');
+        agRow.setAttribute('data-ag-ov-name', entry.ruleKey);
+        agRow.setAttribute('data-ag-ov-label', entry.ruleKey);
+        agRow.setAttribute('data-ag-ov-scope', entry.scopeKind);
+        agRow.setAttribute('data-ag-ov-meta', `${entry.scopeLbl} \u00b7 ${entry.exists ? '\u5df2\u751f\u6548' : '\u672a\u521b\u5efa'}`);
+        agRow.setAttribute('data-ag-ov-agents-scope', entry.scope);
+        if (entry.filePath) agRow.setAttribute('data-ag-ov-path', entry.filePath);
+        const agLead = mk(doc, 'span', 'ag-ov-row-lead');
+        agLead.appendChild(makeRowIconSvg(doc, 'file'));
+        agLead.appendChild(mk(doc, 'span', 'ag-ov-muted', 'AGENTS.md'));
+        const tag = mk(doc, 'span', 'ag-ov-scope-tag', entry.scopeLbl);
+        tag.setAttribute('data-scope', entry.scopeKind);
+        agLead.appendChild(tag);
+        agRow.appendChild(agLead);
+        const editBtn = mk(doc, 'button', 'ag-ov-btn');
+        editBtn.type = 'button';
+        editBtn.setAttribute('data-testid', `prism-ov-agents-edit-${entry.scopeKind}`);
+        editBtn.appendChild(mk(doc, 'span', '', entry.exists ? '\u7f16\u8f91' : '\u521b\u5efa'));
+        editBtn.addEventListener('click', (e) => { e.stopPropagation(); openAgentsEditor(doc, entry.scope); });
+        agRow.appendChild(editBtn);
+        agList.appendChild(agRow);
+      }
+      wsCard.appendChild(agList);
     }
     host.appendChild(wsCard);
 

@@ -1190,6 +1190,9 @@ test('Ch32 wbOverview: Context card renders modern 2-column telemetry tiles, Usa
   assert.match(ovClientSrc, /syncNativeSubagentSection/, 'Overview panel must hide duplicate native Subagents section while keeping upper Subagents card synced to Customize Sections toggle');
   assert.match(ovCssMod.CSS_TEXT, /\[data-ag-ov-native-subagents-hidden="1"\]:not\(#_\)\{display:none!important;\}/, 'CSS must hide duplicate native Subagents section when enhanced Overview is active');
   assert.match(ovClientSrc, /prism-ov-subagents-card/, 'Upper Subagents card must carry stable data-testid and delegate clicks to native subagent-node');
+  assert.match(ovClientSrc, /prism-ov-agents-list/, 'Workspace card must render dual-row AGENTS.md list with independent Project and Global edit actions');
+  assert.match(ovClientSrc, /prism-ov-agents-edit-\$\{entry\.scopeKind\}/, 'Each AGENTS.md row must expose independent edit/create button for project and global scopes');
+  assert.match(ovCssMod.CSS_TEXT, /\.ag-ov-sublist\{/, 'overview-css must style recessed dual-row AGENTS.md file list');
   assert.equal(ovCssMod.CSS_TEXT.includes(':is('), false, 'overview-css must remain free of unexpanded :is()');
 });
 
