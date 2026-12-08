@@ -1277,6 +1277,8 @@ test('Prism Dock integration: Craft/Cyber Shadow DOM skin and Workbench settings
   styleEl = sr.querySelector(`#${craftTheme.DOCK_STYLE_ID}`);
   assert.ok(styleEl.textContent.includes('--prism-blade:linear-gradient(180deg,#93C5FD'), 'Cyber spectral blade token must apply');
   assert.equal(/[^\x00-\x7f]/.test(styleEl.textContent), false, 'Dock Cyber CSS must remain pure ASCII');
+  assert.ok(craftTheme.CRAFT_LIGHT_CSS.includes('#ag-prism-periodic-picker-root:not(#_){--p2-float-bg:rgba(38,38,36,.97)!important;--p2-glass-bg:rgba(40,40,38,.88)!important;'), '2D periodic picker must adapt to Craft dark warm-graphite glass');
+  assert.ok(craftTheme.CRAFT_LIGHT_CSS.includes('#ag-prism-periodic-picker-root:not(#_){--p2-float-bg:rgba(245,243,238,.97)!important;--p2-glass-bg:rgba(245,243,238,.88)!important;'), '2D periodic picker must adapt to Craft light warm-stone glass');
 
   streamCss.removeStyle(doc);
   assert.equal(host.getAttribute('data-wb-style'), null, 'removeStyle must clear data-wb-style');
