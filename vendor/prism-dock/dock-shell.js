@@ -148,7 +148,7 @@ function createDockShell(io={}){
   if(dead||!e||e.isComposing||e.keyCode===229)return;
   if(e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&(e.code==='KeyP'||St(e.key||'').toLowerCase()==='p')){e.preventDefault?.();toggle();return;}
   if(!S.open)return;
-  if(e.key==='Escape'||e.code==='Escape'){e.preventDefault?.();if(B.hasOpenModal?.(modL))cM({fromUser:!0});else rCl();return;}
+  if(e.key==='Escape'||e.code==='Escape'){if(W?.__agDockKeep)return;e.preventDefault?.();if(B.hasOpenModal?.(modL))cM({fromUser:!0});else rCl();return;}
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!inEdit(e,sr)&&!B.hasOpenModal?.(modL)){if(e.key==='/'){e.preventDefault?.();chkD(()=>ok(()=>{qEl?.focus?.();qEl?.select?.();}));return;}const inF=sr?.activeElement||(host&&D?.activeElement&&(D.activeElement===host||host.contains?.(D.activeElement)));if(inF&&/^[1-6]$/.test(St(e.key||''))){const h=cHd(),vis=TABS.filter((i)=>CTB.has(i)||!h.has(i)),tg=vis[Nu(e.key)-1];if(tg){e.preventDefault?.();swT(tg);}}}
  };
  const onRz=()=>{if(dead||!S.open||rzR)return;rzR=qA(()=>{rzR=0;if(!dead&&S.open){ht.syncInset();ht.lay();}});};
@@ -161,7 +161,7 @@ function createDockShell(io={}){
  const onDocPd=(ev)=>{pDownIn=(!dead&&S.open&&isEvInDock(ev))?1:0;};
  const onDocClick=(ev)=>{
   const wasIn=pDownIn;pDownIn=0;
-  if(dead||!S.open||S.layout!=='overlay'||wasIn||B.hasOpenModal?.(modL))return;
+  if(dead||!S.open||S.layout!=='overlay'||wasIn||W?.__agDockKeep||B.hasOpenModal?.(modL))return;
   if(isEvInDock(ev))return;
   ev.preventDefault?.();ev.stopPropagation?.();ev.stopImmediatePropagation?.();
   rCl({restoreFocus:!1});

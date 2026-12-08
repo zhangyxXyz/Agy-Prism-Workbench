@@ -4951,3 +4951,134 @@ test('Issue #349: language="auto" ignores host <html lang="en"> and honors data-
   // 3) Explicit non-auto config.language always wins
   assert.equal(bridges.resolveLang({ config: { language: 'en' } }, doc, sandbox), 'en');
 });
+
+test('Opening Prism Dock from Settings banner closes native dialog without capture-phase onDocClick or Escape immediately re-closing Dock', () => {
+  const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
+  const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
+  const schema = require(path.join(ROOT, 'src', 'config', 'schema.cjs'));
+
+  const runCase = (withCloseBtn) => {
+    const { doc, sandbox } = loadDockScripts([
+      'dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js',
+      'dock-bridges.js', 'dock-store.js', 'dock-host-trigger.js', 'dock-shell.js',
+    ]);
+    const dock = sandbox.__agPrismDock;
+    assert.ok(dock && typeof dock.open === 'function');
+
+    // Wire real document capture-phase click & window keydown bubbling from dialog/buttons
+    const origDocAdd = typeof doc.addEventListener === 'function' ? doc.addEventListener.bind(doc) : () => {};
+    const docCaptureClicks = [];
+    doc.addEventListener = (type, fn, cap) => {
+      if (type === 'click' && cap) docCaptureClicks.push(fn);
+      return origDocAdd(type, fn, cap);
+    };
+    const origWinAdd = typeof sandbox.addEventListener === 'function' ? sandbox.addEventListener.bind(sandbox) : () => {};
+    const winKeyListeners = [];
+    sandbox.addEventListener = (type, fn, cap) => {
+      if (type === 'keydown') winKeyListeners.push(fn);
+      return origWinAdd(type, fn, cap);
+    };
+    // Re-create a fresh shell using our capture-tracking doc/win
+    dock.destroy();
+    const freshDock = dock.createDockShell({ window: sandbox, document: doc });
+    sandbox.__agPrismDock = freshDock;
+
+    const dialog = doc.querySelector('[role="dialog"]');
+    assert.ok(dialog, 'createSettingsMiniDom must provide [role="dialog"]');
+
+    let dialogClosedCount = 0;
+    if (withCloseBtn) {
+      const closeBtn = doc.createElement('button');
+      closeBtn.setAttribute('aria-label', 'Close');
+      closeBtn.addEventListener('click', () => { dialogClosedCount += 1; });
+      const rawClick = closeBtn.click.bind(closeBtn);
+      closeBtn.click = () => {
+        let stopped = false;
+        const ev = {
+          type: 'click',
+          target: closeBtn,
+          composedPath: () => [closeBtn, dialog, doc.body, doc.documentElement, doc, sandbox],
+          preventDefault() {},
+          stopPropagation() { stopped = true; },
+          stopImmediatePropagation() { stopped = true; },
+        };
+        for (const fn of docCaptureClicks) fn(ev);
+        if (!stopped) rawClick();
+      };
+      dialog.appendChild(closeBtn);
+    } else {
+      dialog.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') dialogClosedCount += 1;
+      });
+      const rawDispatch = dialog.dispatchEvent.bind(dialog);
+      dialog.dispatchEvent = (ev) => {
+        rawDispatch(ev);
+        if (ev?.bubbles) for (const fn of winKeyListeners) fn(ev);
+        return true;
+      };
+    }
+
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    const prevCustomEvent = globalThis.CustomEvent;
+    const prevKeyboardEvent = globalThis.KeyboardEvent;
+    try {
+      globalThis.window = sandbox;
+      globalThis.document = doc;
+      globalThis.CustomEvent = sandbox.CustomEvent;
+      globalThis.KeyboardEvent = sandbox.KeyboardEvent || class MockKeyboardEvent {
+        constructor(type, opts = {}) { this.type = type; this.key = opts.key || ''; this.code = opts.code || ''; this.bubbles = !!opts.bubbles; }
+        preventDefault() {}
+      };
+      sandbox.KeyboardEvent = globalThis.KeyboardEvent;
+
+      settingsPanel.mountOrSyncSettingsSection({
+        version: '1.1.0-beta.1',
+        lazyFold: false,
+        getLang: () => 'zh-CN',
+        isZh: () => true,
+        uiText: (l) => i18nLocales.getUiStrings(l),
+        formatSettingsSummary: () => 'Obsidian',
+        getThoughtTranslateMode: () => 'off',
+        handledGroupClicks: new WeakSet(),
+        runGuardedMut: (fn) => fn(),
+        saveSetting() {},
+        saveSettingsBatch() {},
+        resolveSettingRowActiveValue: (k) => schema.DEFAULT_CONFIG[k],
+      });
+
+      const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
+      const openBtn = sec.querySelector('[data-ag-cs-open-dock]');
+      assert.ok(openBtn, 'Settings migration banner open button must exist');
+      openBtn.click();
+
+      assert.equal(dialogClosedCount, 1, `Native settings dialog must close (withCloseBtn=${withCloseBtn})`);
+      assert.equal(freshDock.getState().open, true, `Prism Dock must stay open after closing settings dialog (withCloseBtn=${withCloseBtn})`);
+      assert.equal(sandbox.__agDockKeep, undefined, 'Closing guard must be cleaned up synchronously');
+
+      // Normal outside click AFTER banner click still closes overlay Dock as expected
+      const outsideBtn = doc.createElement('button');
+      doc.body.appendChild(outsideBtn);
+      for (const fn of docCaptureClicks) {
+        fn({
+          type: 'click',
+          target: outsideBtn,
+          composedPath: () => [outsideBtn, doc.body, doc.documentElement, doc, sandbox],
+          preventDefault() {},
+          stopPropagation() {},
+          stopImmediatePropagation() {},
+        });
+      }
+      assert.equal(freshDock.getState().open, false, 'Subsequent normal outside click must still close overlay Dock');
+    } finally {
+      freshDock.destroy();
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+      globalThis.CustomEvent = prevCustomEvent;
+      globalThis.KeyboardEvent = prevKeyboardEvent;
+    }
+  };
+
+  runCase(true);
+  runCase(false);
+});
