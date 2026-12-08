@@ -1,5 +1,5 @@
 'use strict';
-// L1 Teardown expressions for Prism Workbench Suite channels (Ch30-Ch34)
+// L1 Teardown expressions for Prism Workbench Suite channels (Ch100-Ch105)
 
 const WB_STREAM_REMOVE_EXPRESSION = `(() => {
   try { (window.__agPrismWbStream || globalThis.__agPrismWbStream)?.destroy?.(); } catch {}

@@ -1,5 +1,5 @@
 'use strict';
-// L1 On-demand channel builders for Prism Workbench Suite (Ch30-Ch34)
+// L1 On-demand channel builders for Prism Workbench Suite (Ch100-Ch105)
 // Guarantees 0 compile / 0 inject / 0 memory when disabled, memoizes file reads (0 steady-state existsSync),
 // and emits structured try/catch error boundaries with single-quoted channel IDs.
 
@@ -8,6 +8,7 @@ const path = require('node:path');
 const { computeHash, getFileSig, sha256Text, serializeJsonForEval } = require('../utils/fs-safe.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
+const { tagChannelExpressionHash } = require('./channel-spec.cjs');
 
 const isOn = (v) => v === 'on' || v === true;
 const isTestEnv = () =>
@@ -81,7 +82,7 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null, bundl
     if (!compiled) return '';
     const cfgJson = serializeJsonForEval(cfgSlice || {});
     const syncStmt = invokeSync ? `if (api && typeof api.sync === 'function') api.sync(${cfgJson});` : '';
-    return `(() => {
+    return tagChannelExpressionHash(`(() => {
   try {
     ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     const targetHash = ${JSON.stringify(compiled.codeHash)};
@@ -104,7 +105,7 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null, bundl
   } catch (err) {
     return { ok: false, status: 'error', channel: '${channelId}', error: String(err && err.message || err).slice(0, 300), stack: String(err && err.stack || '').slice(0, 600) };
   }
-})()`;
+})()`, compiled.codeHash);
   }
 
   function shouldEnableWbStream(config = null) {

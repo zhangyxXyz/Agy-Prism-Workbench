@@ -198,19 +198,18 @@ function createBundleCache({
 
     const resolvedCachePath = path.resolve(cachePath);
     stats.lastCachePath = resolvedCachePath;
-    const curSelfStatSig = io.getSelfStatSigSync();
+    const hasExplicitShardOpt = Boolean(opts && typeof opts.sharded === 'boolean');
     if (
       curMem &&
       curMem.sig === sig &&
       curMem.codeHash &&
-      curSelfStatSig &&
-      curMem.selfStatSig === curSelfStatSig &&
       curMem.cachedPaths &&
       curMem.cachedPaths.has(resolvedCachePath) &&
-      io.hasChannelCacheFileSync(resolvedCachePath, channelName, opts)
+      (!hasExplicitShardOpt || Boolean(opts.sharded) === (curMem.cacheMode === 'sharded'))
     ) {
       return curMem;
     }
+    const cacheMode = isShardedCachePath(resolvedCachePath, opts) ? 'sharded' : 'single';
     let computedSourceHash = '';
     const ensureSourceHash = () => {
       if (!computedSourceHash) {
@@ -232,7 +231,6 @@ function createBundleCache({
         curMem.cachedPaths &&
         curMem.cachedPaths.has(resolvedCachePath)
       ) {
-        curMem.selfStatSig = curSelfStatSig;
         return curMem;
       }
       stats.channelDiskHits += 1;
@@ -245,7 +243,7 @@ function createBundleCache({
           ? curMem.cachedPaths
           : new Set();
       cachedPaths.add(resolvedCachePath);
-      const nextMem = { ...restored, sig, sourceHash: hitSourceHash, selfStatSig: curSelfStatSig, cachedPaths };
+      const nextMem = { ...restored, sig, sourceHash: hitSourceHash, cacheMode, cachedPaths };
       updateMem(nextMem);
       return nextMem;
     }
@@ -262,7 +260,7 @@ function createBundleCache({
 
     stats.channelDiskMisses += 1;
     let assets;
-    if (curMem && curMem.sourceHash === sourceHash && curMem.codeHash) {
+    if (curMem && curMem.sig === sig && curMem.codeHash && (!curMem.sourceHash || curMem.sourceHash === sourceHash)) {
       assets = curMem;
     } else {
       stats.channelCompileRuns += 1;
@@ -272,7 +270,7 @@ function createBundleCache({
     const statMeta = io.getChannelSourceStatsMeta(channelName, fileEntries, extraTag, sourceHash);
     const record = statMeta ? { ...baseRecord, ...statMeta } : baseRecord;
     const cachedPaths =
-      curMem && curMem.sourceHash === sourceHash && curMem.cachedPaths
+      curMem && curMem.cacheMode === cacheMode && curMem.sourceHash === sourceHash && curMem.cachedPaths
         ? curMem.cachedPaths
         : new Set();
     if (deferCacheWrite) {
@@ -280,7 +278,7 @@ function createBundleCache({
     } else if (persistChannelsOnlySync(resolvedCachePath, { [channelName]: record }, opts)) {
       cachedPaths.add(resolvedCachePath);
     }
-    const nextMem = { ...assets, sig, sourceHash, selfStatSig: curSelfStatSig, cachedPaths };
+    const nextMem = { ...assets, sig, sourceHash, cacheMode, cachedPaths };
     updateMem(nextMem);
     return nextMem;
   }
@@ -703,6 +701,8 @@ function createBundleCache({
     resetBundleCacheStats,
     resolveChannelAssetsWithDiskCache,
     flushPendingBundleCache,
+    beginStatEpoch: io.beginStatEpoch,
+    endStatEpoch: io.endStatEpoch,
     resolveCurrentBundleCodeHash,
     buildInjectExpression,
   };

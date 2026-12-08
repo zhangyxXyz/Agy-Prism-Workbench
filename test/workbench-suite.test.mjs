@@ -91,12 +91,12 @@ test('Stage 2: 4-slot font CSS, VS Code paste strip, CJK optical height scale & 
   }
 });
 
-test('Stages 3-6: Ch30-Ch35 channels register in CHANNEL_REGISTRY and guarantee 0 B when off', () => {
+test('Stages 3-6: Ch100-Ch105 channels register in CHANNEL_REGISTRY and guarantee 0 B when off', () => {
   const ids = ['wbStream', 'wbSidebarFooter', 'wbOverview', 'wbWorkspace', 'wbSettingsUi', 'wbChat'];
   for (const id of ids) {
     const ch = cdp.findChannel(id);
     assert.ok(ch, `Channel ${id} must be registered`);
-    assert.ok(ch.channelNumber >= 30, `Channel ${id} must use slot >= 30`);
+    assert.ok(ch.channelNumber >= 100, `Channel ${id} must use high slot >= 100`);
     assert.ok(ch.teardown.length > 0, `Channel ${id} must have teardown`);
   }
 

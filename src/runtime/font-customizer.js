@@ -119,38 +119,44 @@
     return sanitizeFontFamilyInput(codeFontCustom, 'code');
   }
 
+  const VALID_UI_FONT_SIZES = new Set(['12px', '14px', '16px']);
+
   function buildCustomFontsCss(cfg) {
     const conf = cfg && typeof cfg === 'object' ? cfg : {};
     const chatStack = resolveChatFontStack(conf.chatFont, conf.chatFontCustom);
     const codeStack = resolveCodeFontStack(conf.codeFont, conf.codeFontCustom);
-    if (!chatStack && !codeStack) return '';
+    const uiSize = typeof conf.uiFontSize === 'string' && VALID_UI_FONT_SIZES.has(conf.uiFontSize.trim()) ? conf.uiFontSize.trim() : '';
+    if (!chatStack && !codeStack && !uiSize) return '';
 
+    const H = 'html[data-ag-cs-style]';
+    const RESP = '[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-markdown-root],.prose,.markdown,article,.ag-prism-thought-body';
+    const CODE = ':is(pre,code,.code-block,.code-line,.monaco-editor .view-lines)';
+    const CODE_FONT = ':is(pre,code,.code-block,.code-line,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor .cm-content,.cm-editor .cm-line,table.font-mono td,.font-mono table td)';
+    const MONO = ':is(pre,code,.code-block,.code-line,kbd,samp,.font-mono,table.font-mono td,.font-mono table td,[data-lexical-editor="true"] code,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor,.cm-editor .cm-content,.cm-editor .cm-line,[data-testid="background-task-command"],.ag-prism-thought-code,.ag-prism-thought-pre)';
     const rules = [];
+    if (uiSize) {
+      rules.push(
+        `${H}{--ag-ui-font-size:${uiSize}}`,
+        `${H} .theme-standalone{--text-base:${uiSize};font-size:var(--text-base)!important}`,
+        `${H} :is(.agy-shell,.agy-inset-shell,[data-testid="conversation-view"],[data-testid="agent-input-box"],[data-testid="ag-prism-dock-host"]){--ag-ui-font-size:${uiSize};--text-base:${uiSize};font-size:${uiSize}}`,
+        `${H} ${CODE}{font-size:revert}`
+      );
+    }
     if (chatStack) {
       // 精准作用域：会话消息正文、右侧文件/Markdown 预览与输入框，绝不污染图标字体与终端且保护代码块
       rules.push(
-        `html[data-ag-cs-style] :is([data-testid="conversation-view"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-markdown-root],.prose,.markdown,article,[data-testid="aux-pane-split"] :is([data-markdown-root],.prose,.markdown,article,.select-text),.ag-prism-thought-body,.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatStack} !important;--default-font-family:${chatStack} !important;--sdk-font-family:${chatStack} !important;font-family:${chatStack} !important;}`
-      );
-      rules.push(
-        `html[data-ag-cs-style] :is([data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-markdown-root],.prose,.markdown,article,.ag-prism-thought-body) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatStack} !important;}`
-      );
-      rules.push(
-        `html[data-ag-cs-style] :is(pre,code,.code-block,.code-line,kbd,samp,.font-mono,table.font-mono td,.font-mono table td,[data-lexical-editor="true"] code,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor,.cm-editor .cm-content,.cm-editor .cm-line,[data-testid="background-task-command"],.ag-prism-thought-code,.ag-prism-thought-pre){font-family:var(--ag-cs-mono-stack) !important;}`
-      );
-      rules.push(
-        `html[data-ag-cs-style] :is(pre,code,.code-block,.code-line,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor .cm-content,.cm-editor .cm-line,table.font-mono td,.font-mono table td) :is(span,div){font-family:inherit !important;}`
+        `${H} :is([data-testid="conversation-view"],${RESP},[data-testid="aux-pane-split"] :is([data-markdown-root],.prose,.markdown,article,.select-text),.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatStack} !important;--default-font-family:${chatStack} !important;--sdk-font-family:${chatStack} !important;font-family:${chatStack} !important;}`,
+        `${H} :is(${RESP}) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatStack} !important;}`,
+        `${H} ${MONO}{font-family:var(--ag-cs-mono-stack) !important;}`,
+        `${H} ${CODE_FONT} :is(span,div){font-family:inherit !important;}`
       );
     }
     if (codeStack) {
       // 代码自定义字体：覆盖宿主 body[data-agy-font] 等宽变量与 Review Diff / 文件编辑器，与 codeLigatures（--_fvl / --_ffs）协同
       rules.push(
-        `html[data-ag-cs-style][data-ag-cs-code-font="custom"],html[data-ag-cs-style][data-ag-cs-code-font="custom"] :is(body,body[data-agy-theme],body[data-agy-font],[data-testid="aux-pane-split"],.pdf-sdk-root){--ag-cs-mono-stack:${codeStack};--font-mono:${codeStack} !important;--default-mono-font-family:${codeStack} !important;--editor-font-family:${codeStack} !important;--vscode-editor-font-family:${codeStack} !important;--sdk-font-family-mono:${codeStack} !important;}`
-      );
-      rules.push(
-        `html[data-ag-cs-style][data-ag-cs-code-font="custom"] :is(pre,code,.code-block,.code-line,kbd,samp,.font-mono,table.font-mono td,.font-mono table td,[data-lexical-editor="true"] code,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor,.cm-editor .cm-content,.cm-editor .cm-line,[data-testid="background-task-command"],.ag-prism-thought-code,.ag-prism-thought-pre){font-family:${codeStack} !important;font-variant-ligatures:var(--_fvl) !important;font-feature-settings:var(--_ffs) !important;}`
-      );
-      rules.push(
-        `html[data-ag-cs-style][data-ag-cs-code-font="custom"] :is(pre,code,.code-block,.code-line,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor .cm-content,.cm-editor .cm-line,table.font-mono td,.font-mono table td) :is(span,div){font-family:inherit !important;}`
+        `${H}[data-ag-cs-code-font="custom"],${H}[data-ag-cs-code-font="custom"] :is(body,body[data-agy-theme],body[data-agy-font],[data-testid="aux-pane-split"],.pdf-sdk-root){--ag-cs-mono-stack:${codeStack};--font-mono:${codeStack} !important;--default-mono-font-family:${codeStack} !important;--editor-font-family:${codeStack} !important;--vscode-editor-font-family:${codeStack} !important;--sdk-font-family-mono:${codeStack} !important;}`,
+        `${H}[data-ag-cs-code-font="custom"] ${MONO}{font-family:${codeStack} !important;font-variant-ligatures:var(--_fvl) !important;font-feature-settings:var(--_ffs) !important;}`,
+        `${H}[data-ag-cs-code-font="custom"] ${CODE_FONT} :is(span,div){font-family:inherit !important;}`
       );
     }
     return rules.join('\n');
