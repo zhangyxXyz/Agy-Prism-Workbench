@@ -12,6 +12,7 @@
   'use strict';
 
   const PULSE_CRAFT_STYLE_ID = 'ag-prism-wb-pulse-craft-css';
+  const DOCK_STYLE_ID = 'ag-prism-wb-dock-style-css';
   const CRAFT_LIGHT = 'html[data-ag-cs-style][data-ag-wb-style="craft"][data-ag-cs-theme="light"]';
 
   const CRAFT_LIGHT_CSS = [
@@ -75,5 +76,52 @@
     } catch {}
   }
 
-  return { PULSE_CRAFT_STYLE_ID, CRAFT_LIGHT_CSS, PULSE_CRAFT_SHADOW_CSS, syncPulseCraftStyle };
+  const DOCK_CRAFT_SHADOW_CSS = [
+    ':host(:not([data-theme="light"])){--rail-bg:#191918!important;--dock-bg:rgba(33,33,32,.95)!important;--dock-solid:#212120!important;--group-bg:#2A2A28!important;--group-hover:#2F2F2C!important;--recessed:#232321!important;--recessed-focus:#1F1F1D!important;--ink-primary:#ECECEA!important;--ink-secondary:#B8B7B2!important;--ink-muted:#8E8D88!important;--seg-active-bg:#363633!important;--seg-active-ink:#ECECEA!important;--seg-active-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 1px 2px rgba(0,0,0,.30)!important;--hairline:rgba(255,255,255,.09)!important;--hairline-strong:rgba(255,255,255,.16)!important;--dock-shadow:0 20px 56px rgba(0,0,0,.48),-1px 0 0 rgba(255,255,255,.08)!important;--prism-top-sheen:linear-gradient(90deg,transparent 8%,rgba(255,255,255,.18) 50%,transparent 92%)!important;--sheen-opacity:.22!important;}',
+    ':host(:not([data-theme="light"])[data-accent="follow"]){--accent:#6CA6F0!important;--accent-soft:rgba(108,166,240,.15)!important;--accent-edge:rgba(108,166,240,.55)!important;--ink-on-accent:#141413!important;--prism-blade:#6CA6F0!important;--prism-blade-glow:rgba(108,166,240,.30)!important;}',
+    ':host(:not([data-theme="light"])) .prism-dock[data-active-tab="wallpaper"]{--dock-bg:rgba(28,28,26,.96)!important;--dock-solid:#1C1C1A!important;--group-bg:#252523!important;--recessed:#1E1E1C!important;}',
+    ':host([data-theme="light"]){--rail-bg:#E4E1D9!important;--dock-bg:rgba(236,234,228,.96)!important;--dock-solid:#ECEAE4!important;--group-bg:#F5F3EE!important;--group-hover:#EDEAE3!important;--recessed:#E5E2DA!important;--recessed-focus:#E0DDD4!important;--ink-primary:#1E1D1A!important;--ink-secondary:#4A4741!important;--ink-muted:#6E6A62!important;--seg-active-bg:#F5F3EE!important;--seg-active-ink:#1E1D1A!important;--seg-active-shadow:0 1px 2px rgba(28,25,21,.08),0 0 0 1px rgba(36,32,26,.09),inset 0 1px 0 rgba(255,255,255,.75)!important;--hairline:rgba(36,32,26,.11)!important;--hairline-strong:rgba(36,32,26,.17)!important;--dock-shadow:0 18px 48px rgba(28,25,21,.14),-1px 0 0 rgba(36,32,26,.10)!important;--prism-top-sheen:linear-gradient(90deg,transparent 8%,rgba(40,100,180,.30) 50%,transparent 92%)!important;--sheen-opacity:.32!important;}',
+    ':host([data-theme="light"][data-accent="follow"]){--accent:#2864B4!important;--accent-soft:rgba(40,100,180,.12)!important;--accent-edge:rgba(40,100,180,.60)!important;--ink-on-accent:#FAF9F5!important;--prism-blade:#2864B4!important;--prism-blade-glow:rgba(40,100,180,.26)!important;}',
+    ':host([data-theme="light"]) .prism-dock[data-active-tab="wallpaper"]{--dock-bg:rgba(230,227,219,.96)!important;--dock-solid:#E6E3DB!important;--group-bg:#F2EFE8!important;--recessed:#DDDAD1!important;}',
+  ].join('\n');
+
+  const DOCK_CYBER_SHADOW_CSS = [
+    ':host(:not([data-theme="light"])){--rail-bg:#0D111A!important;--dock-bg:rgba(16,21,33,.93)!important;--dock-solid:#101521!important;--group-bg:rgba(25,33,50,.90)!important;--group-hover:rgba(33,43,66,.94)!important;--recessed:#121826!important;--recessed-focus:#0C101B!important;--hairline:rgba(148,184,255,.11)!important;--hairline-strong:rgba(148,184,255,.20)!important;--dock-shadow:0 24px 64px rgba(2,6,18,.68),-1px 0 0 rgba(102,157,246,.18)!important;--prism-top-sheen:linear-gradient(90deg,transparent 4%,rgba(102,157,246,.82) 32%,rgba(167,139,250,.88) 64%,transparent 96%)!important;--sheen-opacity:.52!important;}',
+    ':host(:not([data-theme="light"])[data-accent="follow"]){--accent:#669DF6!important;--accent-soft:rgba(102,157,246,.18)!important;--accent-edge:rgba(139,92,246,.72)!important;--ink-on-accent:#0B101B!important;--prism-blade:linear-gradient(180deg,#93C5FD 0%,#669DF6 48%,#A78BFA 100%)!important;--prism-blade-glow:rgba(102,157,246,.62)!important;}',
+    ':host([data-theme="light"]){--rail-bg:#EAF0FA!important;--dock-bg:rgba(242,246,253,.94)!important;--dock-solid:#F2F6FD!important;--group-bg:rgba(255,255,255,.95)!important;--group-hover:#F4F8FF!important;--recessed:#E7EEF9!important;--recessed-focus:#DDE7F7!important;--hairline:rgba(37,99,235,.12)!important;--hairline-strong:rgba(37,99,235,.22)!important;--dock-shadow:0 20px 54px rgba(15,23,42,.15),-1px 0 0 rgba(37,99,235,.14)!important;}',
+    ':host([data-theme="light"][data-accent="follow"]){--accent:#2563EB!important;--accent-soft:rgba(37,99,235,.13)!important;--accent-edge:rgba(124,58,237,.74)!important;--ink-on-accent:#FFFFFF!important;--prism-blade:linear-gradient(180deg,#60A5FA 0%,#2563EB 48%,#7C3AED 100%)!important;--prism-blade-glow:rgba(37,99,235,.48)!important;}',
+  ].join('\n');
+
+  function syncDockStyle(doc, styleMode) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    try {
+      const mode = styleMode === 'craft' || styleMode === 'cyber' ? styleMode : '';
+      const css = mode === 'craft' ? DOCK_CRAFT_SHADOW_CSS : mode === 'cyber' ? DOCK_CYBER_SHADOW_CSS : '';
+      const hosts = doc.querySelectorAll('[data-testid="ag-prism-dock-host"]');
+      for (let i = 0; i < hosts.length; i++) {
+        const host = hosts[i];
+        const sr = host?.shadowRoot;
+        if (mode) host?.setAttribute?.('data-wb-style', mode);
+        else host?.removeAttribute?.('data-wb-style');
+        if (!sr) continue;
+        let st = sr.getElementById ? sr.getElementById(DOCK_STYLE_ID) : sr.querySelector(`#${DOCK_STYLE_ID}`);
+        if (!css) {
+          if (st) try { st.remove(); } catch {}
+          continue;
+        }
+        if (!st) {
+          st = doc.createElement('style');
+          st.id = DOCK_STYLE_ID;
+          st.setAttribute('data-ag-prism-owned', '1');
+          st.textContent = css;
+          sr.appendChild(st);
+        } else {
+          if (st.textContent !== css) st.textContent = css;
+          if (sr.lastElementChild && sr.lastElementChild !== st) sr.appendChild(st);
+        }
+      }
+    } catch {}
+  }
+
+  return { PULSE_CRAFT_STYLE_ID, DOCK_STYLE_ID, CRAFT_LIGHT_CSS, PULSE_CRAFT_SHADOW_CSS, DOCK_CRAFT_SHADOW_CSS, DOCK_CYBER_SHADOW_CSS, syncPulseCraftStyle, syncDockStyle };
 });

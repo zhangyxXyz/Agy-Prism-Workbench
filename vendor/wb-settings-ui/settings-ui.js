@@ -45,9 +45,11 @@
   const pendingRpc = new Map();
   let suiteCfgCache = null;
   let hostIntegrationsCache = null;
+  let suiteCfgHydrating = null;
   let settingsMo = null;
   let settingsBusUnsub = null;
   let settingsMoTimer = null;
+  const DOCK_SLOT_IDS = Object.freeze(['wb-style-mode', 'wb-typo-ext', 'wb-workbench-suite']);
 
   function ensureStyle(doc) {
     if (!doc || !doc.head) return;
@@ -102,6 +104,33 @@
     if (res && res.ok && res.config) suiteCfgCache = res.config;
     if (doc && G.__agPrismWbStreamCss?.ensureStyle) {
       G.__agPrismWbStreamCss.ensureStyle(doc, suiteCfgCache);
+    }
+    if (doc && patch && Object.prototype.hasOwnProperty.call(patch, 'workbenchStyleMode')) {
+      const sm = patch.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
+      try { doc.documentElement?.setAttribute?.('data-ag-wb-style', sm); } catch {}
+      G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, sm === 'craft');
+      G.__agPrismWbStreamCss?.syncDockStyle?.(doc, sm);
+    }
+  }
+
+  function ensureSuiteCfgHydrated(onDone) {
+    if (suiteCfgCache) return;
+    if (!suiteCfgHydrating) {
+      suiteCfgHydrating = callWbRpc('suite-get-config', {}).then((res) => {
+        if (res && res.ok) {
+          if (res.config) suiteCfgCache = res.config;
+          if (res.host) hostIntegrationsCache = res.host;
+          const doc = typeof document !== 'undefined' ? document : null;
+          if (doc && suiteCfgCache) {
+            const sm = suiteCfgCache.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
+            G.__agPrismWbStreamCss?.syncDockStyle?.(doc, sm);
+          }
+        }
+        return res;
+      }).finally(() => { suiteCfgHydrating = null; });
+    }
+    if (typeof onDone === 'function') {
+      suiteCfgHydrating.then((res) => { if (res && res.ok) onDone(); }).catch(() => {});
     }
   }
 
@@ -528,10 +557,237 @@
     tryAutoMountOnOpenSettings();
   }
 
+  function resolveDockKit(ctx) {
+    return ctx?.uiKit || (typeof window !== 'undefined' && window.__agPrismDockUiKit) || G.__agPrismDockUiKit || null;
+  }
+
+  function resolveDockLang(ctx, doc) {
+    return ctx?.lang || ctx?.state?.lang || doc?.documentElement?.getAttribute?.('data-ag-cs-lang') || 'zh-CN';
+  }
+
+  function buildDockStyleRow(kit, ctx, doc, lang, onUpdated) {
+    const curStyle = readVal('workbenchStyleMode', doc?.documentElement?.getAttribute?.('data-ag-wb-style') || 'craft') === 'cyber' ? 'cyber' : 'craft';
+    return kit.segmentRow(ctx, {
+      key: 'workbenchStyleMode',
+      title: t(lang, '\u89c6\u89c9\u98ce\u683c\u6a21\u5f0f', 'Visual Style Mode'),
+      desc: t(lang, 'Craft\uff1a\u6c89\u7a33\u6696\u77f3\u58a8/\u6696\u77f3\u7eb8\u3001\u53bb\u5f69\u8679\u5149\u6655\u4e0e\u6e05\u723d\u6392\u7248\uff1bCyber\uff1a\u68f1\u955c\u9713\u8679\u5149\u5203\u4e0e\u8d5b\u535a\u8d28\u611f', 'Craft: calm warm-graphite/stone palette & clean typography; Cyber: Prism neon blade & cyber accents'),
+      value: curStyle,
+      defaultValue: 'craft',
+      reset: false,
+      options: [['craft', 'Craft'], ['cyber', 'Cyber']],
+      onChange: async (val) => {
+        await saveSuitePatch({ workbenchStyleMode: val }, doc);
+        if (typeof onUpdated === 'function') onUpdated();
+      },
+    });
+  }
+
+  function renderDockStyleSlot(container, ctx) {
+    const kit = resolveDockKit(ctx);
+    const doc = ctx?.doc || (typeof document !== 'undefined' ? document : null);
+    if (!container || !kit || !doc) return;
+    const lang = resolveDockLang(ctx, doc);
+    const paint = () => {
+      kit.clr(container);
+      const row = buildDockStyleRow(kit, ctx, doc, lang, paint);
+      if (row) container.appendChild(row);
+    };
+    paint();
+    ensureSuiteCfgHydrated(() => { if (container.isConnected !== false) paint(); });
+  }
+
+  function renderDockTypoSlot(container, ctx) {
+    const kit = resolveDockKit(ctx);
+    const doc = ctx?.doc || (typeof document !== 'undefined' ? document : null);
+    if (!container || !kit || !doc) return;
+    const lang = resolveDockLang(ctx, doc);
+    const paint = () => {
+      kit.clr(container);
+      const curScale = String(readVal('cjkFontScale', '100'));
+      container.appendChild(kit.segmentRow(ctx, {
+        key: 'cjkFontScale',
+        title: t(lang, '\u4e2d\u6587\u5b57\u4f53\u5b57\u9ad8\u6821\u51c6', 'CJK Optical Font Scale'),
+        desc: t(lang, '\u8c03\u6574\u6c49\u5b57\u4e0e\u897f\u6587\u89c6\u89c9\u5b57\u9ad8\u6bd4\u4f8b', 'Adjust CJK glyph height relative to Latin text'),
+        value: curScale,
+        defaultValue: '100',
+        reset: false,
+        options: [['94.5', '94.5%'], ['95', '95%'], ['100', '100%']],
+        onChange: async (val) => { await saveSuitePatch({ cjkFontScale: val }, doc); paint(); },
+      }));
+
+      const curWeight = String(readVal('baseFontWeight', 'default'));
+      container.appendChild(kit.segmentRow(ctx, {
+        key: 'baseFontWeight',
+        title: t(lang, '\u57fa\u7840\u5b57\u91cd\u8865\u507f', 'Base Font Weight'),
+        desc: t(lang, '\u9002\u5f53\u63d0\u9ad8\u6b63\u6587\u57fa\u7840\u5b57\u91cd\uff0c\u6539\u5584\u7ec6\u4f53\u5b57\u5e93\u5728 400 \u5b57\u91cd\u4e0b\u504f\u7ec6\u53d1\u865a', 'Boost base body font weight on thin or light typefaces'),
+        value: curWeight,
+        defaultValue: 'default',
+        reset: false,
+        options: [
+          ['default', t(lang, '\u9ed8\u8ba4 (400)', 'Default (400)')],
+          ['450', t(lang, '\u9002\u4e2d (450)', 'Medium (450)')],
+          ['500', t(lang, '\u6e05\u6670 (500)', 'Crisp (500)')],
+        ],
+        onChange: async (val) => { await saveSuitePatch({ baseFontWeight: val }, doc); paint(); },
+      }));
+
+      const ovInp = kit.mk(ctx, 'input', {
+        type: 'text',
+        class: 'prism-input is-full',
+        value: String(readVal('overviewFontCustom', '') || ''),
+        placeholder: "'Inter', 'PingFang SC', 'Microsoft YaHei UI'",
+        maxlength: '160',
+        autocomplete: 'off',
+        spellcheck: 'false',
+        'data-testid': 'prism-dock-overviewFontCustom-input',
+      });
+      const commitOv = () => saveSuitePatch({ overviewFontCustom: String(ovInp.value || '').trim().slice(0, 160) }, doc);
+      ovInp.addEventListener('change', commitOv);
+      ovInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitOv(); ovInp.blur?.(); } });
+      const clrBtn = kit.mk(ctx, 'button', {
+        type: 'button',
+        class: 'btn-subtle',
+        text: t(lang, '\u6e05\u7a7a', 'Clear'),
+        on: { click: () => { ovInp.value = ''; commitOv(); } },
+      });
+      container.appendChild(kit.mk(ctx, 'div', {
+        class: 'ctrl-row is-stacked',
+        'data-prism-control': 'overviewFontCustom',
+        'data-testid': 'prism-dock-ctrl-overviewFontCustom',
+      }, [
+        kit.mk(ctx, 'div', { class: 'ctrl-label-wrap' }, [
+          kit.mk(ctx, 'div', { class: 'ctrl-label-line' }, [kit.mk(ctx, 'span', { class: 'ctrl-label', text: t(lang, '\u53f3\u4fa7\u6982\u89c8\u9762\u677f\u5b57\u4f53', 'Overview Panel Font') })]),
+          kit.mk(ctx, 'div', { class: 'ctrl-desc', text: t(lang, '\u7559\u7a7a\u7ee7\u627f\u5168\u5c40 UI \u5b57\u4f53', 'Blank inherits Global UI Font') }),
+        ]),
+        kit.mk(ctx, 'div', { style: 'display:flex;gap:6px;width:100%' }, [ovInp, clrBtn]),
+      ]));
+    };
+    paint();
+    ensureSuiteCfgHydrated(() => { if (container.isConnected !== false) paint(); });
+  }
+
+  function renderDockWorkbenchSlot(container, ctx) {
+    const kit = resolveDockKit(ctx);
+    const doc = ctx?.doc || (typeof document !== 'undefined' ? document : null);
+    if (!container || !kit || !doc) return;
+    const lang = resolveDockLang(ctx, doc);
+    const paint = () => {
+      kit.clr(container);
+      const rows = [buildDockStyleRow(kit, ctx, doc, lang, paint)];
+
+      for (const [key, zhTitle, enTitle, zhDesc, enDesc, rpcAction] of WORKBENCH_ITEMS) {
+        let curOn = readVal(key, 'off') === 'on' || readVal(key, false) === true;
+        if (rpcAction === 'rules-toggle' && hostIntegrationsCache?.agentsRule) curOn = Boolean(hostIntegrationsCache.agentsRule.installed);
+        if (rpcAction === 'step-unlock-toggle' && hostIntegrationsCache?.stepUnlock) curOn = Boolean(hostIntegrationsCache.stepUnlock.unlocked);
+        if (rpcAction === 'cli-statusline-toggle' && hostIntegrationsCache?.cliStatusline) curOn = Boolean(hostIntegrationsCache.cliStatusline.installed);
+
+        rows.push(kit.toggleRow(ctx, {
+          key,
+          prismKey: key,
+          title: t(lang, zhTitle, enTitle),
+          desc: t(lang, zhDesc, enDesc),
+          checked: curOn,
+          reset: false,
+          onChange: async (nextOn) => {
+            const patch = { [key]: nextOn ? 'on' : 'off' };
+            if (key === 'wbTurnEndFold' && nextOn) patch.wbStepUnfold = 'off';
+            if (key === 'wbStepUnfold' && nextOn) patch.wbTurnEndFold = 'off';
+            await saveSuitePatch(patch, doc);
+            if (rpcAction) {
+              await callWbRpc(rpcAction, { enabled: nextOn });
+              const st = await callWbRpc('rules-status', {});
+              if (st && st.ok) hostIntegrationsCache = st;
+            }
+            paint();
+          },
+        }));
+      }
+
+      const curW = Number(readVal('wbChatWidth', 0)) || 0;
+      const wInp = kit.mk(ctx, 'input', {
+        type: 'number',
+        class: 'prism-input',
+        style: 'width:92px',
+        min: '0',
+        max: '1440',
+        step: '16',
+        value: curW > 0 ? String(curW) : '',
+        placeholder: '768',
+        'data-testid': 'prism-dock-wbChatWidth-input',
+      });
+      wInp.addEventListener('change', () => {
+        const raw = parseInt(wInp.value, 10);
+        const clamped = Number.isFinite(raw) && raw > 0 ? Math.max(560, Math.min(1440, raw)) : 0;
+        wInp.value = clamped > 0 ? String(clamped) : '';
+        saveSuitePatch({ wbChatWidth: clamped }, doc);
+      });
+      const wClr = kit.mk(ctx, 'button', {
+        type: 'button',
+        class: 'btn-subtle',
+        text: t(lang, '\u9ed8\u8ba4', 'Reset'),
+        on: { click: () => { wInp.value = ''; saveSuitePatch({ wbChatWidth: 0 }, doc); } },
+      });
+      rows.push(kit.mk(ctx, 'div', {
+        class: 'ctrl-row',
+        'data-prism-control': 'wbChatWidth',
+        'data-testid': 'prism-dock-ctrl-wbChatWidth',
+      }, [
+        kit.mk(ctx, 'div', { class: 'ctrl-label-wrap' }, [
+          kit.mk(ctx, 'div', { class: 'ctrl-label-line' }, [kit.mk(ctx, 'span', { class: 'ctrl-label', text: t(lang, '\u5bf9\u8bdd\u5217\u5bbd (px)', 'Chat Column Width (px)') })]),
+          kit.mk(ctx, 'div', { class: 'ctrl-desc', text: t(lang, '0 \u4e3a\u9ed8\u8ba4 768px\uff0c\u53ef\u8bbe 560-1440px', '0 uses default 768px; custom range 560-1440px') }),
+        ]),
+        kit.mk(ctx, 'div', { class: 'ctrl-action', style: 'display:flex;gap:6px;align-items:center' }, [wInp, wClr]),
+      ]));
+
+      container.appendChild(kit.section(ctx, {
+        id: 'wb-workbench-suite-card',
+        title: t(lang, '\u5de5\u4f5c\u53f0\u589e\u5f3a (Prism Workbench)', 'Prism Workbench'),
+        children: rows,
+      }));
+    };
+    paint();
+    ensureSuiteCfgHydrated(() => { if (container.isConnected !== false) paint(); });
+  }
+
+  function getSharedDockSlots() {
+    const win = typeof window !== 'undefined' ? window : null;
+    if (!Array.isArray(G.__agPrismDockSlots)) G.__agPrismDockSlots = [];
+    if (win && win !== G) {
+      if (Array.isArray(win.__agPrismDockSlots) && win.__agPrismDockSlots !== G.__agPrismDockSlots) {
+        G.__agPrismDockSlots = win.__agPrismDockSlots;
+      } else {
+        try { win.__agPrismDockSlots = G.__agPrismDockSlots; } catch {}
+      }
+    }
+    return G.__agPrismDockSlots;
+  }
+
+  function unregisterDockSlots() {
+    const slots = getSharedDockSlots();
+    for (let i = slots.length - 1; i >= 0; i--) {
+      if (DOCK_SLOT_IDS.includes(slots[i]?.id)) slots.splice(i, 1);
+    }
+  }
+
+  function registerDockSlots() {
+    unregisterDockSlots();
+    const slots = getSharedDockSlots();
+    slots.push(
+      { id: 'wb-style-mode', tab: 'appearance', section: 'appearance-theme', order: 20, render: renderDockStyleSlot },
+      { id: 'wb-typo-ext', tab: 'appearance', section: 'appearance-typo', order: 20, render: renderDockTypoSlot },
+      { id: 'wb-workbench-suite', tab: 'workspace', order: 80, render: renderDockWorkbenchSlot }
+    );
+    try {
+      const dk = (typeof window !== 'undefined' && window.__agPrismDock) || G.__agPrismDock;
+      if (dk && typeof dk.refresh === 'function' && dk.getState?.()?.open) dk.refresh();
+    } catch {}
+  }
+
   function dispose(docOverride) {
     if (settingsMoTimer) { clearTimeout(settingsMoTimer); settingsMoTimer = null; }
     if (settingsBusUnsub) { try { settingsBusUnsub(); } catch {} settingsBusUnsub = null; }
     if (settingsMo) { try { settingsMo.disconnect(); } catch {} settingsMo = null; }
+    unregisterDockSlots();
     pendingRpc.clear();
     const doc = docOverride || (typeof document !== 'undefined' ? document : null);
     if (!doc) return;
@@ -539,11 +795,15 @@
     try { doc.querySelectorAll('[data-ag-wb-owned="1"]').forEach((n) => n.remove()); } catch {}
   }
 
+  registerDockSlots();
   startSettingsWatcher();
 
   return {
     STYLE_ID,
+    DOCK_SLOT_IDS,
     sync,
+    registerDockSlots,
+    unregisterDockSlots,
     dispose,
     receiveRpcResponse,
     callWbRpc,

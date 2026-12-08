@@ -17,6 +17,7 @@
     || (typeof window !== 'undefined' && window.__agPrismWbCraftThemeCss)
     || (typeof require === 'function' ? (() => { try { return require('./craft-theme-css.js'); } catch { return null; } })() : null);
   const PULSE_CRAFT_STYLE_ID = craftThemeMod?.PULSE_CRAFT_STYLE_ID || 'ag-prism-wb-pulse-craft-css';
+  const DOCK_STYLE_ID = craftThemeMod?.DOCK_STYLE_ID || 'ag-prism-wb-dock-style-css';
   const PULSE_CRAFT_SHADOW_CSS = craftThemeMod?.PULSE_CRAFT_SHADOW_CSS || '';
   const DANGEROUS_FONT_RE = /[;{}()\\<>`$\r\n\0\x01-\x1f\x7f]|url\s*\(|expression\s*\(|@import|@charset|@font-face|javascript:|data:/i;
   const SAFE_FONT_RE = /^[\p{L}\p{N} ._-]+$/u;
@@ -414,11 +415,16 @@
     craftThemeMod?.syncPulseCraftStyle?.(doc, enabled);
   }
 
+  function syncDockStyle(doc, styleMode) {
+    craftThemeMod?.syncDockStyle?.(doc, styleMode);
+  }
+
   function removeStyle(doc) {
     try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch {}
     try { doc?.getElementById?.(FONT_STYLE_ID)?.remove?.(); } catch {}
     syncPulseCraftStyle(doc, false);
+    syncDockStyle(doc, '');
   }
 
-  return { STYLE_ID, FONT_STYLE_ID, PULSE_CRAFT_STYLE_ID, STREAM_CSS: getStreamCss(), PULSE_CRAFT_SHADOW_CSS, sanitizeFontStack, buildWorkbenchFontsCss, ensureStyle, syncPulseCraftStyle, removeStyle };
+  return { STYLE_ID, FONT_STYLE_ID, PULSE_CRAFT_STYLE_ID, DOCK_STYLE_ID, STREAM_CSS: getStreamCss(), PULSE_CRAFT_SHADOW_CSS, sanitizeFontStack, buildWorkbenchFontsCss, ensureStyle, syncPulseCraftStyle, syncDockStyle, removeStyle };
 });

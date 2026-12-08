@@ -1249,3 +1249,95 @@ test('P0/P1 Performance Guards: zero idle 19Hz chat mutation loop, zero universa
   assert.match(wsSrc, /ag-cs-inline-edit-ta no-focus-ring/, 'inline edit textarea must carry no-focus-ring to suppress host focus-visible blue border');
   assert.match(wsSrc, /textarea\.ag-cs-inline-edit-ta:focus-visible:not\(#_\).*outline:none !important;.*--tw-ring-shadow:0 0 #0000 !important;/, 'inline edit textarea must outrank host focus-visible ring rule');
 });
+
+test('Prism Dock integration: Craft/Cyber Shadow DOM skin and Workbench settings slots mount cleanly and dispose with 0 leaks', async () => {
+  const craftTheme = require('../vendor/wb-stream/craft-theme-css.js');
+  const wbSettingsUi = require('../vendor/wb-settings-ui/settings-ui.js');
+  const dockUiKit = require('../vendor/prism-dock/dock-ui-kit.js');
+  const { createSettingsMiniDom } = await import('./helpers/mini-dom.mjs');
+
+  // 1) Craft & Cyber Shadow DOM skin injection + cleanup on [data-testid="ag-prism-dock-host"]
+  const { doc } = createSettingsMiniDom();
+  const host = doc.createElement('div');
+  host.setAttribute('data-testid', 'ag-prism-dock-host');
+  const sr = doc.createElement('div');
+  host.shadowRoot = sr;
+  doc.body.appendChild(host);
+
+  craftTheme.syncDockStyle(doc, 'craft');
+  assert.equal(host.getAttribute('data-wb-style'), 'craft');
+  let styleEl = sr.querySelector(`#${craftTheme.DOCK_STYLE_ID}`);
+  assert.ok(styleEl, 'Craft style tag must inject into Prism Dock shadowRoot');
+  assert.ok(styleEl.textContent.includes('--dock-solid:#212120!important'), 'Craft dark warm-graphite token must apply');
+  assert.ok(styleEl.textContent.includes('--dock-solid:#ECEAE4!important'), 'Craft light warm-stone token must apply');
+  assert.equal(/[^\x00-\x7f]/.test(styleEl.textContent), false, 'Dock Craft CSS must remain pure ASCII');
+
+  craftTheme.syncDockStyle(doc, 'cyber');
+  assert.equal(host.getAttribute('data-wb-style'), 'cyber');
+  styleEl = sr.querySelector(`#${craftTheme.DOCK_STYLE_ID}`);
+  assert.ok(styleEl.textContent.includes('--prism-blade:linear-gradient(180deg,#93C5FD'), 'Cyber spectral blade token must apply');
+  assert.equal(/[^\x00-\x7f]/.test(styleEl.textContent), false, 'Dock Cyber CSS must remain pure ASCII');
+
+  streamCss.removeStyle(doc);
+  assert.equal(host.getAttribute('data-wb-style'), null, 'removeStyle must clear data-wb-style');
+  assert.equal(sr.querySelector(`#${craftTheme.DOCK_STYLE_ID}`), null, 'removeStyle must remove Dock style tag');
+
+  // 2) Workbench settings slots register into __agPrismDockSlots and render native Dock UI Kit controls
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevBinding = globalThis.__agPrismWbCall;
+  const patches = [];
+  try {
+    globalThis.document = doc;
+    globalThis.window = globalThis;
+    globalThis.__agPrismWbCall = (raw) => {
+      const req = JSON.parse(raw);
+      if (req.action === 'suite-get-config') {
+        wbSettingsUi.receiveRpcResponse({ id: req.id, ok: true, config: { workbenchStyleMode: 'craft', wbChatMode: 'on', wbGridBg: 'on', cjkFontScale: '95', baseFontWeight: '450', wbChatWidth: 880 } });
+      } else if (req.action === 'suite-patch-config') {
+        patches.push(req.params.patch);
+        wbSettingsUi.receiveRpcResponse({ id: req.id, ok: true, config: { workbenchStyleMode: 'craft', ...req.params.patch } });
+      }
+    };
+
+    wbSettingsUi.registerDockSlots();
+    const slots = globalThis.__agPrismDockSlots || [];
+    const styleSlot = slots.find((s) => s?.id === 'wb-style-mode');
+    const typoSlot = slots.find((s) => s?.id === 'wb-typo-ext');
+    const wsSlot = slots.find((s) => s?.id === 'wb-workbench-suite');
+    assert.ok(styleSlot && styleSlot.tab === 'appearance' && styleSlot.section === 'appearance-theme');
+    assert.ok(typoSlot && typoSlot.tab === 'appearance' && typoSlot.section === 'appearance-typo');
+    assert.ok(wsSlot && wsSlot.tab === 'workspace' && !wsSlot.section);
+
+    const ctx = { doc, win: globalThis, lang: 'zh-CN', uiKit: dockUiKit, state: { lang: 'zh-CN', config: {} } };
+    const cStyle = doc.createElement('div');
+    styleSlot.render(cStyle, ctx);
+    assert.ok(cStyle.querySelector('[data-prism-control="workbenchStyleMode"]'), 'Appearance theme slot must render Craft/Cyber switcher even before mount');
+    const cyberBtn = cStyle.querySelector('[data-testid="prism-dock-workbenchStyleMode-cyber"]');
+    assert.ok(cyberBtn, 'Cyber button must render');
+    cyberBtn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(patches.some((p) => p.workbenchStyleMode === 'cyber'), 'Clicking Cyber in Prism Dock must persist workbenchStyleMode=cyber');
+
+    const cTypo = doc.createElement('div');
+    typoSlot.render(cTypo, ctx);
+    assert.ok(cTypo.querySelector('[data-prism-control="cjkFontScale"]'), 'Appearance typo slot must render cjkFontScale');
+    assert.ok(cTypo.querySelector('[data-prism-control="baseFontWeight"]'), 'Appearance typo slot must render baseFontWeight');
+    assert.ok(cTypo.querySelector('[data-testid="prism-dock-overviewFontCustom-input"]'), 'Appearance typo slot must render overviewFontCustom');
+
+    const cWs = doc.createElement('div');
+    wsSlot.render(cWs, ctx);
+    assert.ok(cWs.querySelector('[data-dock-section="wb-workbench-suite-card"]'), 'Workspace slot must render Workbench suite section card');
+    assert.ok(cWs.querySelector('[data-testid="prism-dock-wbChatMode-switch"]'), 'Workspace slot must include wbChatMode toggle');
+    assert.ok(cWs.querySelector('[data-testid="prism-dock-wbGridBg-switch"]'), 'Workspace slot must include wbGridBg toggle');
+    assert.ok(cWs.querySelector('[data-testid="prism-dock-wbChatWidth-input"]'), 'Workspace slot must include wbChatWidth numeric input');
+
+    wbSettingsUi.dispose(doc);
+    const remaining = (globalThis.__agPrismDockSlots || []).filter((s) => wbSettingsUi.DOCK_SLOT_IDS.includes(s?.id));
+    assert.equal(remaining.length, 0, 'dispose() must unregister all wb-* Prism Dock slots');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.__agPrismWbCall = prevBinding;
+  }
+});

@@ -84,6 +84,7 @@
     const styleMode = cfg?.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
     de.setAttribute('data-ag-wb-style', styleMode);
     G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, styleMode === 'craft');
+    G.__agPrismWbStreamCss?.syncDockStyle?.(doc, styleMode);
     if (isOn(cfg, 'wbGridBg', false)) de.setAttribute('data-ag-cs-wb-grid', '1');
     else de.removeAttribute('data-ag-cs-wb-grid');
 
@@ -660,7 +661,9 @@
     try {
       if (pulseCraftDirty) {
         pulseCraftDirty = false;
-        G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, activeCfg?.workbenchStyleMode !== 'cyber');
+        const sm = activeCfg?.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
+        G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, sm === 'craft');
+        G.__agPrismWbStreamCss?.syncDockStyle?.(doc, sm);
       }
       updateOverviewAvoidance(doc, false);
       syncStreamingBottomLock(doc);
@@ -724,7 +727,7 @@
           if (t === doc.body) pulseCraftDirty = true;
           break;
         }
-        if (t.id === 'ag-prism-pulse-bar' || t.id === 'ag-pulse-status-bar') {
+        if (t.id === 'ag-prism-pulse-bar' || t.id === 'ag-pulse-status-bar' || t.id === 'ag-prism-overlay-portal' || tid === 'ag-prism-dock-host') {
           pulseCraftDirty = true;
         }
       }
