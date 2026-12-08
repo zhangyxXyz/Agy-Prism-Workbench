@@ -36,6 +36,9 @@
   let dragState = null;
   let curOvInset = -1;
   let curOvExtra = -1;
+  let lastOvTarget = null;
+  let ovSettleRaf = 0;
+  let ovSettleTimer = null;
   let resizeBound = false;
   let scrollListenersBound = false;
   let userManualScrollUp = false;
@@ -56,6 +59,8 @@
   let ro = null;
   let roMainBody = null;
   let roOvPanel = null;
+  let roOvGutter = null;
+  let roMsgParent = null;
   let fileTipTimer = null;
   let fileTipAnchor = null;
   let fileTipAnchorTop = 0;
@@ -116,24 +121,49 @@
     return cachedMainBody;
   }
 
-  function syncResizeObservers(mainBody, ovPanel) {
+  function syncResizeObservers(mainBody, ovPanel, ovGutter, msgParent) {
     if (typeof ResizeObserver !== 'function') return;
     if (!ro) {
       ro = new ResizeObserver(() => {
-        ovLayoutDirty = true;
-        schedulePass();
+        scheduleOvSettle(getDoc());
       });
     }
-    if (roMainBody !== mainBody) {
-      if (roMainBody) try { ro.unobserve(roMainBody); } catch {}
-      roMainBody = mainBody || null;
-      if (roMainBody) try { ro.observe(roMainBody); } catch {}
+    const swap = (prev, next) => {
+      if (prev === next) return prev;
+      if (prev) try { ro.unobserve(prev); } catch {}
+      if (next) try { ro.observe(next); } catch {}
+      return next || null;
+    };
+    roMainBody = swap(roMainBody, mainBody || null);
+    roOvPanel = swap(roOvPanel, ovPanel || null);
+    roOvGutter = swap(roOvGutter, ovGutter || null);
+    roMsgParent = swap(roMsgParent, msgParent || null);
+  }
+
+  function scheduleOvSettle(doc) {
+    if (destroyed) return;
+    ovLayoutDirty = true;
+    const d = doc || getDoc();
+    if (!ovSettleRaf && typeof requestAnimationFrame === 'function') {
+      ovSettleRaf = requestAnimationFrame(() => {
+        ovSettleRaf = 0;
+        const curDoc = getDoc();
+        if (!destroyed && curDoc && !curDoc.hidden) {
+          ovLayoutDirty = true;
+          updateOverviewAvoidance(curDoc, true);
+        }
+      });
     }
-    if (roOvPanel !== ovPanel) {
-      if (roOvPanel) try { ro.unobserve(roOvPanel); } catch {}
-      roOvPanel = ovPanel || null;
-      if (roOvPanel) try { ro.observe(roOvPanel); } catch {}
-    }
+    if (ovSettleTimer) clearTimeout(ovSettleTimer);
+    ovSettleTimer = setTimeout(() => {
+      ovSettleTimer = null;
+      const curDoc = getDoc();
+      if (!destroyed && curDoc && !curDoc.hidden) {
+        ovLayoutDirty = true;
+        updateOverviewAvoidance(curDoc, true);
+      }
+    }, 320);
+    if (d && !passTimer) schedulePass();
   }
 
   function isScrollerAtBottom(sc) {
@@ -195,8 +225,7 @@
     if (btn) {
       const tid = btn.getAttribute('data-testid') || '';
       if (tid === 'toggle-overview-panel') {
-        ovLayoutDirty = true;
-        schedulePass();
+        scheduleOvSettle(getDoc());
         return;
       }
       if (tid === 'send-button') {
@@ -584,13 +613,28 @@
     dragState = null;
   }
 
+  function findVisibleOvPanel(doc) {
+    const panels = doc.querySelectorAll ? doc.querySelectorAll('[data-testid="overview-panel"]') : null;
+    if (!panels || !panels.length) return doc.querySelector('[data-testid="overview-panel"]');
+    for (let i = 0; i < panels.length; i++) {
+      const p = panels[i];
+      if (p && p.offsetWidth > 60) return p;
+    }
+    return panels[0] || null;
+  }
+
   function updateOverviewAvoidance(doc, force = false) {
     const mainBody = getMainBody(doc);
-    const ovPanel = doc.querySelector('[data-testid="overview-panel"]');
-    syncResizeObservers(mainBody, ovPanel);
+    const ovPanel = findVisibleOvPanel(doc);
+    const ovGutter = (ovPanel && ovPanel.closest?.('[data-testid="overview-panel-host-gutter"]'))
+      || doc.querySelector('[data-testid="overview-panel-host-gutter"]');
+    const msgCol = mainBody ? mainBody.querySelector('div.mx-auto[style*="--max-conversation-width"]') : null;
+    const msgParent = msgCol && msgCol.parentElement ? msgCol.parentElement : null;
+    syncResizeObservers(mainBody, ovPanel, ovGutter, msgParent);
     const toggleBtn = doc.querySelector('button[data-testid="toggle-overview-panel"]');
     const curPressed = toggleBtn ? String(toggleBtn.getAttribute('aria-pressed') || '') : '';
-    if (ovPanel !== lastOvPanelRef || curPressed !== lastTogglePressed) {
+    const target = mainBody || doc.documentElement;
+    if (ovPanel !== lastOvPanelRef || curPressed !== lastTogglePressed || target !== lastOvTarget) {
       lastOvPanelRef = ovPanel;
       lastTogglePressed = curPressed;
       ovLayoutDirty = true;
@@ -610,45 +654,52 @@
           const mbW = mainBody.clientWidth || mainBody.offsetWidth;
           const mbR = mainBody.getBoundingClientRect();
           const ovR = ovPanel.getBoundingClientRect();
-          const overlapping = ovR.left < mbR.right - 20 && ovR.right > mbR.left + 200;
+          const gutR = ovGutter ? ovGutter.getBoundingClientRect() : null;
+          const effW = gutR ? Math.min(ovR.width, gutR.width) : ovR.width;
+          const effLeft = gutR ? Math.max(ovR.left, gutR.left) : ovR.left;
+          const effRight = gutR ? Math.min(ovR.right, gutR.right) : ovR.right;
+          const overlapping = effW > 60 && effLeft < mbR.right - 20 && effRight > mbR.left + 200;
           if (overlapping && mbW > 480) {
-            rawInset = Math.max(0, Math.min(Math.round(mbW * 0.45), Math.round(ovPanel.offsetWidth) + 14));
+            rawInset = Math.max(0, Math.min(Math.round(mbW * 0.45), Math.round(effW) + 14));
             const conv = doc.querySelector('[data-testid="conversation-view"]');
-            const msgCol = mainBody.querySelector('div.mx-auto[style*="--max-conversation-width"]');
-            const parentPr = (msgCol && msgCol.parentElement && msgCol.parentElement !== conv)
-              ? Math.round(parseFloat(getComputedStyle(msgCol.parentElement).paddingRight) || 0)
+            const parentPr = (msgParent && msgParent !== conv)
+              ? Math.round(parseFloat(getComputedStyle(msgParent).paddingRight) || 0)
               : 0;
             extraInset = Math.max(0, rawInset - parentPr);
           }
         }
       }
     } catch {}
-    if (rawInset !== curOvInset || extraInset !== curOvExtra) {
-      if (curOvInset !== -1) pinBottomAfterLayoutBurst(doc);
+    const insetStr = `${rawInset}px`;
+    const extraStr = `${extraInset}px`;
+    const domMismatch = Boolean(
+      (target && (target.style.getPropertyValue('--ag-ov-inset') !== insetStr || target.style.getPropertyValue('--ag-ov-extra-inset') !== extraStr))
+      || (doc.documentElement && (doc.documentElement.style.getPropertyValue('--ag-ov-inset') !== insetStr || doc.documentElement.style.getPropertyValue('--ag-ov-extra-inset') !== extraStr))
+    );
+    if (rawInset !== curOvInset || extraInset !== curOvExtra || target !== lastOvTarget || domMismatch) {
+      if (curOvInset !== -1 && (rawInset !== curOvInset || extraInset !== curOvExtra)) pinBottomAfterLayoutBurst(doc);
       curOvInset = rawInset;
       curOvExtra = extraInset;
-      const target = mainBody || doc.documentElement;
+      lastOvTarget = target || null;
       if (target) {
-        target.style.setProperty('--ag-ov-inset', `${rawInset}px`);
-        target.style.setProperty('--ag-ov-extra-inset', `${extraInset}px`);
+        target.style.setProperty('--ag-ov-inset', insetStr);
+        target.style.setProperty('--ag-ov-extra-inset', extraStr);
       }
       if (doc.documentElement && target !== doc.documentElement) {
-        doc.documentElement.style.setProperty('--ag-ov-inset', `${rawInset}px`);
-        doc.documentElement.style.setProperty('--ag-ov-extra-inset', `${extraInset}px`);
+        doc.documentElement.style.setProperty('--ag-ov-inset', insetStr);
+        doc.documentElement.style.setProperty('--ag-ov-extra-inset', extraStr);
       }
     }
   }
 
   function onWinResize() {
-    ovLayoutDirty = true;
-    schedulePass();
+    scheduleOvSettle(getDoc());
   }
 
   function onVisibilityChange() {
     const doc = getDoc();
     if (doc && !doc.hidden && !destroyed) {
-      ovLayoutDirty = true;
-      schedulePass();
+      scheduleOvSettle(doc);
     }
   }
 
@@ -698,6 +749,7 @@
     updateOverviewAvoidance(doc, true);
     if (!resizeBound && typeof window !== 'undefined') {
       window.addEventListener('resize', onWinResize);
+      window.addEventListener('focus', onWinResize);
       doc.addEventListener('visibilitychange', onVisibilityChange);
       resizeBound = true;
     }
@@ -722,8 +774,12 @@
         const t = muts[i].target;
         if (!t || t.nodeType !== 1) continue;
         const tid = t.getAttribute?.('data-testid') || '';
-        if (t === doc.body || tid === 'overview-panel' || tid === 'overview-panel-host' || tid === 'toggle-overview-panel' || t.hasAttribute?.('data-main-content-body')) {
-          ovLayoutDirty = true;
+        if (t === doc.body || tid === 'overview-panel' || tid === 'overview-panel-host' || tid === 'overview-panel-host-gutter' || tid === 'toggle-overview-panel' || t.hasAttribute?.('data-main-content-body')) {
+          if (tid === 'overview-panel' || tid === 'overview-panel-host' || tid === 'overview-panel-host-gutter' || tid === 'toggle-overview-panel') {
+            scheduleOvSettle(doc);
+          } else {
+            ovLayoutDirty = true;
+          }
           if (t === doc.body) pulseCraftDirty = true;
           break;
         }
@@ -748,6 +804,7 @@
     destroyed = true;
     curOvInset = -1;
     curOvExtra = -1;
+    lastOvTarget = null;
     ovLayoutDirty = true;
     fullInlinePass = true;
     lastInlineConvCid = '';
@@ -756,7 +813,9 @@
     lastOvPanelRef = null;
     lastTogglePressed = '';
     userManualScrollUp = false;
-    if (ro) { try { ro.disconnect(); } catch {} ro = null; roMainBody = null; roOvPanel = null; }
+    if (ro) { try { ro.disconnect(); } catch {} ro = null; roMainBody = null; roOvPanel = null; roOvGutter = null; roMsgParent = null; }
+    if (ovSettleRaf && typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(ovSettleRaf); } catch {} ovSettleRaf = 0; }
+    if (ovSettleTimer) { clearTimeout(ovSettleTimer); ovSettleTimer = null; }
     if (burstTimerA) { clearTimeout(burstTimerA); burstTimerA = null; }
     if (burstTimerB) { clearTimeout(burstTimerB); burstTimerB = null; }
     if (wheelCheckRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(wheelCheckRaf); wheelCheckRaf = 0; }
@@ -765,6 +824,7 @@
     pulseCraftDirty = true;
     if (resizeBound && typeof window !== 'undefined') {
       window.removeEventListener('resize', onWinResize);
+      window.removeEventListener('focus', onWinResize);
       const d = getDoc();
       if (d) d.removeEventListener('visibilitychange', onVisibilityChange);
       resizeBound = false;

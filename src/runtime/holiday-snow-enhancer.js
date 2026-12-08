@@ -8,6 +8,9 @@
   const MAX_PARTICLES = 128;
   const TYPE_COOLDOWN_MS = 85;
   const BURST_COOLDOWN_MS = 260;
+  const INTERACT_GAP_MS = 16;
+  const STEADY_GAP_MS = 33;
+  const STREAM_GAP_MS = 33;
   const INTERACT_WINDOW_MS = 1200;
   const IDLE_QUIESCE_MS = 2500;
   const MIN_SNOW_LOAD = 0.04;
@@ -207,8 +210,8 @@
     };
 
     const getSnowMinGapMs = (now) => {
-      if (isBusyOrStreaming()) return 110;
-      return now - lastInteractAt <= INTERACT_WINDOW_MS ? 16 : 52;
+      if (now - lastInteractAt <= INTERACT_WINDOW_MS) return INTERACT_GAP_MS;
+      return isBusyOrStreaming() ? STREAM_GAP_MS : STEADY_GAP_MS;
     };
 
     const onVisChg = fn(o.onVisibilityChange) ? o.onVisibilityChange : null;
@@ -460,7 +463,7 @@
       if (susp()) return rec.kind === 'frost' && rec.paintCount === 0;
       if (rec.paintCount < minInitFrames(rec)) return true;
       const lastAct = Math.max(mountedAt, lastInteractAt, rec.attachedAt, rec.lastResizeAt);
-      if (now - lastAct > IDLE_QUIESCE_MS) return false;
+      if (now - lastAct > IDLE_QUIESCE_MS && !(rec.kind === 'snow' && isBusyOrStreaming())) return false;
       const minGap = getSnowMinGapMs(now);
       return !(rec.lastPaintAt > 0 && now - rec.lastPaintAt < minGap - 3);
     };

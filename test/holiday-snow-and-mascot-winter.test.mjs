@@ -374,7 +374,7 @@ test('W10-3: realistic mist/dust engine renders solely via pre-baked offscreen s
   env.ctl.destroy();
 });
 
-test('W10-4: VSync-aligned dynamic snow pacing (16ms interactive / 52ms steady / 110ms streaming or busy / 0fps blur & performance)', () => {
+test('W10-4: VSync-aligned smooth snow pacing (16ms interactive / 33ms steady & streaming / 0fps blur & performance) without streaming quiesce freeze', () => {
   const env = setupSnowHarness();
   let snowTicks = 0;
   const hostSnowLoop = () => {
@@ -382,14 +382,14 @@ test('W10-4: VSync-aligned dynamic snow pacing (16ms interactive / 52ms steady /
     if (s.hasActivePuffs()) s.stepAndDraw();
   };
 
-  // 1) Steady idle cadence (~52ms): sleeps via 1 short timer (44ms = 52-8), then aligns to native VSync rAF
-  assert.equal(env.ctl.getStatus().minGapMs, 52);
+  // 1) Steady idle cadence (~33ms ~30fps): sleeps via 1 short timer (25ms = 33-8), then aligns to native VSync rAF
+  assert.equal(env.ctl.getStatus().minGapMs, 33);
   env.win.requestAnimationFrame(hostSnowLoop);
   assert.equal(env.rafs.size, 0, 'Steady snow must NOT burn 300Hz rAF while waiting');
   assert.equal(env.timers.size, 1, 'Steady snow uses single pre-wake timer before VSync alignment');
-  env.stepTimers(40);
-  assert.equal(env.rafs.size, 0, '40ms must still be waiting before 44ms pre-wake');
-  env.stepTimers(5);
+  env.stepTimers(20);
+  assert.equal(env.rafs.size, 0, '20ms must still be waiting before 25ms pre-wake');
+  env.stepTimers(6);
   assert.equal(env.rafs.size, 1, 'After pre-wake, snow aligns onto native VSync rAF');
   env.stepRaf(8);
   assert.equal(snowTicks, 1);
@@ -403,29 +403,57 @@ test('W10-4: VSync-aligned dynamic snow pacing (16ms interactive / 52ms steady /
   env.stepRaf(16);
   assert.equal(snowTicks, 2);
 
-  // 3) Streaming / scroll busy tier (~110ms): yields main thread to conversation rendering
+  // 3) Streaming / scroll busy tier keeps smooth 33ms (~30fps) instead of choppy 110ms (9fps), and keeps 16ms while interacting
   env.html.setAttribute('data-ag-cs-thought-streaming', '1');
-  assert.equal(env.ctl.getStatus().minGapMs, 110);
+  assert.equal(env.ctl.getStatus().minGapMs, 16, 'Active interaction window stays 60fps even while streaming');
+  env.advanceNow(1300);
+  assert.equal(env.ctl.getStatus().minGapMs, 33, 'Streaming snow stays smooth at 33ms (~30fps) instead of choppy 9fps');
+  // First frame after >1300ms gap runs immediately on VSync rAF; next consecutive frame sleeps ~25ms before VSync
+  env.win.requestAnimationFrame(hostSnowLoop);
+  assert.equal(env.rafs.size, 1);
+  env.stepRaf(0);
+  assert.equal(snowTicks, 3);
   env.win.requestAnimationFrame(hostSnowLoop);
   assert.equal(env.rafs.size, 0);
   assert.equal(env.timers.size, 1);
-  env.stepTimers(95);
-  assert.equal(env.rafs.size, 0, 'During streaming must wait until ~102ms pre-wake');
-  env.stepTimers(10);
+  env.stepTimers(20);
+  assert.equal(env.rafs.size, 0, 'During streaming waits until ~25ms pre-wake');
+  env.stepTimers(6);
   assert.equal(env.rafs.size, 1, 'Aligns onto VSync rAF after streaming sleep');
   env.stepRaf(8);
-  assert.equal(snowTicks, 3);
+  assert.equal(snowTicks, 4);
 
-  // Also test domBus.isBusy() and data-ag-perf-busy="1" trigger 110ms tier
+  // Also test domBus.isBusy() and data-ag-perf-busy="1" report streamingThrottled while keeping smooth 33ms
   env.html.removeAttribute('data-ag-cs-thought-streaming');
   env.setDomBusBusy(true);
-  assert.equal(env.ctl.getStatus().minGapMs, 110, 'domBus.isBusy() must drop snow to 110ms');
+  assert.equal(env.ctl.getStatus().streamingThrottled, true);
+  assert.equal(env.ctl.getStatus().minGapMs, 33, 'domBus.isBusy() must keep smooth 33ms');
   env.setDomBusBusy(false);
   env.html.setAttribute('data-ag-perf-busy', '1');
-  assert.equal(env.ctl.getStatus().minGapMs, 110, 'data-ag-perf-busy="1" must drop snow to 110ms');
+  assert.equal(env.ctl.getStatus().streamingThrottled, true);
+  assert.equal(env.ctl.getStatus().minGapMs, 33, 'data-ag-perf-busy="1" must keep smooth 33ms');
   env.html.removeAttribute('data-ag-perf-busy');
 
-  // 4) Blur / hidden / performance / motion=off -> strict 0fps freeze & single VSync resume
+  // 4) Streaming > 2500ms without pointer moves must NOT freeze snow canvas draws, while non-streaming idle still quiesces
+  const snowCv = env.snowEl.querySelector('canvas');
+  let rawSnowClears = 0;
+  const baseGetCtx = snowCv.getContext;
+  snowCv.getContext = (kind) => {
+    const c = baseGetCtx.call(snowCv, kind);
+    return c ? { ...c, clearRect() { rawSnowClears += 1; } } : c;
+  };
+  env.ctl.syncOverlays();
+  const c2d = snowCv.getContext('2d');
+  env.html.setAttribute('data-ag-cs-stream-active', '1');
+  env.advanceNow(3000);
+  for (let i = 0; i < 4; i++) {
+    env.win.requestAnimationFrame(() => { c2d.clearRect(0, 0, 800, 124); });
+    env.stepRaf(35);
+  }
+  assert.ok(rawSnowClears >= 3, `Active streaming must keep snow canvas animating beyond 2.5s idle window (got ${rawSnowClears} draws)`);
+  env.html.removeAttribute('data-ag-cs-stream-active');
+
+  // 5) Blur / hidden / performance / motion=off -> strict 0fps freeze & single VSync resume
   env.win.dispatch('blur');
   env.win.requestAnimationFrame(hostSnowLoop);
   assert.equal(env.timers.size, 0, 'Window blur must hold with 0 timers');
@@ -434,7 +462,7 @@ test('W10-4: VSync-aligned dynamic snow pacing (16ms interactive / 52ms steady /
   env.win.dispatch('focus');
   assert.equal(env.rafs.size, 1, 'Focus restore resumes held snow via VSync rAF');
   env.stepRaf(16);
-  assert.equal(snowTicks, 4);
+  assert.equal(snowTicks, 5);
 
   env.ctl.destroy();
 });

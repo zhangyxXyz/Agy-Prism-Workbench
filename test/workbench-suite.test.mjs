@@ -1349,3 +1349,176 @@ test('Prism Dock integration: Craft/Cyber Shadow DOM skin and Workbench settings
   const specsSrc = fs.readFileSync(path.join(ROOT, 'src', 'channels', 'channel-specs.cjs'), 'utf8');
   assert.ok(specsSrc.includes('!(window.__agPrismDock && typeof window.__agPrismDock.open === \'function\''), 'needsSettingsChannel probe must stay false when Prism Dock is active');
 });
+
+test('Markdown tables preserve horizontal scroll inside .md-table-scroll without clipping .md-table-frame', () => {
+  assert.equal(
+    /\.agy-md-table\.md-table-frame[^{]*\{[^}]*max-width:100%!important/.test(streamCss.STREAM_CSS),
+    false,
+    '.agy-md-table.md-table-frame must NOT be clamped to max-width:100% (that clips wide tables inside overflow-hidden)'
+  );
+  assert.ok(
+    streamCss.STREAM_CSS.includes('.md-table-host > .md-table-scroll:not(#_){overflow-x:auto!important;overflow-y:hidden!important;}'),
+    '.md-table-scroll must explicitly enable horizontal scrolling'
+  );
+  assert.ok(
+    streamCss.STREAM_CSS.includes('.md-table-scroll > .agy-md-table.md-table-frame:not(#_){width:fit-content!important;min-width:100%!important;max-width:none!important;'),
+    '.md-table-frame inside .md-table-scroll must grow via fit-content so parent scroll container exposes horizontal scrollbar'
+  );
+  assert.ok(
+    streamCss.STREAM_CSS.includes('table.md-table-el:not(#_){margin:0!important;font-size:13px!important;}'),
+    'table.md-table-el must not receive vertical margin gaps inside framed wrapper'
+  );
+});
+
+test('Overview avoidance settles cleanly across maximize/restore transitions, gutter animation, and mainBody remount', () => {
+  const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wb-stream', 'stream-client.js'), 'utf8');
+  const makeStyle = () => {
+    const map = new Map();
+    return {
+      setProperty(k, v) { map.set(k, String(v)); },
+      getPropertyValue(k) { return map.get(k) || ''; },
+      removeProperty(k) { map.delete(k); },
+    };
+  };
+  const makeNode = (tag, attrs = {}) => {
+    const a = new Map(Object.entries(attrs));
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      isConnected: true,
+      style: makeStyle(),
+      children: [],
+      parentElement: null,
+      clientWidth: 0,
+      offsetWidth: 0,
+      _rect: { left: 0, right: 0, width: 0, top: 0, bottom: 0, height: 0 },
+      getBoundingClientRect() { return this._rect; },
+      getAttribute(k) { return a.has(k) ? a.get(k) : null; },
+      setAttribute(k, v) { a.set(k, String(v)); },
+      hasAttribute(k) { return a.has(k); },
+      removeAttribute(k) { a.delete(k); },
+      appendChild(c) { c.parentElement = this; this.children.push(c); return c; },
+      remove() { this.isConnected = false; },
+      addEventListener() {},
+      removeEventListener() {},
+      closest(sel) {
+        if (sel.includes('overview-panel-host-gutter')) return this._gutter || null;
+        return null;
+      },
+      querySelector(sel) {
+        if (sel.includes('--max-conversation-width')) return this._msgCol || null;
+        return null;
+      },
+      querySelectorAll() { return []; },
+    };
+    return el;
+  };
+
+  let curMainBody = makeNode('div', { 'data-main-content-body': '1' });
+  curMainBody.clientWidth = 1597; curMainBody.offsetWidth = 1597;
+  curMainBody._rect = { left: 323, right: 1920, width: 1597 };
+  const msgParent = makeNode('div');
+  const msgCol = makeNode('div', { style: '--max-conversation-width: 768px' });
+  msgParent.appendChild(msgCol);
+  curMainBody._msgCol = msgCol;
+
+  const ovGutter = makeNode('div', { 'data-testid': 'overview-panel-host-gutter' });
+  ovGutter._rect = { left: 1920, right: 1920, width: 0 };
+  const ovPanel = makeNode('div', { 'data-testid': 'overview-panel' });
+  ovPanel.offsetWidth = 376;
+  ovPanel._rect = { left: 1532, right: 1908, width: 376 };
+  ovPanel._gutter = ovGutter;
+  const togBtn = makeNode('button', { 'data-testid': 'toggle-overview-panel', 'aria-pressed': 'true' });
+
+  const html = makeNode('html');
+  const body = makeNode('body');
+  const winListeners = new Map();
+  const timers = new Map();
+  const rafs = new Map();
+  let tSeq = 1, rSeq = 1;
+  let roCb = null;
+  const roObserved = new Set();
+
+  const doc = {
+    hidden: false,
+    documentElement: html,
+    body,
+    createElement: (t) => makeNode(t),
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector(sel) {
+      if (sel.includes('data-main-content-body')) return curMainBody;
+      if (sel.includes('overview-panel-host-gutter')) return ovGutter;
+      if (sel.includes('overview-panel')) return ovPanel;
+      if (sel.includes('toggle-overview-panel')) return togBtn;
+      if (sel.includes('--max-conversation-width')) return msgCol;
+      return null;
+    },
+    querySelectorAll() { return []; },
+  };
+
+  const sandbox = {
+    window: null,
+    document: doc,
+    location: { pathname: '/c/test' },
+    getComputedStyle: (el) => (el === msgParent ? { paddingRight: '16px' } : { display: 'flex', visibility: 'visible', opacity: '1', paddingRight: '0px' }),
+    addEventListener: (t, fn) => { if (!winListeners.has(t)) winListeners.set(t, new Set()); winListeners.get(t).add(fn); },
+    removeEventListener: (t, fn) => winListeners.get(t)?.delete(fn),
+    requestAnimationFrame: (fn) => { const id = rSeq++; rafs.set(id, fn); return id; },
+    cancelAnimationFrame: (id) => rafs.delete(id),
+    setTimeout: (fn, ms) => { const id = tSeq++; timers.set(id, { fn, ms }); return id; },
+    clearTimeout: (id) => timers.delete(id),
+    ResizeObserver: class {
+      constructor(cb) { roCb = cb; }
+      observe(el) { roObserved.add(el); }
+      unobserve(el) { roObserved.delete(el); }
+      disconnect() { roObserved.clear(); }
+    },
+    Date, Math, Number, String, Boolean, Array, Object, Set, Map, WeakSet, WeakMap, RegExp, JSON, parseFloat, console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(clientSrc, sandbox);
+
+  // Initial sync while gutter is collapsed (0px width): inset must be 0px
+  sandbox.__agPrismWbStream.sync({ wbStream: 'on', wbChatFreeResize: 'on' });
+  assert.equal(curMainBody.style.getPropertyValue('--ag-ov-inset'), '0px');
+  assert.equal(roObserved.has(ovGutter), true, 'ResizeObserver must observe overview-panel-host-gutter');
+  assert.equal(roObserved.has(msgParent), true, 'ResizeObserver must observe message column parent');
+
+  // Simulate maximize/restore where resize fires first while gutter is still animating, then settles at 376px
+  for (const fn of winListeners.get('resize') || []) fn();
+  for (const [id, fn] of [...rafs]) { rafs.delete(id); fn(); }
+  assert.equal(curMainBody.style.getPropertyValue('--ag-ov-inset'), '0px');
+
+  // Gutter finishes transition to 376px before trailing 320ms settle fires
+  ovGutter._rect = { left: 1532, right: 1908, width: 376 };
+  for (const [id, t] of [...timers]) {
+    if (t.ms === 320) { timers.delete(id); t.fn(); }
+  }
+  assert.equal(curMainBody.style.getPropertyValue('--ag-ov-inset'), '390px', 'Trailing settle must catch final post-animation geometry');
+  assert.equal(curMainBody.style.getPropertyValue('--ag-ov-extra-inset'), '374px');
+
+  // Simulate React remounting [data-main-content-body] with identical geometry (same 390px inset)
+  curMainBody.isConnected = false;
+  const nextMainBody = makeNode('div', { 'data-main-content-body': '1' });
+  nextMainBody.clientWidth = 1597; nextMainBody.offsetWidth = 1597;
+  nextMainBody._rect = { left: 323, right: 1920, width: 1597 };
+  nextMainBody._msgCol = msgCol;
+  curMainBody = nextMainBody;
+  if (roCb) roCb([]);
+  for (const [id, fn] of [...rafs]) { rafs.delete(id); fn(); }
+  assert.equal(nextMainBody.style.getPropertyValue('--ag-ov-inset'), '390px', 'Remounted mainBody must receive --ag-ov-inset even when inset value did not change');
+  assert.equal(nextMainBody.style.getPropertyValue('--ag-ov-extra-inset'), '374px');
+
+  // Simulate React style reconciliation wiping inline CSS vars on same mainBody node
+  nextMainBody.style.setProperty('--ag-ov-inset', '0px');
+  nextMainBody.style.setProperty('--ag-ov-extra-inset', '0px');
+  for (const fn of winListeners.get('resize') || []) fn();
+  for (const [id, fn] of [...rafs]) { rafs.delete(id); fn(); }
+  assert.equal(nextMainBody.style.getPropertyValue('--ag-ov-inset'), '390px', 'Resize settle must heal wiped inline --ag-ov-inset even when cached inset matches');
+  assert.equal(nextMainBody.style.getPropertyValue('--ag-ov-extra-inset'), '374px');
+
+  sandbox.__agPrismWbStream.destroy();
+  assert.equal(roObserved.size, 0, 'destroy() must disconnect all ResizeObservers');
+});
