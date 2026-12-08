@@ -1247,7 +1247,16 @@ const hasSettingsDialogOpen = () => {
   return false;
 };
 const requestSettingsChannelIfDialogOpen = () => reqCh('request-settings-panel', hasSettingsDialogOpen);
+const isPrismDockActive = () => {
+  const dk = gMod('__agPrismDock');
+  return Boolean(dk && isFn(dk.open) && !dk.getState?.()?.destroyed);
+};
   function ensureSettingsSection() {
+    if (isPrismDockActive()) {
+      const legacySec = byId(SETTINGS_SEC_ID);
+      if (legacySec) safe(() => runGuardedMut(() => legacySec.remove()));
+      return;
+    }
     const spm = gMod('__agPrismSettingsPanel'), loc = getLocalesMod();
     if (!spm || !isFn(spm.mountOrSyncSettingsSection) || !(loc && (loc.__isFullLocales || loc.UI_TABLE))) return requestSettingsChannelIfDialogOpen();
     const ext = gMod('__agPrismSettingsExtBeta4');

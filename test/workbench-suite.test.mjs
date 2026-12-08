@@ -1342,4 +1342,10 @@ test('Prism Dock integration: Craft/Cyber Shadow DOM skin and Workbench settings
     globalThis.window = prevWin;
     globalThis.__agPrismWbCall = prevBinding;
   }
+
+  // 3) Legacy #ag-cs-settings-sec & Ch9 probe stay suppressed when Prism Dock is active
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  assert.match(uiSrc, /function ensureSettingsSection\(\)\s*\{\s*if \(isPrismDockActive\(\)\)/, 'ui-runtime must skip legacy #ag-cs-settings-sec when Prism Dock is active');
+  const specsSrc = fs.readFileSync(path.join(ROOT, 'src', 'channels', 'channel-specs.cjs'), 'utf8');
+  assert.ok(specsSrc.includes('!(window.__agPrismDock && typeof window.__agPrismDock.open === \'function\''), 'needsSettingsChannel probe must stay false when Prism Dock is active');
 });
