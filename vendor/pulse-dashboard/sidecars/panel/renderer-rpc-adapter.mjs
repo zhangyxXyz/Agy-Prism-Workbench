@@ -56,6 +56,7 @@ const RENDERER_RPC_DISPATCHER_FN = `async (params) => {
 const g = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null;
 const guidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isLs = (v) => Boolean(v && typeof v === 'object' && typeof v.getUserStatus === 'function' && typeof v.getCascadeTrajectory === 'function');
+const isQuotaSvc = (v) => Boolean(v && typeof v === 'object' && typeof v.retrieveUserQuotaSummary === 'function');
 const isAgentMgr = (v) => Boolean(v && typeof v === 'object' && typeof v.peek === 'function' && typeof v.getAgentStates === 'function');
 const readScopeHint = () => {
   try {
@@ -104,6 +105,8 @@ const readCachedRef = (key) => {
 };
 const clearCachedLs = () => clearCachedRef('__agPrismLsRef');
 const saveCachedLs = (v) => saveCachedRef('__agPrismLsRef', v);
+const clearCachedQuotaSvc = () => clearCachedRef('__agPrismQuotaSvcRef');
+const saveCachedQuotaSvc = (v) => saveCachedRef('__agPrismQuotaSvcRef', v);
 const saveCachedStore = (st) => saveCachedRef('__agPrismStoreRef', st);
 const saveCachedAgentMgr = (mgr) => saveCachedRef('__agPrismAgentMgrRef', mgr);
 let usedCache = false;
@@ -137,6 +140,76 @@ const findLs = (forceRescan = false) => {
     if (f.sibling) q.push(f.sibling);
   }
   try { if (g) g.__agPrismLsMiss = Date.now(); } catch {}
+  return null;
+};
+const findQuotaSvc = (forceRescan = false) => {
+  if (!forceRescan) {
+    try {
+      const cached = readCachedRef('__agPrismQuotaSvcRef');
+      if (isQuotaSvc(cached)) return cached;
+      if (g && g.__agPrismQuotaSvcRef) clearCachedQuotaSvc();
+      const miss = g && g.__agPrismQuotaSvcMiss;
+      if (miss && Date.now() - miss < (isRemoteWin ? 15000 : 5000)) return null;
+    } catch {}
+  }
+  const root = document.getElementById('root') || document.body;
+  if (!root) return null;
+  const fk = Object.keys(root).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
+  if (!fk || !root[fk]) return null;
+  const hit = (v) => { saveCachedQuotaSvc(v); clearCachedRef('__agPrismQuotaSvcMiss'); return v; };
+  const probeObj = (obj, depth, seenObj) => {
+    if (!obj || typeof obj !== 'object' || depth > 5 || seenObj.has(obj)) return null;
+    if ((typeof Node === 'function' && obj instanceof Node) || (typeof Window === 'function' && obj instanceof Window)) return null;
+    seenObj.add(obj);
+    if (isQuotaSvc(obj)) return obj;
+    try {
+      const direct = obj.cloudCodeService || (obj.core && obj.core.cloudCodeService) || (obj.services && obj.services.core && obj.services.core.cloudCodeService);
+      if (isQuotaSvc(direct)) return direct;
+    } catch {}
+    let keys = [];
+    try { keys = Object.keys(obj); } catch { return null; }
+    for (let i = 0; i < keys.length && i < 32; i += 1) {
+      const k = keys[i];
+      if (k === 'return' || k === 'child' || k === 'sibling' || k === 'alternate' || k === '_owner') continue;
+      let v;
+      try { v = obj[k]; } catch { continue; }
+      if (v && typeof v === 'object') {
+        const res = probeObj(v, depth + 1, seenObj);
+        if (res) return res;
+      }
+    }
+    return null;
+  };
+  const q = [root[fk]];
+  let qi = 0;
+  const seen = new Set();
+  const seenObj = new Set();
+  let visited = 0;
+  while (qi < q.length && visited < fiberMax) {
+    const f = q[qi++];
+    if (!f || seen.has(f)) continue;
+    seen.add(f);
+    visited += 1;
+    const mp = f.memoizedProps;
+    if (mp && typeof mp === 'object') {
+      const pv = mp.value;
+      if (isQuotaSvc(pv)) return hit(pv);
+      const fast = (mp.services && mp.services.core && mp.services.core.cloudCodeService)
+        || (pv && pv.core && pv.core.cloudCodeService)
+        || (pv && pv.cloudCodeService)
+        || mp.cloudCodeService;
+      if (isQuotaSvc(fast)) return hit(fast);
+      const deep = visited <= 64 ? probeObj(mp, 0, seenObj) : null;
+      if (deep) return hit(deep);
+    }
+    if (visited <= 32 && f.memoizedState && typeof f.memoizedState === 'object') {
+      const stHit = probeObj(f.memoizedState, 0, seenObj);
+      if (stHit) return hit(stHit);
+    }
+    if (f.child) q.push(f.child);
+    if (f.sibling) q.push(f.sibling);
+  }
+  try { if (g) g.__agPrismQuotaSvcMiss = Date.now(); } catch {}
   return null;
 };
 const ts = (v) => {
@@ -675,7 +748,22 @@ const execWithLs = async (activeLs, retry = false) => {
     };
   }
   if (params.method === 'RetrieveUserQuotaSummary') {
-    const r = await activeLs.retrieveUserQuotaSummary(!retry && params.forceRefresh ? { forceRefresh: true } : {});
+    const useLsDirect = isQuotaSvc(activeLs);
+    const qSvc = useLsDirect ? activeLs : findQuotaSvc(retry);
+    if (!qSvc) return { ok: false, error: 'renderer_quota_svc_unavailable' };
+    const wantForce = !retry && Boolean(params.forceRefresh);
+    const invokeQuota = async (asBool) => qSvc.retrieveUserQuotaSummary(asBool ? wantForce : (wantForce ? { forceRefresh: true } : {}));
+    let r;
+    try {
+      r = await invokeQuota(!useLsDirect);
+    } catch (qErr) {
+      const msg = String((qErr && qErr.message) || qErr || '');
+      if (/expected\s+(?:boolean|object)|force_refresh/i.test(msg)) {
+        r = await invokeQuota(useLsDirect);
+      } else {
+        throw qErr;
+      }
+    }
     const root = (r && r.response) || r || {};
     const groups = Array.isArray(root.groups) ? root.groups.map((g) => ({
       displayName: g && g.displayName,
@@ -1014,8 +1102,9 @@ const execWithLs = async (activeLs, retry = false) => {
 };
 try {
   const firstRes = await execWithLs(ls);
-  if (firstRes && !firstRes.ok && usedCache && firstRes.error === 'renderer_summaries_unavailable') {
+  if (firstRes && !firstRes.ok && usedCache && (firstRes.error === 'renderer_summaries_unavailable' || firstRes.error === 'renderer_quota_svc_unavailable')) {
     clearCachedLs();
+    clearCachedQuotaSvc();
     const retryLs = findLs(true);
     if (retryLs && retryLs !== ls) return await execWithLs(retryLs, true);
   }
@@ -1023,6 +1112,7 @@ try {
 } catch (err) {
   if (usedCache) {
     clearCachedLs();
+    clearCachedQuotaSvc();
     const retryLs = findLs(true);
     if (retryLs && retryLs !== ls) {
       try {

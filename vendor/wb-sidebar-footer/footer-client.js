@@ -355,7 +355,12 @@
       for (const g of groups) {
         const id = String(g?.id || '').toLowerCase();
         const rawName = String(g?.name || '').toLowerCase();
-        const label = (id === 'gemini' || rawName.includes('gemini')) ? 'Gemini' : 'Claude/GPT';
+        const label =
+          (id === 'claude' || /claude|anthropic|gpt|openai/.test(rawName)) ? 'Claude/GPT'
+          : (id === 'gemini-argon' || /argon/.test(rawName)) ? 'Gemini (Argon)'
+          : (id === 'gemini' || /gemini|google|neon|orchestrator|carbon|hydrogen/.test(rawName)) ? 'Gemini'
+          : (String(g?.name || g?.id || '').trim() || 'Quota');
+        const kind = label === 'Claude/GPT' ? 'claude' : label === 'Gemini' ? 'gemini' : (id || label.toLowerCase());
         const wins = g?.windows || {};
         const w5 = wins['5h'] || wins.fiveHour || null;
         const ww = wins.weekly || wins.week || null;
@@ -366,15 +371,24 @@
         };
         pushWin('5h', '5h', w5, H5);
         pushWin('weekly', zh ? '\u6bcf\u5468' : 'Weekly', ww, W7);
-        if (buckets.length) groupsOut.push({ id, label, buckets });
+        if (buckets.length) groupsOut.push({ id, kind, label, buckets });
       }
     } catch {}
     return groupsOut;
   }
 
   function pickCompactRows(groups) {
-    const rows = [];
+    const ordered = [];
+    const primaryGemini = groups.find((g) => g.kind === 'gemini');
+    const primaryClaude = groups.find((g) => g.kind === 'claude');
+    if (primaryGemini) ordered.push(primaryGemini);
+    if (primaryClaude && primaryClaude !== primaryGemini) ordered.push(primaryClaude);
     for (const g of groups) {
+      if (ordered.length >= 2) break;
+      if (!ordered.includes(g)) ordered.push(g);
+    }
+    const rows = [];
+    for (const g of ordered) {
       const b5 = g.buckets.find((b) => b.winKey === '5h' && !b.disabled);
       const bw = g.buckets.find((b) => b.winKey === 'weekly');
       const pick = b5 || bw || g.buckets[0];

@@ -1522,3 +1522,86 @@ test('Overview avoidance settles cleanly across maximize/restore transitions, gu
   sandbox.__agPrismWbStream.destroy();
   assert.equal(roObserved.size, 0, 'destroy() must disconnect all ResizeObservers');
 });
+
+test('Antigravity v2.39 quota RPC discovers split cloudCodeService(boolean), fallback groups Orchestrator Neon into Gemini, and footer picks primary Gemini + Claude/GPT', async () => {
+  const { buildRendererRpcExpression } = await import('../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs');
+  const { fallbackQuotaFromUserStatus } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
+
+  // 1) v2.39 split cloudCodeService: main ls lacks retrieveUserQuotaSummary, cloudCodeService expects boolean forceRefresh
+  const quotaCalls = [];
+  const cloudCodeService = {
+    async retrieveUserQuotaSummary(arg) {
+      quotaCalls.push(arg);
+      if (typeof arg !== 'boolean') throw new Error('cannot encode field force_refresh to JSON: expected boolean, got object');
+      return {
+        response: {
+          groups: [
+            {
+              displayName: 'Gemini Models',
+              buckets: [
+                { bucketId: 'gemini-weekly', window: 'weekly', remaining: { case: 'remainingFraction', value: 0.85 }, disabled: false },
+                { bucketId: 'gemini-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.90 }, disabled: false },
+              ],
+            },
+            {
+              displayName: 'Claude and GPT models',
+              buckets: [
+                { bucketId: '3p-weekly', window: 'weekly', remaining: { case: 'remainingFraction', value: 0 }, disabled: false },
+                { bucketId: '3p-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.82 }, disabled: true },
+              ],
+            },
+          ],
+        },
+      };
+    },
+  };
+  const lsV239 = {
+    getUserStatus: async () => ({}),
+    getCascadeTrajectory: async () => ({}),
+  };
+  const fiberLs = { memoizedProps: { value: lsV239 }, child: null, sibling: null };
+  const fiberRoot = {
+    memoizedProps: {},
+    memoizedState: { element: { props: { children: { props: { services: { core: { cloudCodeService } } } } } } },
+    child: fiberLs,
+    sibling: null,
+  };
+  const rootEl = { __reactContainer$v239: fiberRoot };
+  const sandbox = {
+    window: null,
+    document: { getElementById: (id) => (id === 'root' ? rootEl : null), body: rootEl },
+    location: { href: 'https://127.0.0.1:13510/' },
+    Date, Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, JSON, WeakRef, Error, Promise, console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  const expr = buildRendererRpcExpression('RetrieveUserQuotaSummary', { forceRefresh: false });
+  const rpcRes = await vm.runInNewContext(expr, sandbox);
+  assert.equal(rpcRes.ok, true, 'v2.39 RetrieveUserQuotaSummary must succeed via split cloudCodeService');
+  assert.deepEqual(quotaCalls, [false], 'Split cloudCodeService must be invoked with boolean forceRefresh');
+  assert.equal(rpcRes.data.response.groups.length, 2);
+  assert.equal(rpcRes.data.response.groups[0].buckets.length, 2);
+  assert.equal(rpcRes.data.response.groups[1].buckets[0].remaining.value, 0);
+
+  // 2) Fallback userStatus groups Orchestrator (Neon) into Gemini instead of creating an orphan group
+  const fbGroups = fallbackQuotaFromUserStatus({
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          { label: 'Gemini 4 Neon', modelId: 'gemini-4-neon', quotaInfo: { remainingFraction: 0.91 } },
+          { label: 'Orchestrator (Neon)', modelId: 'orchestrator-neon', quotaInfo: { remainingFraction: 0.90 } },
+          { label: 'Claude Opus 5.5', modelId: 'claude-opus-5-5', quotaInfo: { remainingFraction: 1 } },
+        ],
+      },
+    },
+  });
+  assert.equal(fbGroups.some((g) => g.id === 'orchestrator-neon'), false, 'Orchestrator (Neon) must merge into gemini family');
+  assert.equal(fbGroups.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.9);
+  assert.equal(fbGroups.find((g) => g.id === 'claude')?.windows?.['5h']?.remaining, 1);
+
+  // 3) footer-client never mislabels Orchestrator/Argon as Claude/GPT and always surfaces primary Gemini + Claude/GPT
+  const footerSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wb-sidebar-footer', 'footer-client.js'), 'utf8');
+  assert.ok(footerSrc.includes("id === 'claude' || /claude|anthropic|gpt|openai/.test(rawName)"), 'Claude/GPT label must match explicit Claude/GPT patterns only');
+  assert.ok(footerSrc.includes("const primaryGemini = groups.find((g) => g.kind === 'gemini');"), 'Compact rows must prioritize primary Gemini pool');
+  assert.ok(footerSrc.includes("const primaryClaude = groups.find((g) => g.kind === 'claude');"), 'Compact rows must prioritize primary Claude/GPT pool');
+});
