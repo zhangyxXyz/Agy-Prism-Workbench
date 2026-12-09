@@ -19,7 +19,7 @@ import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { purgeComposerDraftsFileSync } from './composer-drafts-store.mjs';
 
 const require = createRequire(import.meta.url);
-const { reconcileConfigAliases } = require('../config/schema.cjs');
+const { reconcileConfigAliases, syncMascotFeatureOnPatch } = require('../config/schema.cjs');
 const LLM_CACHE = new Map();
 const WP_LIFECYCLE_GEN = new Map();
 const WP_LIFECYCLE_CHAIN = new Map();
@@ -553,7 +553,8 @@ async function invokeRepoActionWithFallback(ctx, reqPayload, offlineError) {
 }
 
 async function finalizeConfigPatchResult(env, prevCfg, nextCfg, patchInput, extra = {}) {
-  const hasFeatureTouch = Object.hasOwn(patchInput, 'hiddenDockTabs') || Object.hasOwn(patchInput, 'features');
+  const hasMascotEnablePatch = Object.hasOwn(patchInput, 'mascot') && typeof nextCfg?.mascot === 'string' && nextCfg.mascot !== 'off';
+  const hasFeatureTouch = Object.hasOwn(patchInput, 'hiddenDockTabs') || Object.hasOwn(patchInput, 'features') || hasMascotEnablePatch;
   const outCfg = hasFeatureTouch
     ? await syncFeaturesAndAiAfterConfigWrite(env, nextCfg, {
         preserveExplicitDisabledFeatures: Object.hasOwn(patchInput, 'features') || !Object.hasOwn(patchInput, 'hiddenDockTabs'),
@@ -724,7 +725,8 @@ export async function handleDockActions(action, payload, env) {
       }
       const { patch: validPatch, appliedKeys, rejectedKeys } = filterValidPreferencePatch(patchInput);
       if (!appliedKeys.length) return { ok: false, code: 'empty_config_patch', appliedKeys, rejectedKeys };
-      const nextCfg = { ...prevCfg, ...reconcileConfigAliases(validPatch) };
+      const reconciledPatch = reconcileConfigAliases(validPatch);
+      const nextCfg = syncMascotFeatureOnPatch(prevCfg, reconciledPatch, { ...prevCfg, ...reconciledPatch });
       try { writeConfig(env, nextCfg); } catch { return { ok: false, code: 'config_write_failed', config: safeConfig(env.readConfig()) }; }
       return await finalizeConfigPatchResult(env, prevCfg, nextCfg, patchInput, { appliedKeys, rejectedKeys });
     }

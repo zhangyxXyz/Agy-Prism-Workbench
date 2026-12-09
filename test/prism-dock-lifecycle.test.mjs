@@ -393,3 +393,162 @@ test('enabling mascot from fresh-install config flips features.mascot to true, p
   assert.equal(patchRes.config.features.wallpaper, false);
   assert.equal(patchRes.config.features.ai, false);
 });
+
+test('Issue #338 & PR #211: config store strips UTF-8 BOM, self-heals legacy dirty features.mascot, and mascot preset patch flips features.mascot=true', async (t) => {
+  const dir = makeTmpDir('ag-prism-b10-2-mascot-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const { createConfigStore } = require('../src/config/store.cjs');
+  const { createFreshInstallConfig } = require('../src/config/schema.cjs');
+  const { ChannelOrchestrator } = await import('../src/daemon/channel-orchestrator.mjs');
+  const { executePrismDockAction } = await import('../src/daemon/prism-dock-rpc.mjs');
+
+  // 1) PR #211: UTF-8 BOM in config.json must not reset user settings, and beta.5/6 dirty features.mascot=false self-heals when mascot is active & unhidden
+  const dirtyBomCfg = {
+    palette: 'warm',
+    mascot: 'quad',
+    hiddenDockTabs: '',
+    features: { wallpaper: true, mascot: false, ai: true },
+  };
+  const cfgPath = path.join(dir, 'config.json');
+  fs.writeFileSync(cfgPath, '\uFEFF' + JSON.stringify(dirtyBomCfg, null, 2), 'utf8');
+  const store = createConfigStore({ rootDir: dir, configFile: cfgPath });
+  const loaded = store.readConfig();
+  assert.equal(loaded.palette, 'warm', 'UTF-8 BOM must be stripped before JSON.parse');
+  assert.equal(loaded.mascot, 'quad');
+  assert.equal(loaded.features.mascot, true, 'active unhidden mascot must self-heal features.mascot=true');
+
+  // Explicit hidden/off mascot must remain disabled
+  const explicitOffCfg = {
+    mascot: 'crab',
+    hiddenDockTabs: 'mascot',
+    features: { wallpaper: true, mascot: false, ai: true },
+  };
+  fs.writeFileSync(cfgPath, JSON.stringify(explicitOffCfg, null, 2), 'utf8');
+  store.invalidateConfigCache();
+  assert.equal(store.readConfig().features.mascot, false, 'hiddenDockTabs containing mascot must keep features.mascot=false');
+
+  // 2) ChannelOrchestrator.updateConfigBatchWithResult({ mascot: 'quad' }) enables features.mascot and strips 'mascot' from hiddenDockTabs
+  let orchCfg = createFreshInstallConfig();
+  fs.writeFileSync(cfgPath, JSON.stringify(orchCfg, null, 2), 'utf8');
+  const fakeCdp = {
+    readConfig: () => orchCfg,
+    validateConfigEntry: cdp.validateConfigEntry,
+    reconcileConfigAliases: cdp.reconcileConfigAliases,
+    normalizeHiddenDockTabs: cdp.normalizeHiddenDockTabs,
+    invalidateConfigCache: () => {},
+  };
+  const orch = new ChannelOrchestrator({
+    rootDir: dir,
+    getCdp: () => fakeCdp,
+    sessionRegistry: { sessions: new Map() },
+  });
+  const batchRes = orch.updateConfigBatchWithResult({ mascot: 'quad' });
+  assert.equal(batchRes.ok, true);
+  assert.equal(batchRes.config.mascot, 'quad');
+  assert.equal(batchRes.config.features.mascot, true);
+  assert.equal(batchRes.config.features.wallpaper, false);
+  assert.equal(batchRes.config.features.ai, false);
+  assert.equal(batchRes.config.hiddenDockTabs, 'wallpaper,ai');
+
+  // 3) config-patch fallback (without orchestrator) also flips features.mascot=true on explicit mascot preset write
+  let fallbackCfg = createFreshInstallConfig();
+  const patchRes = await executePrismDockAction('config-patch', { patch: { mascot: 'minis' } }, {
+    baseDir: dir,
+    configDir: dir,
+    readConfig: () => fallbackCfg,
+    writeConfig: (c) => { fallbackCfg = c; },
+    broadcastConfigRefresh: async () => {},
+  });
+  assert.equal(patchRes.ok, true);
+  assert.equal(patchRes.config.mascot, 'minis');
+  assert.equal(patchRes.config.features.mascot, true);
+  assert.equal(patchRes.config.features.wallpaper, false);
+  assert.equal(patchRes.config.features.ai, false);
+  assert.equal(patchRes.config.hiddenDockTabs, 'wallpaper,ai');
+
+  // 4) v1 config-reset also resets features.mascot=true
+  let v1Cfg = { ...cdp.DEFAULT_CONFIG, configVersion: 1, mascot: 'off', hiddenDockTabs: '', features: { wallpaper: false, mascot: false, ai: false } };
+  const resetRes = await executePrismDockAction('config-reset', {}, {
+    baseDir: dir,
+    configDir: dir,
+    readConfig: () => v1Cfg,
+    writeConfig: (c) => { v1Cfg = c; },
+    broadcastConfigRefresh: async () => {},
+  });
+  assert.equal(resetRes.ok, true);
+  assert.equal(resetRes.config.mascot, 'crab');
+  assert.equal(resetRes.config.features.mascot, true);
+});
+
+test('legacy setting binding re-enables features.mascot and unhides mascot tab when switching to an active mascot preset', async () => {
+  const { RpcDispatcher } = await import('../src/daemon/rpc-dispatcher.mjs');
+  let liveCfg = {
+    ...cdp.DEFAULT_CONFIG,
+    mascot: 'off',
+    hiddenDockTabs: 'wallpaper,mascot,ai',
+    features: { wallpaper: false, mascot: false, ai: false },
+  };
+  let lastPatch = null;
+  let broadcastCount = 0;
+  const dispatcher = new RpcDispatcher({
+    getCdp: () => ({
+      SETTING_BINDING: '__agPrismSetting',
+      readConfig: () => liveCfg,
+      validateConfigEntry: cdp.validateConfigEntry,
+    }),
+    channelOrchestrator: {
+      updateConfigBatchWithResult: (p) => {
+        lastPatch = p;
+        liveCfg = { ...liveCfg, ...p };
+        return { ok: true, config: liveCfg };
+      },
+    },
+    invokeBroadcastConfigRefresh: async () => { broadcastCount += 1; },
+  });
+  const entry = {
+    mainFrameId: 'frame-main',
+    hasFrameTree: true,
+    contextFrames: new Map([[1, { frameId: 'frame-main', isDefault: true, type: 'default' }]]),
+  };
+
+  // 1) Selecting 'off' or an invalid mascot value while disabled must NOT flip features.mascot or hiddenDockTabs
+  await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: 'off' }), executionContextId: 1 });
+  assert.deepEqual(lastPatch, { mascot: 'off' });
+  assert.equal(liveCfg.features.mascot, false);
+  assert.equal(liveCfg.hiddenDockTabs, 'wallpaper,mascot,ai');
+
+  await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: 'invalid-mascot' }), executionContextId: 1 });
+  assert.deepEqual(lastPatch, { mascot: 'invalid-mascot' });
+  assert.equal(liveCfg.features.mascot, false);
+  assert.equal(liveCfg.hiddenDockTabs, 'wallpaper,mascot,ai');
+
+  // 2) Selecting an active preset ('crab') while disabled in Dock must auto-restore features.mascot=true and unhide mascot tab
+  await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: 'crab' }), executionContextId: 1 });
+  assert.equal(lastPatch.mascot, 'crab');
+  assert.equal(lastPatch.features?.mascot, true);
+  assert.equal(lastPatch.features?.wallpaper, false);
+  assert.equal(lastPatch.features?.ai, false);
+  assert.equal(lastPatch.hiddenDockTabs, 'wallpaper,ai');
+  assert.equal(liveCfg.features.mascot, true);
+  assert.equal(liveCfg.hiddenDockTabs, 'wallpaper,ai');
+
+  // 3) Legacy 'dual' alias & custom Star Tavern roster ('r:c1,d1+m') also restore features.mascot when disabled
+  for (const activeVal of ['dual', 'r:c1,d1+m']) {
+    liveCfg = { ...liveCfg, mascot: 'off', hiddenDockTabs: 'mascot', features: { wallpaper: false, mascot: false, ai: false } };
+    await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: activeVal }), executionContextId: 1 });
+    assert.equal(liveCfg.features.mascot, true, `${activeVal} must restore features.mascot=true`);
+    assert.equal(liveCfg.hiddenDockTabs, '', `${activeVal} must unhide mascot tab`);
+  }
+
+  // 4) Explicit patch-batch features override must be respected without clobbering
+  liveCfg = { ...liveCfg, mascot: 'off', hiddenDockTabs: 'mascot', features: { wallpaper: false, mascot: false, ai: false } };
+  await dispatcher.handleBindingCall(entry, {
+    name: '__agPrismSetting',
+    payload: JSON.stringify({ action: 'patch-batch', entries: { mascot: 'crab', features: { wallpaper: false, mascot: false, ai: false }, hiddenDockTabs: 'mascot' } }),
+    executionContextId: 1,
+  });
+  assert.equal(liveCfg.features.mascot, false, 'Explicit features override in patch-batch must not be clobbering');
+  assert.equal(liveCfg.hiddenDockTabs, 'mascot', 'Explicit hiddenDockTabs override in patch-batch must not be clobbering');
+  assert.equal(broadcastCount, 6);
+});

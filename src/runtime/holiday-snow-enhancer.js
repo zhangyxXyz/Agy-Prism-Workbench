@@ -8,9 +8,7 @@
   const MAX_PARTICLES = 128;
   const TYPE_COOLDOWN_MS = 85;
   const BURST_COOLDOWN_MS = 260;
-  const INTERACT_GAP_MS = 16;
-  const STEADY_GAP_MS = 33;
-  const STREAM_GAP_MS = 33;
+  const INTERACT_GAP_MS = 16, STEADY_GAP_MS = 33, STREAM_GAP_MS = 33;
   const INTERACT_WINDOW_MS = 1200;
   const IDLE_QUIESCE_MS = 2500;
   const MIN_SNOW_LOAD = 0.04;
@@ -373,7 +371,7 @@
         if (fn(W.addEventListener) && fn(W.removeEventListener)) {
           oAdd = W.addEventListener;
           oRm = W.removeEventListener;
-          for (const t of ['scroll', 'resize']) oAdd.call(W, t, inv, { capture: true, passive: true });
+          for (const t of ['scroll', 'resize', 'ag-prism-composer-geom-dirty']) oAdd.call(W, t, inv, { capture: true, passive: true });
           oAdd.call(W, 'blur', onWinBlur);
           oAdd.call(W, 'focus', onWinFocus);
           if (fn(D.addEventListener)) {
@@ -395,7 +393,7 @@
       if (oAdd && oRm) {
         if (W.addEventListener === wAdd) W.addEventListener = oAdd;
         if (W.removeEventListener === wRm) W.removeEventListener = oRm;
-        for (const t of ['scroll', 'resize']) oRm.call(W, t, inv, { capture: true, passive: true });
+        for (const t of ['scroll', 'resize', 'ag-prism-composer-geom-dirty']) oRm.call(W, t, inv, { capture: true, passive: true });
         oRm.call(W, 'blur', onWinBlur);
         oRm.call(W, 'focus', onWinFocus);
         if (fn(D.removeEventListener)) {

@@ -41,6 +41,7 @@ import {
 import { verifyAndHealEntry, verifyAndHealEntryUnlocked } from './session-heal.mjs';
 
 const require = createRequire(import.meta.url);
+const { syncMascotFeatureOnPatch } = require('../config/schema.cjs');
 
 export class ChannelOrchestrator {
   constructor(deps = {}) {
@@ -610,7 +611,7 @@ export class ChannelOrchestrator {
     if (count === 0) return { ok: false, config: current, error: 'empty_config_patch' };
     const cfgPath = path.join(this._rootDir, 'config.json');
     const expandedPatch = typeof cdp.reconcileConfigAliases === 'function' ? cdp.reconcileConfigAliases(validPatch) : validPatch;
-    const next = { ...current, ...expandedPatch };
+    const next = syncMascotFeatureOnPatch(current, expandedPatch, { ...current, ...expandedPatch });
     try {
       this._configFingerprintTracker.recordSelfWrite(next);
       writeFileAtomicSync(cfgPath, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });

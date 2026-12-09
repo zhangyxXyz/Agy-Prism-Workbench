@@ -390,6 +390,25 @@ function reconcileConfigAliases(raw) {
     if (normTabs !== null) out.hiddenDockTabs = normTabs;
   }
 
+  // 自愈 beta.5/6 升级残留脏配置：用户保留桌宠配置且未在 hiddenDockTabs 隐藏桌宠时，翻正 features.mascot
+  if (
+    has('features') &&
+    out.features &&
+    typeof out.features === 'object' &&
+    !Array.isArray(out.features) &&
+    out.features.mascot === false &&
+    has('mascot') &&
+    typeof out.mascot === 'string' &&
+    out.mascot !== 'off'
+  ) {
+    const hiddenList = typeof out.hiddenDockTabs === 'string'
+      ? out.hiddenDockTabs.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+    if (!hiddenList.includes('mascot')) {
+      out.features.mascot = true;
+    }
+  }
+
   for (const strKey of ['chatFontCustom', 'codeFontCustom', 'uiFontCustom', 'terminalFontCustom']) {
     if (has(strKey)) {
       const maxLen = CONFIG_SCHEMA[strKey].maxLength || 160;
@@ -430,6 +449,51 @@ function createFreshInstallConfig(overrides = {}) {
   });
 }
 
+/**
+ * When a config patch explicitly sets `mascot` to a non-`'off'` preset,
+ * ensure `features.mascot` is enabled and `'mascot'` is stripped from `hiddenDockTabs`.
+ */
+function syncMascotFeatureOnPatch(current, patch, next) {
+  if (!patch || typeof patch !== 'object' || !Object.prototype.hasOwnProperty.call(patch, 'mascot')) return next;
+  if (typeof patch.mascot !== 'string' || patch.mascot === 'off') return next;
+  const curFeatures = current?.features && typeof current.features === 'object' && !Array.isArray(current.features) ? current.features : {};
+  const patchFeatures = patch.features && typeof patch.features === 'object' && !Array.isArray(patch.features) ? patch.features : {};
+  if (patchFeatures.mascot === false) return next;
+  next.features = { ...curFeatures, ...patchFeatures, mascot: true };
+  if (!Object.prototype.hasOwnProperty.call(patch, 'hiddenDockTabs')) {
+    const hiddenList = String(next.hiddenDockTabs || '').split(',').map((s) => s.trim()).filter((t) => t && t !== 'mascot');
+    const normalized = normalizeHiddenDockTabs(hiddenList);
+    next.hiddenDockTabs = normalized !== null ? normalized : hiddenList.join(',');
+  }
+  return next;
+}
+
+/**
+ * For legacy setting bindings that switch `mascot` to an active preset,
+ * restore `features.mascot` and unhide the `mascot` tab on the patch via `syncMascotFeatureOnPatch`.
+ */
+function applyLegacyMascotTogglePatch(patch, cdp) {
+  const rawMascot = typeof patch?.mascot === 'string' ? patch.mascot.trim() : '';
+  const active = Boolean(
+    rawMascot && !/^off$/i.test(rawMascot) && (
+      typeof cdp?.validateConfigEntry === 'function'
+        ? cdp.validateConfigEntry('mascot', rawMascot)
+        : /^(?:crab|dual|minis|quad|quad-minis|r:(?:[ckdw][0-4](?:,[ckdw][0-4])*)?(?:\+m)?)$/i.test(rawMascot)
+    )
+  );
+  if (!active) return patch;
+  const curCfg = cdp?.readConfig?.();
+  if (!curCfg || typeof curCfg !== 'object') return patch;
+  const synced = syncMascotFeatureOnPatch(curCfg, patch, { ...curCfg, ...patch });
+  if (!Object.hasOwn(patch, 'features') && curCfg.features?.mascot === false && synced.features?.mascot === true) {
+    patch.features = synced.features;
+  }
+  if (!Object.hasOwn(patch, 'hiddenDockTabs') && synced.hiddenDockTabs !== curCfg.hiddenDockTabs) {
+    patch.hiddenDockTabs = synced.hiddenDockTabs;
+  }
+  return patch;
+}
+
 module.exports = {
   STYLE_ID,
   LEGACY_STYLE_ID,
@@ -459,4 +523,6 @@ module.exports = {
   wasPerformanceModeAuto,
   reconcileConfigAliases,
   createFreshInstallConfig,
+  syncMascotFeatureOnPatch,
+  applyLegacyMascotTogglePatch,
 };
