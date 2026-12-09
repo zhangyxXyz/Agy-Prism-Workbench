@@ -357,12 +357,20 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     homeShortDateFormat: (l) => new Intl.DateTimeFormat(pick8('zh-CN,zh-TW,en-US,ja-JP,ko-KR,es-ES,fr-FR,de-DE,tr-TR'.split(','), l), { month: 'short', day: 'numeric' }),
     homeShortDate: (f, d) => { const p = S(d || '').split('-'); return p.length === 3 ? f.format(new Date(+p[0], +p[1] - 1, +p[2])) : S(d || ''); },
     quotaGroupLabel: (g, l) => Q_KIND_LBL[quotaGroupKind(g)] || S(g?.name || g?.id || '').trim() || t8(3, l),
-    chooseQuotaGroup: (groups, models, sid) => {
+    chooseQuotaGroup: (groups, models, sid, anchorEl) => {
       const list = isA(groups) ? groups.filter(isObj) : [];
       if (!list.length) return null;
       if (sid) { const hit = list.find((g) => g.id === sid || g.name === sid); if (hit) return hit; }
-      const byK = (k) => list.find((g) => quotaGroupKind(g) === k), ms = (isA(models) ? models.join(' ') : S(models || '')).toLowerCase();
-      return (/argon/.test(ms) ? byK('gemini-argon') || byK('gemini') : /claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|neon|orchestrator|pro|flash/.test(ms) ? byK('gemini') || byK('gemini-argon') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
+      const byK = (k) => list.find((g) => quotaGroupKind(g) === k);
+      const matchM = (raw) => {
+        const ms = S(raw || '').toLowerCase();
+        if (!ms) return null;
+        return /argon/.test(ms) ? byK('gemini-argon') || byK('gemini')
+          : /claude|anthropic|sonnet|opus|haiku|gpt|openai|\bo[134]\b/.test(ms) ? byK('claude')
+          : /gemini|carbon|hydrogen|neon|orchestrator|pro|flash/.test(ms) ? byK('gemini') || byK('gemini-argon') : null;
+      };
+      const uiTxt = anchorEl?.querySelector?.('[data-testid="model-selector-trigger"]')?.textContent || '';
+      return (uiTxt && matchM(uiTxt)) || matchM(isA(models) ? models.join(' ') : models) || list.find((g) => quotaWindows(g).length > 0) || list[0];
     },
     groupQuotaPace: (group, langOrZh, nowMs = Date.now()) => {
       const l = resolveLang(langOrZh), forecasts = quotaWindows(group).map(([wk, b]) => quotaForecast(b, wk, nowMs)).filter(Boolean), rank = { exhaust: 3, tight: 2, ok: 1, idle: 0 };

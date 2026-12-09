@@ -1218,6 +1218,7 @@ if (prev && prev.ctx === cardCtx && !(modelBtn.disabled || ha(modelBtn, 'disable
 if (isPrimary) hs.pendingModelShiftNotify = true;
 if (isMotionUltra()) scCtl.triggerHeroDFiberPulse?.(card, modelBtn, mInfo.brand);
 }
+if (cfg.telemetryModule !== 'off') gMod('__agPrismTelemetry')?.sync?.(cfg);
 }
 if (isPrimary) { hs.lastModelSig = modelSig; hs.lastModelCtx = cardCtx; hs.lastModelCard = card; }
 }

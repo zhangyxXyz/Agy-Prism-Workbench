@@ -1603,3 +1603,29 @@ test('Antigravity v2.39 quota RPC discovers split cloudCodeService(boolean), fal
   assert.ok(footerSrc.includes("const primaryGemini = groups.find((g) => g.kind === 'gemini');"), 'Compact rows must prioritize primary Gemini pool');
   assert.ok(footerSrc.includes("const primaryClaude = groups.find((g) => g.kind === 'claude');"), 'Compact rows must prioritize primary Claude/GPT pool');
 });
+
+test('Pulse quota chip follows live composer model-selector-trigger immediately on model switch before sending', () => {
+  const usageCore = require(path.join(ROOT, 'usage-core.js'));
+  const groups = [
+    { id: 'gemini', name: 'Gemini Models', windows: { '5h': { available: true, remaining: 0.9 }, weekly: { available: true, remaining: 0.82 } } },
+    { id: '3p', name: 'Claude and GPT models', windows: { '5h': { available: true, remaining: 0.82, disabled: true }, weekly: { available: true, remaining: 0 } } },
+  ];
+  let triggerText = '10Ne Gemini 4 Neon High';
+  const anchorEl = {
+    querySelector: (sel) => (sel === '[data-testid="model-selector-trigger"]' ? { textContent: triggerText } : null),
+  };
+
+  // Before switching: snapshot model is Gemini, trigger is Gemini -> Gemini pool
+  assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Neon', 0, anchorEl)?.id, 'gemini');
+  // User switches composer model dropdown to Claude Opus 5.5 BEFORE sending a message -> immediately switches to Claude/GPT pool
+  triggerText = 'OP Claude Opus 5.5 High';
+  assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Neon', 0, anchorEl)?.id, '3p');
+  // Switching back to Gemini immediately restores Gemini pool even if last snapshot was Claude
+  triggerText = '10Ne Gemini 4 Neon High';
+  assert.equal(usageCore.chooseQuotaGroup(groups, 'Claude Opus 5.5', 0, anchorEl)?.id, 'gemini');
+  // Unrecognized placeholder text falls back cleanly to snapshot model
+  triggerText = 'Select model';
+  assert.equal(usageCore.chooseQuotaGroup(groups, 'Claude Opus 5.5', 0, anchorEl)?.id, '3p');
+  // Omitting anchorEl preserves pure behavior for Home Studio / non-composer callers
+  assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Neon')?.id, 'gemini');
+});

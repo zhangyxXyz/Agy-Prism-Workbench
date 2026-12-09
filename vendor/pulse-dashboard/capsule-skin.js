@@ -300,10 +300,10 @@
       : /gemini|carbon|hydrogen|neon|orchestrator|pro|flash/.test(ms) ? byK('gemini') || byK('argon') : null;
     return pickG || list.find(hasQWin) || byK('gemini') || list[0];
   }
-  const resolveQuotaGroup = (gs, m, w) => {
+  const resolveQuotaGroup = (gs, m, w, a) => {
     if (!Array.isArray(gs) || !gs.length) return null;
     const uc = w?.__agCsUsageCore;
-    if (uc?.chooseQuotaGroup) try { const hit = uc.chooseQuotaGroup(gs, m); if (hit) return hit; } catch {}
+    if (uc?.chooseQuotaGroup) try { const hit = uc.chooseQuotaGroup(gs, m, 0, a); if (hit) return hit; } catch {}
     return chooseQuotaGroupFallback(gs, m);
   };
 
@@ -425,7 +425,7 @@
     gE(C2 + 'ring')?.style?.setProperty?.('--used-angle', rd((uf || 0) * 360) + 'deg');
     if (!gA(fbEl, 'data-pv-mode')) { if (uf >= 0.85) syncAttr(fbEl, 'data-pv-crit', '1'); else if (gA(fbEl, 'data-pv-crit') === '1') rA(fbEl, 'data-pv-crit'); }
     const qGs = Array.isArray(sn?.groups) && (sn.groups.length || (!clr && !isLe)) ? (it.lG = sn.groups) : it.lG;
-    const g = resolveQuotaGroup(qGs, qModel, win), gn = g?.name || g?.id || '';
+    const g = resolveQuotaGroup(qGs, qModel, win, it.anc), gn = g?.name || g?.id || '';
     const w5 = qWin(g?.windows?.['5h'] || g?.fiveHour), wW = qWin(g?.windows?.weekly || g?.weekly);
     let s5 = !!w5, sW = !!wW;
     if (mSet) {
