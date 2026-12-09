@@ -1559,13 +1559,11 @@ test('Antigravity v2.39 quota RPC discovers split cloudCodeService(boolean), fal
     getUserStatus: async () => ({}),
     getCascadeTrajectory: async () => ({}),
   };
-  const fiberLs = { memoizedProps: { value: lsV239 }, child: null, sibling: null };
-  const fiberRoot = {
-    memoizedProps: {},
-    memoizedState: { element: { props: { children: { props: { services: { core: { cloudCodeService } } } } } } },
-    child: fiberLs,
-    sibling: null,
-  };
+  const fiberSvc = { memoizedProps: { value: { core: { cloudCodeService } } }, child: null, sibling: null, return: null };
+  const fiberLs = { memoizedProps: { value: lsV239 }, child: fiberSvc, sibling: null, return: null };
+  fiberSvc.return = fiberLs;
+  const fiberRoot = { memoizedProps: {}, child: fiberLs, sibling: null, return: null };
+  fiberLs.return = fiberRoot;
   const rootEl = { __reactContainer$v239: fiberRoot };
   const sandbox = {
     window: null,

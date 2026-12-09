@@ -409,7 +409,7 @@ outColor=clamp(vec4(sc.rgb+vC*vA*(1.-sc.a),sc.a+vA*(1.-sc.a)),0.,1.);}`;
       };
     };
 
-    let glState = null, glContextLost = false, lastScaleSig = '', lastWpGradSig = '', lastWaveUploaded = false, lastWaveFlat = false;
+    let glState = null, glContextLost = false, lastScaleSig = '', lastWpGradSig = '';
     let scaleCanvas = null, scaleCtx = null, fbCanvas = null, ptrToggle = null;
     let cr = null, crDirty = true, ro = null;
     const glCanvas = canvas;
@@ -486,7 +486,7 @@ outColor=clamp(vec4(sc.rgb+vC*vA*(1.-sc.a),sc.a+vA*(1.-sc.a)),0.,1.);}`;
 
     const onWake = () => { if (typeof options.onWake === 'function') try { options.onWake(); } catch {} };
     const onGlLost = (ev) => {
-      ev?.preventDefault?.(); glContextLost = true; glState = null; dR = true; lastScaleSig = ''; lastWaveUploaded = false; lastWaveFlat = false;
+      ev?.preventDefault?.(); glContextLost = true; glState = null; dR = true; lastScaleSig = '';
       ensure2dFallback(); onWake();
     };
     const onGlRestored = () => {
@@ -752,15 +752,11 @@ outColor=clamp(vec4(sc.rgb+vC*vA*(1.-sc.a),sc.a+vA*(1.-sc.a)),0.,1.);}`;
         for (let i = 0; i < mn(4, phys.fallingDrops.length); i++) { const d = phys.fallingDrops[i]; dropArr[i * 4] = d.x; dropArr[i * 4 + 1] = d.y; dropArr[i * 4 + 2] = d.r; dropArr[i * 4 + 3] = 1.0; }
         bubArr.fill(0);
         for (let i = 0; i < mn(8, phys.bubbles.length); i++) { const b = phys.bubbles[i]; bubArr[i * 4] = b.x; bubArr[i * 4 + 1] = b.y; bubArr[i * 4 + 2] = b.r; bubArr[i * 4 + 3] = b.alpha; bubShapeArr[i * 2] = b.aspect || 1.0; bubShapeArr[i * 2 + 1] = 0; }
-        let waveMoved = !lastWaveUploaded;
-        for (let j = 0; j < WAVE_NODES; j++) { const wh = phys.waveH[j]; if (wh > 0.002 || wh < -0.002) waveMoved = true; const q = (cl((wh + 16) * (1 / 32), 0, 1) * 65535 + 0.5) | 0, o = j << 2; waveTexBuf[o] = (q >> 8) & 255; waveTexBuf[o + 1] = q & 255; waveTexBuf[o + 2] = 0; waveTexBuf[o + 3] = 255; }
+        for (let j = 0; j < WAVE_NODES; j++) { const q = (cl((phys.waveH[j] + 16) * (1 / 32), 0, 1) * 65535 + 0.5) | 0, o = j << 2; waveTexBuf[o] = (q >> 8) & 255; waveTexBuf[o + 1] = q & 255; waveTexBuf[o + 2] = 0; waveTexBuf[o + 3] = 255; }
         if (waveTex) {
           gl.activeTexture?.(gl.TEXTURE0 || 0x84c0); gl.bindTexture?.(T2D, waveTex);
-          if (waveMoved || !lastWaveFlat) {
-            if (typeof gl.texSubImage2D === 'function') gl.texSubImage2D(T2D, 0, 0, 0, WAVE_NODES, 1, RGBA, UB, waveTexBuf);
-            else if (typeof gl.texImage2D === 'function') gl.texImage2D(T2D, 0, RGBA, WAVE_NODES, 1, 0, RGBA, UB, waveTexBuf);
-            lastWaveUploaded = true; lastWaveFlat = !waveMoved;
-          }
+          if (typeof gl.texSubImage2D === 'function') gl.texSubImage2D(T2D, 0, 0, 0, WAVE_NODES, 1, RGBA, UB, waveTexBuf);
+          else if (typeof gl.texImage2D === 'function') gl.texImage2D(T2D, 0, RGBA, WAVE_NODES, 1, 0, RGBA, UB, waveTexBuf);
         }
         const sSig = `${st.isDark ? 1 : 0}|${st.accentTone}|${st.critical ? 1 : 0}|${st.maxTokens}|${snap.fill >= 0.238 ? 1 : 0}${snap.fill >= 0.488 ? 1 : 0}${snap.fill >= 0.738 ? 1 : 0}|${targetW}x${targetH}|${wp.sig}`;
         if (sSig !== lastScaleSig && scaleTex && scaleCanvas && scaleCtx) {
