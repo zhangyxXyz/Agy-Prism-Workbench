@@ -47,13 +47,27 @@
     '.ag-cs-pd-search{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 10%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 70%,var(--background,#212120));transition:border-color .15s ease;}',
     '.ag-cs-pd-search:focus-within{border-color:rgba(108,166,240,.45);}',
     'html[data-ag-cs-style] .ag-cs-pd-search input:not(#_),html[data-ag-cs-style] .ag-cs-pd-search input:focus:not(#_),html[data-ag-cs-style] .ag-cs-pd-search input:focus-visible:not(#_){flex:1 1 auto;min-width:0;border:0 !important;outline:none !important;outline-width:0 !important;box-shadow:none !important;--tw-ring-shadow:0 0 #0000 !important;--tw-ring-offset-shadow:0 0 #0000 !important;background:transparent !important;color:var(--foreground,#ECECEA);font-size:13px;font-family:inherit;}',
-    '.ag-cs-pd-sec-hdr{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:4px;}',
+    '.ag-cs-pd-sec-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;}',
+    '.ag-cs-pd-sec-left{display:inline-flex;align-items:baseline;gap:8px;}',
     '.ag-cs-pd-sec-title{font-size:13.5px;font-weight:600;color:var(--foreground,#ECECEA);}',
     '.ag-cs-pd-sec-sub{font-size:11.5px;color:var(--muted-foreground,#8E8D88);}',
+    '.ag-cs-pd-sort-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:8px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 10%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 76%,var(--background,#212120));}',
+    '.ag-cs-pd-sort-pill{height:22px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--muted-foreground,#8E8D88);font-size:11px;font-weight:500;cursor:pointer;transition:background-color .13s ease,color .13s ease;}',
+    '.ag-cs-pd-sort-pill:hover{color:var(--foreground,#ECECEA);}',
+    '.ag-cs-pd-sort-pill[data-active="1"]{background:color-mix(in srgb,var(--foreground,#ECECEA) 11%,transparent);color:var(--foreground,#ECECEA);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-pd-sort-seg{background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.10);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-pd-sort-pill[data-active="1"]{background:#FFFFFF;color:#141413;box-shadow:0 1px 2px rgba(15,23,42,.08);}',
     '.ag-cs-pd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}',
     '@media (max-width:760px){.ag-cs-pd-grid{grid-template-columns:1fr;}}',
-    '.ag-cs-pd-card{padding:14px 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 9%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 88%,var(--background,#212120));cursor:pointer;display:flex;align-items:center;gap:12px;transition:border-color .15s ease,background-color .15s ease;}',
+    '.ag-cs-pd-card{padding:14px 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--foreground,#ECECEA) 9%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 88%,var(--background,#212120));cursor:pointer;display:flex;align-items:center;gap:12px;position:relative;touch-action:none;user-select:none;transition:border-color .15s ease,background-color .15s ease,box-shadow .12s ease;}',
     '.ag-cs-pd-card:hover{border-color:color-mix(in srgb,var(--primary,#669DF6) 50%,transparent);background:color-mix(in srgb,var(--card,#2A2A28) 100%,var(--foreground,#ECECEA) 3%);}',
+    '.ag-cs-pd-card[data-drop-pos="before"]{border-color:var(--primary,#669DF6) !important;box-shadow:inset 3px 0 0 var(--primary,#669DF6);}',
+    '.ag-cs-pd-card[data-drop-pos="after"]{border-color:var(--primary,#669DF6) !important;box-shadow:inset -3px 0 0 var(--primary,#669DF6);}',
+    '[data-testid="conversation-list-sidebar"] [data-testid="project-header-container"]{touch-action:none;}',
+    '.ag-wb-proj-drag-src{opacity:.42 !important;transition:opacity .12s ease;}',
+    '.ag-wb-proj-drop-line{position:fixed;z-index:9996;height:2px;border-radius:2px;background:var(--ag-prism-accent,var(--primary,#669DF6));box-shadow:0 0 8px rgba(102,157,246,.45);pointer-events:none;}',
+    '.ag-wb-proj-drag-ghost{position:fixed;z-index:9997;max-width:240px;padding:5px 10px;border-radius:10px;background:var(--ag-prism-bg-popover,var(--card,#2A2A28));border:1px solid var(--ag-prism-border-default,rgba(148,163,184,.24));box-shadow:0 10px 26px rgba(0,0,0,.28);color:var(--ag-prism-text-primary,var(--foreground,#ECECEA));font:500 12px/1.3 var(--font-sans,system-ui,sans-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;transform:translate3d(12px,-50%,0);}',
+    'html[data-ag-cs-theme="light"] .ag-wb-proj-drag-ghost{background:#FFFFFF;border-color:rgba(20,20,19,.14);color:#141413;box-shadow:0 8px 22px rgba(15,23,42,.12);}',
     'html[data-ag-cs-theme="light"] .ag-cs-pd-card{background:#FFFFFF;border-color:rgba(20,20,19,.09);}',
     '.ag-cs-pd-ico{width:34px;height:34px;border-radius:9px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:rgba(96,165,250,.13);color:#60A5FA;}',
     'html[data-ag-cs-theme="light"] .ag-cs-pd-ico{background:rgba(47,117,195,.10);color:#2F75C3;}',
@@ -74,6 +88,12 @@
     '.ag-cs-cust-tabs{display:inline-flex;gap:4px;}',
   ].join('\n');
 
+  const ORDER_STORAGE_KEY = 'ag-prism:wb-project-order.v1';
+  const PROJ_DRAG_THRESHOLD_PX = 5;
+  const PROJ_EDGE_ZONE_PX = 40;
+  const SKIP_SIDEBAR_DROP_IDS = new Set(['main-section-header', 'standalone', 'pinned']);
+  const FORBIDDEN_ORDER_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+
   let activeCfg = null;
   let destroyed = false;
   let mo = null, busUnsub = null;
@@ -83,6 +103,18 @@
   let listenersBound = false;
   let draggingMention = null;
   let cachedReduxStore = null;
+  let cachedStorageService = null;
+  let projDrag = null;
+  let projGhostEl = null;
+  let projDropLineEl = null;
+  let projDropCardEl = null;
+  let projScrollRaf = 0;
+  let projScrollEl = null;
+  let projScrollSpeed = 0;
+  let suppressClickUntil = 0;
+  let activeProjectsDrawerRefresh = null;
+  let activeProjectsDrawerReorder = null;
+  let drawerStorageUnsub = null;
   let rpcSeq = 0;
   const pending = new Map();
 
@@ -149,6 +181,16 @@
   // 1. Inline Undo & Re-Edit + auto-close Projects full-pane view when navigating elsewhere in sidebar
   function onDocumentClick(ev) {
     if (destroyed) return;
+    if (suppressClickUntil > 0) {
+      const now = Date.now();
+      if (now < suppressClickUntil) {
+        suppressClickUntil = 0;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        return;
+      }
+      suppressClickUntil = 0;
+    }
     const doc = getDoc();
     const projView = doc && doc.getElementById(PROJ_DRAWER_ID);
     if (projView && ev.target && ev.target.closest) {
@@ -309,33 +351,292 @@
     }
   }
 
+  function sanitizeOrderIds(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      if (out.length >= 500) break;
+      const id = typeof item === 'string' ? item.trim().slice(0, 128) : '';
+      if (!id || FORBIDDEN_ORDER_IDS.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  }
+
+  function computeReorderedProjectIds(currentIds, srcId, dstId, before) {
+    const clean = sanitizeOrderIds(currentIds);
+    const sid = typeof srcId === 'string' ? srcId.trim() : '';
+    const did = typeof dstId === 'string' ? dstId.trim() : '';
+    if (!sid || !did || sid === did) return { changed: false, order: clean };
+    const withoutSrc = clean.filter((id) => id !== sid);
+    const dstIdx = withoutSrc.indexOf(did);
+    if (dstIdx < 0) return { changed: false, order: clean };
+    withoutSrc.splice(before ? dstIdx : dstIdx + 1, 0, sid);
+    const changed = withoutSrc.length !== clean.length || withoutSrc.some((id, i) => id !== clean[i]);
+    return { changed, order: withoutSrc };
+  }
+
+  function ensureHostRefs(doc) {
+    if (cachedReduxStore && cachedStorageService) {
+      return { store: cachedReduxStore, storageService: cachedStorageService };
+    }
+    try {
+      const rootEl = doc && (doc.getElementById?.('root') || doc.body?.firstElementChild);
+      const fk = rootEl && Object.keys(rootEl).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
+      const start = fk ? (rootEl[fk]?.current || rootEl[fk]?.stateNode?.current || rootEl[fk]) : null;
+      if (start) {
+        const visited = new Set();
+        const queue = [start];
+        for (let i = 0; i < queue.length && i < 6000 && (!cachedReduxStore || !cachedStorageService); i++) {
+          const node = queue[i];
+          if (!node || typeof node !== 'object' || visited.has(node)) continue;
+          visited.add(node);
+          const p = node.memoizedProps;
+          if (!cachedReduxStore) {
+            if (p?.store && typeof p.store.getState === 'function') cachedReduxStore = p.store;
+            else if (p?.value?.store && typeof p.value.store.getState === 'function') cachedReduxStore = p.value.store;
+          }
+          if (!cachedStorageService) {
+            const stSvc = p?.core?.storageService || p?.value?.core?.storageService;
+            if (stSvc && typeof stSvc.get === 'function' && typeof stSvc.store === 'function') {
+              cachedStorageService = stSvc;
+            }
+          }
+          if (node.child) queue.push(node.child);
+          if (node.sibling) queue.push(node.sibling);
+        }
+      }
+    } catch {}
+    return { store: cachedReduxStore, storageService: cachedStorageService };
+  }
+
+  function readHostFolderSortMode(doc) {
+    const { storageService } = ensureHostRefs(doc);
+    try {
+      const raw = storageService?.get?.('projectsFolderSortBy');
+      if (raw === 'last_updated' || raw === 'last_prompt' || raw === 'custom') return raw;
+    } catch {}
+    return 'custom';
+  }
+
+  function readHostGroupBy(doc) {
+    const { storageService } = ensureHostRefs(doc);
+    try {
+      const raw = storageService?.get?.('projectsGroupBy');
+      if (typeof raw === 'string' && raw.trim()) return raw.trim();
+    } catch {}
+    return 'project';
+  }
+
+  function setHostFolderSortMode(doc, nextMode, currentIds) {
+    const mode = nextMode === 'last_updated' || nextMode === 'last_prompt' ? nextMode : 'custom';
+    const { storageService } = ensureHostRefs(doc);
+    if (!storageService || typeof storageService.store !== 'function') return mode;
+    try {
+      const prevMode = readHostFolderSortMode(doc);
+      if (mode === 'custom' && prevMode !== 'custom') {
+        const existingOrder = readHostStorageProjectOrder(doc);
+        if (!existingOrder.length && Array.isArray(currentIds) && currentIds.length) {
+          const nativeIds = sanitizeOrderIds(currentIds).filter((id) => !id.startsWith('dir:'));
+          if (nativeIds.length) storageService.store('projectsOrder', JSON.stringify(nativeIds));
+        }
+      }
+      storageService.store('projectsFolderSortBy', mode);
+    } catch {}
+    return mode;
+  }
+
+  function readHostStorageProjectOrder(doc) {
+    const { storageService } = ensureHostRefs(doc);
+    if (!storageService) return [];
+    try {
+      const raw = storageService.get('projectsOrder');
+      if (Array.isArray(raw)) return sanitizeOrderIds(raw);
+      if (typeof raw === 'string' && raw.trim()) return sanitizeOrderIds(JSON.parse(raw));
+    } catch {}
+    return [];
+  }
+
+  function readVirtualizerHeaderIds(doc) {
+    const out = [];
+    const seen = new Set();
+    try {
+      const listEl = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
+      if (listEl) {
+        const fk = Object.keys(listEl).find((k) => k.startsWith('__reactFiber'));
+        for (let d = 0, f = fk ? listEl[fk] : null; d < 14 && f; d++, f = f.return) {
+          const items = f.memoizedProps?.items;
+          if (Array.isArray(items)) {
+            for (let i = 0; i < items.length; i++) {
+              const it = items[i];
+              if (it?.type === 'header' && typeof it.id === 'string' && it.id.startsWith('header-')) {
+                const id = it.id.slice(7).trim();
+                if (id && !SKIP_SIDEBAR_DROP_IDS.has(id) && !FORBIDDEN_ORDER_IDS.has(id) && !seen.has(id)) {
+                  seen.add(id);
+                  out.push(id);
+                }
+              }
+            }
+            break;
+          }
+        }
+      }
+    } catch {}
+    return out;
+  }
+
+  function readDomDropRowIds(doc) {
+    const out = [];
+    const seen = new Set();
+    try {
+      const listEl = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
+      listEl?.querySelectorAll?.('[data-sidebar-section-drop-id]')?.forEach?.((row) => {
+        if (row.closest?.('.ag-prism-partitions-root')) return;
+        const id = String(row.getAttribute?.('data-sidebar-section-drop-id') || '').trim();
+        if (id && !SKIP_SIDEBAR_DROP_IDS.has(id) && !FORBIDDEN_ORDER_IDS.has(id) && !seen.has(id)) {
+          seen.add(id);
+          out.push(id);
+        }
+      });
+    } catch {}
+    return out;
+  }
+
+  function readLiveSidebarProjectIds(doc) {
+    const out = [];
+    const seen = new Set();
+    const pushAll = (arr) => {
+      for (const id of arr) {
+        if (id && !seen.has(id)) { seen.add(id); out.push(id); }
+      }
+    };
+    const mode = readHostFolderSortMode(doc);
+    const virtIds = readVirtualizerHeaderIds(doc);
+    if (mode === 'custom') {
+      pushAll(virtIds);
+      pushAll(readHostStorageProjectOrder(doc));
+      pushAll(readDomDropRowIds(doc));
+    } else {
+      pushAll(virtIds);
+      pushAll(readDomDropRowIds(doc));
+    }
+    try {
+      const store = ensureHostRefs(doc).store;
+      const rawProjs = store?.getState?.()?.sidebarProjects?.projects;
+      if (Array.isArray(rawProjs)) {
+        for (const rp of rawProjs) {
+          const id = typeof rp?.id === 'string' ? rp.id.trim() : '';
+          if (id && id !== 'outside-of-project' && !SKIP_SIDEBAR_DROP_IDS.has(id) && !FORBIDDEN_ORDER_IDS.has(id) && !seen.has(id)) {
+            seen.add(id);
+            out.push(id);
+          }
+        }
+      }
+    } catch {}
+    return out;
+  }
+
+  function readLocalOrderFallback() {
+    try {
+      const ls = (typeof window !== 'undefined' && window.localStorage) || G.localStorage;
+      const raw = ls?.getItem?.(ORDER_STORAGE_KEY);
+      if (raw) return sanitizeOrderIds(JSON.parse(raw));
+    } catch {}
+    return [];
+  }
+
+  function readUnifiedProjectOrder(doc, rpcOrder) {
+    const merged = [];
+    const seen = new Set();
+    const addAll = (arr) => {
+      for (const id of sanitizeOrderIds(arr)) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          merged.push(id);
+        }
+      }
+    };
+    addAll(readLiveSidebarProjectIds(doc));
+    addAll(readLocalOrderFallback());
+    addAll(rpcOrder);
+    return merged;
+  }
+
+  function persistUnifiedProjectOrder(doc, nextOrderIds, opts = {}) {
+    const clean = sanitizeOrderIds(nextOrderIds);
+    if (!clean.length) return clean;
+    try {
+      const ls = (typeof window !== 'undefined' && window.localStorage) || G.localStorage;
+      ls?.setItem?.(ORDER_STORAGE_KEY, JSON.stringify(clean));
+    } catch {}
+    try {
+      const { storageService } = ensureHostRefs(doc);
+      if (storageService && typeof storageService.store === 'function') {
+        const nativeIds = clean.filter((id) => !id.startsWith('dir:'));
+        if (nativeIds.length > 0) {
+          storageService.store('projectsOrder', JSON.stringify(nativeIds));
+        }
+        if (readHostFolderSortMode(doc) !== 'custom') {
+          storageService.store('projectsFolderSortBy', 'custom');
+        }
+      }
+    } catch {}
+    void callRpc('projects-reorder', { order: clean });
+    if (!opts.fromDrawer && typeof activeProjectsDrawerRefresh === 'function') {
+      try { activeProjectsDrawerRefresh(clean); } catch {}
+    }
+    return clean;
+  }
+
+  function parseSummaryTimestampMs(raw) {
+    if (!raw) return 0;
+    if (typeof raw === 'number') return raw < 1e11 ? Math.floor(raw * 1000) : Math.floor(raw);
+    if (typeof raw === 'string') {
+      const n = Number(raw);
+      if (Number.isFinite(n) && n > 0) return n < 1e11 ? Math.floor(n * 1000) : Math.floor(n);
+      const p = Date.parse(raw);
+      return Number.isFinite(p) && p > 0 ? p : 0;
+    }
+    if (typeof raw === 'object') {
+      const sec = Number(raw.seconds ?? raw.sec);
+      if (Number.isFinite(sec) && sec > 0) return Math.floor(sec * 1000 + (Number(raw.nanos || 0) / 1e6));
+    }
+    return 0;
+  }
+
+  function resolveProjectOrderKey(proj) {
+    if (!proj || typeof proj !== 'object') return '';
+    const id = String(proj.id || '').trim();
+    if (id && !id.startsWith('proj_')) return id;
+    const dir = String(proj.dir || '').trim().toLowerCase();
+    return id || (dir ? `dir:${dir}` : '');
+  }
+
+  function sortProjectItemsByOrder(list, orderIds) {
+    if (!Array.isArray(list) || list.length < 2 || !Array.isArray(orderIds) || !orderIds.length) return list;
+    const rank = new Map();
+    for (let i = 0; i < orderIds.length; i++) rank.set(orderIds[i], i);
+    return [...list].sort((a, b) => {
+      const ra = rank.get(resolveProjectOrderKey(a)) ?? rank.get(String(a?.id || '')) ?? 1e9;
+      const rb = rank.get(resolveProjectOrderKey(b)) ?? rank.get(String(b?.id || '')) ?? 1e9;
+      return ra - rb;
+    });
+  }
+
   function collectNativeOpenProjects(doc) {
     const out = [];
     const seen = new Set();
     try {
-      let store = cachedReduxStore;
-      if (!store) {
-        const rootEl = doc.getElementById('root');
-        const fk = rootEl && Object.keys(rootEl).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
-        const visited = new Set();
-        const walk = (node, depth) => {
-          if (!node || typeof node !== 'object' || depth > 28 || store || visited.has(node)) return;
-          visited.add(node);
-          const p = node.memoizedProps;
-          if (p && p.store && typeof p.store.getState === 'function') { store = p.store; return; }
-          const mv = p && p.value;
-          if (mv && mv.store && typeof mv.store.getState === 'function') { store = mv.store; return; }
-          if (node.child) walk(node.child, depth + 1);
-          if (node.sibling && depth < 10) walk(node.sibling, depth + 1);
-        };
-        if (fk) walk(rootEl[fk], 0);
-        if (store) cachedReduxStore = store;
-      }
+      const { store } = ensureHostRefs(doc);
       if (store) {
         const st = store.getState();
         const summaries = st?.trajectorySummaries?.summaries || {};
         const countByPid = new Map();
         const dirByPid = new Map();
+        const lastUpdByPid = new Map();
+        const lastPromptByPid = new Map();
         for (const sum of Object.values(summaries)) {
           if (!sum) continue;
           const meta = sum.trajectoryMetadata || {};
@@ -343,6 +644,12 @@
           const pid = sum.projectId || meta.projectId || '';
           if (pid && !sum.archived && !sum.annotations?.archived) {
             countByPid.set(pid, (countByPid.get(pid) || 0) + 1);
+            const updTs = parseSummaryTimestampMs(sum.lastModifiedTime || sum.updatedAt || sum.createdTime);
+            if (updTs > (lastUpdByPid.get(pid) || 0)) lastUpdByPid.set(pid, updTs);
+            const prmTs = parseSummaryTimestampMs(
+              sum.lastUserInputTime || sum.lastPromptTime || meta.lastUserInputTime || meta.lastUserMessageTime || sum.lastModifiedTime || sum.createdTime
+            );
+            if (prmTs > (lastPromptByPid.get(pid) || 0)) lastPromptByPid.set(pid, prmTs);
           }
           const ws = (sum.workspaces && sum.workspaces[0]) || (meta.workspaces && meta.workspaces[0]);
           const u = typeof ws === 'string' ? ws : (ws?.workspaceFolderAbsoluteUri || ws?.uri || '');
@@ -373,6 +680,8 @@
             name,
             dir,
             convCount: countByPid.get(rp.id) || 0,
+            lastUpdatedAt: lastUpdByPid.get(rp.id) || 0,
+            lastPromptAt: lastPromptByPid.get(rp.id) || 0,
             isNative: true,
           });
         }
@@ -396,11 +705,266 @@
   }
 
   function closeProjectsView(doc) {
+    activeProjectsDrawerRefresh = null;
+    activeProjectsDrawerReorder = null;
+    if (drawerStorageUnsub) {
+      try { drawerStorageUnsub(); } catch {}
+      drawerStorageUnsub = null;
+    }
     const d = doc || getDoc();
     if (!d) return;
     try { d.getElementById(PROJ_DRAWER_ID)?.remove(); } catch {}
     const navBtn = d.getElementById(PROJ_NAV_ID);
     if (navBtn) navBtn.removeAttribute('data-active');
+  }
+
+  function stopProjAutoScroll() {
+    projScrollSpeed = 0;
+    projScrollEl = null;
+    if (projScrollRaf) {
+      try { (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout)(projScrollRaf); } catch {}
+      projScrollRaf = 0;
+    }
+  }
+
+  function stepProjAutoScroll() {
+    projScrollRaf = 0;
+    if (destroyed || !projDrag?.active || !projScrollEl || !projScrollSpeed) return;
+    try { projScrollEl.scrollTop = (projScrollEl.scrollTop || 0) + projScrollSpeed; } catch {}
+    const raf = (typeof window !== 'undefined' && window.requestAnimationFrame) || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+    if (raf) projScrollRaf = raf(stepProjAutoScroll);
+  }
+
+  function updateProjAutoScroll(doc, clientY, containerSel) {
+    const box = doc?.querySelector?.(containerSel);
+    if (!box?.getBoundingClientRect) { stopProjAutoScroll(); return; }
+    const r = box.getBoundingClientRect();
+    if (clientY >= r.top && clientY < r.top + PROJ_EDGE_ZONE_PX) {
+      projScrollEl = box;
+      projScrollSpeed = -Math.max(3, Math.round(((r.top + PROJ_EDGE_ZONE_PX - clientY) / PROJ_EDGE_ZONE_PX) * 10));
+    } else if (clientY <= r.bottom && clientY > r.bottom - PROJ_EDGE_ZONE_PX) {
+      projScrollEl = box;
+      projScrollSpeed = Math.max(3, Math.round(((clientY - (r.bottom - PROJ_EDGE_ZONE_PX)) / PROJ_EDGE_ZONE_PX) * 10));
+    } else {
+      stopProjAutoScroll();
+      return;
+    }
+    const raf = (typeof window !== 'undefined' && window.requestAnimationFrame) || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+    if (!projScrollRaf && raf) projScrollRaf = raf(stepProjAutoScroll);
+  }
+
+  function clearProjDragVisuals() {
+    stopProjAutoScroll();
+    if (projDrag?.srcEl) projDrag.srcEl.classList?.remove?.('ag-wb-proj-drag-src');
+    if (projDropCardEl) {
+      projDropCardEl.removeAttribute?.('data-drop-pos');
+      projDropCardEl = null;
+    }
+    try { projGhostEl?.remove?.(); } catch {}
+    try { projDropLineEl?.remove?.(); } catch {}
+    projGhostEl = null;
+    projDropLineEl = null;
+  }
+
+  function cancelProjDrag() {
+    clearProjDragVisuals();
+    projDrag = null;
+  }
+
+  function showProjDropLine(doc, left, top, width) {
+    if (!doc?.body) return;
+    if (!projDropLineEl) {
+      projDropLineEl = mk(doc, 'div', 'ag-wb-proj-drop-line');
+      projDropLineEl.setAttribute('data-ag-prism-owned', '1');
+      projDropLineEl.setAttribute('data-ag-no-i18n', '1');
+      doc.body.appendChild(projDropLineEl);
+    }
+    Object.assign(projDropLineEl.style, {
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+      width: `${Math.max(48, Math.round(width))}px`,
+    });
+  }
+
+  function hideProjDropLine() {
+    try { projDropLineEl?.remove?.(); } catch {}
+    projDropLineEl = null;
+  }
+
+  function setProjDropCard(cardEl, pos) {
+    if (projDropCardEl && projDropCardEl !== cardEl) {
+      projDropCardEl.removeAttribute?.('data-drop-pos');
+    }
+    projDropCardEl = cardEl || null;
+    if (projDropCardEl && pos) projDropCardEl.setAttribute?.('data-drop-pos', pos);
+    else if (projDropCardEl) projDropCardEl.removeAttribute?.('data-drop-pos');
+  }
+
+  function resolveProjDragCandidate(target) {
+    if (!target || typeof target.closest !== 'function' || !isOn(activeCfg, 'wbProjects', true)) return null;
+    if (target.closest('button[aria-haspopup="menu"], [data-testid="project-header-actions"], .ag-cs-pd-card-acts, a[href], input, textarea, [data-testid="conversation-row-sidebar"], .ag-prism-partitions-root')) {
+      return null;
+    }
+    const pdCard = target.closest('.ag-cs-pd-card[data-project-id]');
+    if (pdCard) {
+      const pid = (pdCard.getAttribute('data-project-id') || '').trim();
+      if (pid) {
+        const label = pdCard.querySelector?.('.ag-cs-pd-name')?.textContent?.trim() || pid;
+        return { kind: 'drawer-card', id: pid, label, srcEl: pdCard };
+      }
+    }
+    const hdrArea = target.closest('[data-testid="project-header"], [data-testid="project-header-container"]');
+    const dropRow = hdrArea && hdrArea.closest('[data-sidebar-section-drop-id]');
+    if (dropRow && dropRow.closest('[data-testid="conversation-list-sidebar"]')) {
+      const doc = target.ownerDocument || getDoc();
+      if (doc && readHostGroupBy(doc) !== 'project') return null;
+      const pid = (dropRow.getAttribute('data-sidebar-section-drop-id') || '').trim();
+      if (pid && !SKIP_SIDEBAR_DROP_IDS.has(pid)) {
+        const ph = dropRow.querySelector?.('[data-testid="project-header"]');
+        const label = ph?.getAttribute?.('data-project-label') || ph?.textContent?.trim()?.slice(0, 42) || pid;
+        return { kind: 'sidebar-proj', id: pid, label, srcEl: dropRow };
+      }
+    }
+    return null;
+  }
+
+  function hitTestSidebarProjectDrop(doc, clientX, clientY, dragId, fallbackTarget) {
+    const elAt = (typeof doc?.elementFromPoint === 'function' ? doc.elementFromPoint(clientX, clientY) : null) || fallbackTarget;
+    if (!elAt || elAt.closest?.('.ag-prism-partitions-root')) return null;
+    const listEl = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
+    if (!listEl || !elAt.closest?.('[data-testid="conversation-list-sidebar"]')) return null;
+    const rows = [];
+    listEl.querySelectorAll?.('[data-sidebar-section-drop-id]')?.forEach?.((row) => {
+      if (row.closest?.('.ag-prism-partitions-root')) return;
+      const pid = (row.getAttribute?.('data-sidebar-section-drop-id') || '').trim();
+      if (!pid || SKIP_SIDEBAR_DROP_IDS.has(pid)) return;
+      const rc = row.getBoundingClientRect?.();
+      if (!rc || rc.height <= 0 || rc.width <= 0) return;
+      rows.push({ pid, row, rc });
+    });
+    if (!rows.length) return null;
+    rows.sort((a, b) => a.rc.top - b.rc.top);
+    let chosen = null;
+    for (let i = 0; i < rows.length; i++) {
+      const cur = rows[i];
+      const next = rows[i + 1] || null;
+      const blockTop = cur.rc.top;
+      const blockBottom = next ? Math.max(cur.rc.bottom, next.rc.top) : Math.max(cur.rc.bottom, cur.rc.top + 28);
+      if (i === 0 && clientY < blockTop) {
+        chosen = { cur, before: true, lineY: blockTop };
+        break;
+      }
+      if (clientY >= blockTop && (clientY < blockBottom || !next)) {
+        const mid = cur.rc.top + Math.min(cur.rc.height, 32) / 2;
+        const before = clientY < mid;
+        chosen = { cur, before, lineY: before ? blockTop : (next ? next.rc.top - 1 : cur.rc.bottom) };
+        break;
+      }
+    }
+    if (!chosen || chosen.cur.pid === dragId) return null;
+    return {
+      targetId: chosen.cur.pid,
+      before: chosen.before,
+      left: chosen.cur.rc.left + 8,
+      top: chosen.lineY,
+      width: Math.max(80, chosen.cur.rc.width - 16),
+    };
+  }
+
+  function hitTestDrawerCardDrop(doc, clientX, clientY, dragId, fallbackTarget) {
+    const elAt = (typeof doc?.elementFromPoint === 'function' ? doc.elementFromPoint(clientX, clientY) : null) || fallbackTarget;
+    const card = elAt?.closest?.('.ag-cs-pd-card[data-project-id]');
+    if (!card) return null;
+    const pid = (card.getAttribute('data-project-id') || '').trim();
+    if (!pid || pid === dragId) return null;
+    const rc = card.getBoundingClientRect?.() || { left: 0, top: 0, width: 240, height: 64 };
+    const grid = card.parentElement;
+    const gr = grid?.getBoundingClientRect?.();
+    const isTwoCol = Boolean(gr && rc.width > 0 && gr.width > rc.width * 1.6);
+    const before = isTwoCol ? clientX < rc.left + rc.width / 2 : clientY < rc.top + rc.height / 2;
+    return { targetId: pid, before, card };
+  }
+
+  function onProjPointerDown(ev) {
+    if (destroyed || !ev || (ev.button !== undefined && ev.button !== 0)) return;
+    const cand = resolveProjDragCandidate(ev.target);
+    if (!cand) return;
+    projDrag = {
+      ...cand,
+      startX: Number(ev.clientX) || 0,
+      startY: Number(ev.clientY) || 0,
+      active: false,
+      drop: null,
+    };
+  }
+
+  function onProjPointerMove(ev) {
+    if (destroyed || !projDrag || !ev) return;
+    const doc = getDoc();
+    if (!doc) return;
+    const cx = Number(ev.clientX) || 0;
+    const cy = Number(ev.clientY) || 0;
+    if (!projDrag.active) {
+      if (Math.hypot(cx - projDrag.startX, cy - projDrag.startY) <= PROJ_DRAG_THRESHOLD_PX) return;
+      projDrag.active = true;
+      ensureStyle(doc);
+      projDrag.srcEl?.classList?.add?.('ag-wb-proj-drag-src');
+    }
+    ev.preventDefault?.();
+    const hasPartGhost = Boolean(doc.querySelector?.('.ag-pp-drag-ghost'));
+    if (hasPartGhost) {
+      if (projGhostEl) { try { projGhostEl.remove(); } catch {} projGhostEl = null; }
+    } else if (doc.body) {
+      if (!projGhostEl) {
+        projGhostEl = mk(doc, 'div', 'ag-wb-proj-drag-ghost', projDrag.label);
+        projGhostEl.setAttribute('data-ag-prism-owned', '1');
+        projGhostEl.setAttribute('data-ag-no-i18n', '1');
+        doc.body.appendChild(projGhostEl);
+      }
+      projGhostEl.style.left = `${Math.round(cx)}px`;
+      projGhostEl.style.top = `${Math.round(cy)}px`;
+    }
+
+    if (projDrag.kind === 'sidebar-proj') {
+      updateProjAutoScroll(doc, cy, '[data-testid="conversation-list-sidebar"]');
+      const hit = hitTestSidebarProjectDrop(doc, cx, cy, projDrag.id, ev.target);
+      projDrag.drop = hit;
+      setProjDropCard(null, '');
+      if (hit) showProjDropLine(doc, hit.left, hit.top, hit.width);
+      else hideProjDropLine();
+    } else {
+      updateProjAutoScroll(doc, cy, `#${PROJ_DRAWER_ID}`);
+      const hit = hitTestDrawerCardDrop(doc, cx, cy, projDrag.id, ev.target);
+      projDrag.drop = hit;
+      hideProjDropLine();
+      if (hit) setProjDropCard(hit.card, hit.before ? 'before' : 'after');
+      else setProjDropCard(null, '');
+    }
+  }
+
+  function onProjPointerUp() {
+    if (!projDrag) return;
+    const d = projDrag;
+    const drop = d.drop;
+    clearProjDragVisuals();
+    projDrag = null;
+    if (!d.active) return;
+    suppressClickUntil = Date.now() + 180;
+    if (!drop || !drop.targetId || drop.targetId === d.id) return;
+    const doc = getDoc();
+    if (!doc) return;
+    if (d.kind === 'sidebar-proj') {
+      // Seed from current live displayed order first so dragging while in last_updated / last_prompt transitions smoothly into custom manual sort
+      const curIds = readHostFolderSortMode(doc) === 'custom'
+        ? readUnifiedProjectOrder(doc, [])
+        : readLiveSidebarProjectIds(doc);
+      if (!curIds.includes(d.id)) curIds.push(d.id);
+      if (!curIds.includes(drop.targetId)) curIds.push(drop.targetId);
+      const { changed, order } = computeReorderedProjectIds(curIds, d.id, drop.targetId, drop.before);
+      if (changed) persistUnifiedProjectOrder(doc, order, { fromDrawer: false });
+    } else if (d.kind === 'drawer-card' && typeof activeProjectsDrawerReorder === 'function') {
+      activeProjectsDrawerReorder(d.id, drop.targetId, drop.before);
+    }
   }
 
   function makeFolderSvg(doc) {
@@ -447,25 +1011,99 @@
     let queryText = '';
     let showAddBar = false;
     let cachedProjects = [];
+    let cachedRpcOrder = [];
+    let currentGridHost = null;
+    let syncSortPills = null;
+
+    function sortProjectsForCurrentMode(list) {
+      const mode = readHostFolderSortMode(doc);
+      if (mode === 'last_updated' || mode === 'last_prompt') {
+        const liveIds = readVirtualizerHeaderIds(doc);
+        const liveRank = new Map();
+        for (let i = 0; i < liveIds.length; i++) liveRank.set(liveIds[i], i);
+        const tsField = mode === 'last_prompt' ? 'lastPromptAt' : 'lastUpdatedAt';
+        return [...list].sort((a, b) => {
+          const ra = liveRank.get(String(a?.id || ''));
+          const rb = liveRank.get(String(b?.id || ''));
+          if (ra !== undefined && rb !== undefined && ra !== rb) return ra - rb;
+          if (ra !== undefined && rb === undefined) return -1;
+          if (ra === undefined && rb !== undefined) return 1;
+          const ta = Number(a?.[tsField] || 0);
+          const tb = Number(b?.[tsField] || 0);
+          if (tb !== ta) return tb - ta;
+          return String(a?.name || '').localeCompare(String(b?.name || ''));
+        });
+      }
+      const unifiedOrder = readUnifiedProjectOrder(doc, cachedRpcOrder);
+      return sortProjectItemsByOrder(list, unifiedOrder);
+    }
 
     async function loadProjects() {
       const nativeList = collectNativeOpenProjects(doc);
       const res = await callRpc('projects-list', {});
       const manualList = Array.isArray(res?.projects) ? res.projects : [];
+      cachedRpcOrder = Array.isArray(res?.projectOrder) ? res.projectOrder : [];
       const merged = [...nativeList];
       const seenDirs = new Set(nativeList.map((x) => (x.dir || x.name).toLowerCase()));
       for (const mp of manualList) {
         const k = String(mp.dir || mp.name || '').toLowerCase();
         if (k && !seenDirs.has(k)) {
           seenDirs.add(k);
-          merged.push({ ...mp, convCount: 0, isNative: false });
+          merged.push({ ...mp, convCount: 0, lastUpdatedAt: 0, lastPromptAt: 0, isNative: false });
         }
       }
-      cachedProjects = merged;
-      return merged;
+      cachedProjects = sortProjectsForCurrentMode(merged);
+      return cachedProjects;
     }
 
+    function applyDrawerReorder(srcId, dstId, before) {
+      const visibleBaseIds = cachedProjects.map(resolveProjectOrderKey).filter(Boolean);
+      const allIds = readHostFolderSortMode(doc) === 'custom'
+        ? readUnifiedProjectOrder(doc, [...visibleBaseIds, ...cachedRpcOrder])
+        : visibleBaseIds;
+      for (const k of visibleBaseIds) {
+        if (!allIds.includes(k)) allIds.push(k);
+      }
+      const { changed, order } = computeReorderedProjectIds(allIds, srcId, dstId, before);
+      if (!changed) return;
+      cachedRpcOrder = order;
+      persistUnifiedProjectOrder(doc, order, { fromDrawer: true });
+      cachedProjects = sortProjectItemsByOrder(cachedProjects, order);
+      if (typeof syncSortPills === 'function') syncSortPills();
+      if (currentGridHost && currentGridHost.isConnected) renderGrid(currentGridHost);
+    }
+
+    activeProjectsDrawerReorder = applyDrawerReorder;
+    activeProjectsDrawerRefresh = (nextOrder) => {
+      if (!view.isConnected) {
+        activeProjectsDrawerRefresh = null;
+        activeProjectsDrawerReorder = null;
+        return;
+      }
+      if (Array.isArray(nextOrder) && nextOrder.length) cachedRpcOrder = nextOrder;
+      cachedProjects = sortProjectsForCurrentMode(cachedProjects);
+      if (typeof syncSortPills === 'function') syncSortPills();
+      if (currentGridHost && currentGridHost.isConnected) renderGrid(currentGridHost);
+    };
+
+    try {
+      const { storageService } = ensureHostRefs(doc);
+      if (drawerStorageUnsub) { try { drawerStorageUnsub(); } catch {} drawerStorageUnsub = null; }
+      if (storageService && typeof storageService.onDidChange === 'function') {
+        const disp = storageService.onDidChange((changes) => {
+          if (!view.isConnected) return;
+          if (changes && ('projectsFolderSortBy' in changes || 'projectsOrder' in changes)) {
+            cachedProjects = sortProjectsForCurrentMode(cachedProjects);
+            if (typeof syncSortPills === 'function') syncSortPills();
+            if (currentGridHost && currentGridHost.isConnected) renderGrid(currentGridHost);
+          }
+        });
+        drawerStorageUnsub = typeof disp === 'function' ? disp : (typeof disp?.dispose === 'function' ? () => disp.dispose() : null);
+      }
+    } catch {}
+
     function renderGrid(gridHost) {
+      currentGridHost = gridHost;
       gridHost.replaceChildren();
       const q = queryText.trim().toLowerCase();
       const items = q
@@ -480,8 +1118,9 @@
       const grid = mk(doc, 'div', 'ag-cs-pd-grid');
       for (const proj of items) {
         const card = mk(doc, 'div', 'ag-cs-pd-card');
-        card.setAttribute('data-project-id', String(proj.id || ''));
-        card.title = isZh ? '\u70b9\u51fb\u8fdb\u5165\u4fa7\u680f\u5bf9\u5e94\u9879\u76ee\u6587\u4ef6\u5939' : 'Click to open this project in sidebar';
+        const orderKey = resolveProjectOrderKey(proj);
+        card.setAttribute('data-project-id', orderKey);
+        card.title = isZh ? '\u70b9\u51fb\u8fdb\u5165\u4fa7\u680f\u9879\u76ee \u00b7 \u6309\u4f4f\u62d6\u52a8\u53ef\u8c03\u6574\u6392\u5e8f' : 'Click to open project in sidebar \u00b7 Drag to reorder';
         const ico = mk(doc, 'div', 'ag-cs-pd-ico');
         ico.appendChild(makeFolderSvg(doc));
         const meta = mk(doc, 'div', 'ag-cs-pd-meta');
@@ -582,9 +1221,42 @@
       }
 
       const secHdr = mk(doc, 'div', 'ag-cs-pd-sec-hdr');
-      secHdr.appendChild(mk(doc, 'span', 'ag-cs-pd-sec-title', isZh ? '\u5de5\u4f5c\u533a\u9879\u76ee' : 'Workspace Projects'));
+      const secLeft = mk(doc, 'div', 'ag-cs-pd-sec-left');
+      secLeft.appendChild(mk(doc, 'span', 'ag-cs-pd-sec-title', isZh ? '\u5de5\u4f5c\u533a\u9879\u76ee' : 'Workspace Projects'));
       const countEl = mk(doc, 'span', 'ag-cs-pd-sec-sub', '');
-      secHdr.appendChild(countEl);
+      secLeft.appendChild(countEl);
+      secHdr.appendChild(secLeft);
+
+      const sortSeg = mk(doc, 'div', 'ag-cs-pd-sort-seg');
+      sortSeg.setAttribute('role', 'group');
+      const sortDefs = [
+        ['last_updated', isZh ? '\u6700\u8fd1\u66f4\u65b0' : 'Updated'],
+        ['last_prompt', isZh ? '\u6700\u8fd1\u63d0\u793a\u8bcd' : 'Last Prompt'],
+        ['custom', isZh ? '\u624b\u52a8\u6392\u5e8f' : 'Manual'],
+      ];
+      const pillEls = [];
+      syncSortPills = () => {
+        const curMode = readHostFolderSortMode(doc);
+        for (const [mKey, btnEl] of pillEls) {
+          if (mKey === curMode) btnEl.setAttribute('data-active', '1');
+          else btnEl.removeAttribute('data-active');
+        }
+      };
+      for (const [mKey, mLbl] of sortDefs) {
+        const pill = mk(doc, 'button', 'ag-cs-pd-sort-pill', mLbl);
+        pill.type = 'button';
+        pill.setAttribute('data-sort-mode', mKey);
+        pill.addEventListener('click', () => {
+          setHostFolderSortMode(doc, mKey, cachedProjects.map(resolveProjectOrderKey));
+          syncSortPills();
+          cachedProjects = sortProjectsForCurrentMode(cachedProjects);
+          renderGrid(gridHost);
+        });
+        pillEls.push([mKey, pill]);
+        sortSeg.appendChild(pill);
+      }
+      syncSortPills();
+      secHdr.appendChild(sortSeg);
       wrap.appendChild(secHdr);
 
       const gridHost = mk(doc, 'div');
@@ -832,6 +1504,11 @@
 
   function onKeyDown(ev) {
     if (ev.key !== 'Escape') return;
+    if (projDrag) {
+      ev.preventDefault?.();
+      cancelProjDrag();
+      return;
+    }
     const doc = getDoc();
     const view = doc && doc.getElementById(PROJ_DRAWER_ID);
     if (!view) return;
@@ -900,11 +1577,19 @@
     if (!listenersBound) {
       doc.addEventListener('click', onDocumentClick, true);
       doc.addEventListener('keydown', onKeyDown, true);
+      doc.addEventListener('pointerdown', onProjPointerDown, true);
       doc.addEventListener('dragstart', onDragStart, true);
       doc.addEventListener('dragover', onDragOver, true);
       doc.addEventListener('dragleave', onDragLeave, true);
       doc.addEventListener('drop', onDrop, true);
-      if (typeof window !== 'undefined') window.addEventListener('resize', onWindowResize);
+      const evtHost = (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') ? window : doc;
+      evtHost.addEventListener('pointermove', onProjPointerMove, false);
+      evtHost.addEventListener('pointerup', onProjPointerUp, false);
+      evtHost.addEventListener('pointercancel', cancelProjDrag, false);
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('blur', cancelProjDrag, false);
+        window.addEventListener('resize', onWindowResize);
+      }
       listenersBound = true;
     }
     const onMut = (muts) => { if (!isMutating && !doc.hidden && !isChatOnlyMuts(muts)) scheduleSync(); };
@@ -923,23 +1608,41 @@
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     pending.clear();
     draggingMention = null;
+    cachedReduxStore = null;
+    cachedStorageService = null;
+    activeProjectsDrawerRefresh = null;
+    activeProjectsDrawerReorder = null;
+    if (drawerStorageUnsub) {
+      try { drawerStorageUnsub(); } catch {}
+      drawerStorageUnsub = null;
+    }
+    suppressClickUntil = 0;
+    cancelProjDrag();
     const doc = getDoc();
     if (doc) {
       if (listenersBound) {
         doc.removeEventListener('click', onDocumentClick, true);
         doc.removeEventListener('keydown', onKeyDown, true);
+        doc.removeEventListener('pointerdown', onProjPointerDown, true);
         doc.removeEventListener('dragstart', onDragStart, true);
         doc.removeEventListener('dragover', onDragOver, true);
         doc.removeEventListener('dragleave', onDragLeave, true);
         doc.removeEventListener('drop', onDrop, true);
-        if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowResize);
+        const evtHost = (typeof window !== 'undefined' && window && typeof window.removeEventListener === 'function') ? window : doc;
+        evtHost.removeEventListener('pointermove', onProjPointerMove, false);
+        evtHost.removeEventListener('pointerup', onProjPointerUp, false);
+        evtHost.removeEventListener('pointercancel', cancelProjDrag, false);
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+          window.removeEventListener('blur', cancelProjDrag, false);
+          window.removeEventListener('resize', onWindowResize);
+        }
         listenersBound = false;
       }
       try { doc.getElementById(STYLE_ID)?.remove(); } catch {}
       try { doc.getElementById(PROJ_NAV_ID)?.remove(); } catch {}
       try { doc.getElementById(PROJ_DRAWER_ID)?.remove(); } catch {}
       try { doc.getElementById(CUST_BAR_ID)?.remove(); } catch {}
-      doc.querySelectorAll('.ag-cs-inline-edit-box').forEach((n) => n.remove());
+      doc.querySelectorAll('.ag-cs-inline-edit-box,.ag-wb-proj-drag-ghost,.ag-wb-proj-drop-line').forEach((n) => n.remove());
     }
   }
 
@@ -947,6 +1650,7 @@
     sync,
     destroy,
     receiveRpcResponse,
+    computeReorderedProjectIds,
     getStatus: () => ({ status: destroyed ? 'destroyed' : 'active' }),
   };
 });

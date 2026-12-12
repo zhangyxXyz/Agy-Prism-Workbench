@@ -137,7 +137,7 @@ export function validateBakedSceneVideoPath(filePath, renderedCacheDir, validate
   try {
     fd = fs.openSync(realPath, 'r');
     const st = fs.fstatSync(fd);
-    if (!st.isFile() || (lst.ino && st.ino && (lst.ino !== st.ino || lst.dev !== st.dev))) {
+    if (!st.isFile() || (lst.ino && st.ino && (lst.ino !== st.ino || (lst.dev && st.dev && lst.dev !== st.dev)))) {
       return { ok: false, code: 'file-unreadable', error: 'Baked scene video changed during verification' };
     }
     if (st.size <= 0) return { ok: false, code: 'empty-file', error: 'Baked scene video is empty' };
@@ -312,7 +312,7 @@ export function createMediaStreamController(ctx) {
 
       const stat = fs.fstatSync(fd);
       if (!stat.isFile()) return sendPlain(403, 'Invalid target');
-      if (lst.ino && stat.ino && (lst.ino !== stat.ino || lst.dev !== stat.dev)) return sendPlain(403, 'Invalid target');
+      if (lst.ino && stat.ino && (lst.ino !== stat.ino || (lst.dev && stat.dev && lst.dev !== stat.dev))) return sendPlain(403, 'Invalid target');
 
       const fileSize = stat.size;
       if (fileSize <= 0) return sendPlain(404, 'Empty file');

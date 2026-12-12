@@ -114,7 +114,7 @@ function readSingleFdWithInodeCheck(realPath, maxBytes, onBytes) {
     fd = fs.openSync(realPath, 'r');
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) return { ok: false, code: 'not-a-regular-file' };
-    if (lstat.ino && stat.ino && (lstat.ino !== stat.ino || lstat.dev !== stat.dev)) return { ok: false, code: 'file-unreadable' };
+    if (lstat.ino && stat.ino && (lstat.ino !== stat.ino || (lstat.dev && stat.dev && lstat.dev !== stat.dev))) return { ok: false, code: 'file-unreadable' };
     if (stat.size <= 0) return { ok: false, code: 'empty-file' };
     if (stat.size > maxBytes) return { ok: false, code: 'file-too-large' };
     return onBytes(fd, stat);
@@ -381,7 +381,7 @@ export class CodexMediaService {
       if (lstat.isSymbolicLink() || !lstat.isFile()) { this._entries.delete(mediaId); return this._sendJson(res, 403, { ok: false, error: 'symlink_not_allowed' }, echoOrigin, headOnly); }
       fd = fs.openSync(entry.realPath, 'r');
       const stat = fs.fstatSync(fd);
-      if (!stat.isFile() || (entry.ino && stat.ino && (entry.ino !== stat.ino || entry.dev !== stat.dev))) {
+      if (!stat.isFile() || (entry.ino && stat.ino && (entry.ino !== stat.ino || (entry.dev && stat.dev && entry.dev !== stat.dev)))) {
         this._entries.delete(mediaId); try { fs.closeSync(fd); } catch {}
         return this._sendJson(res, 403, { ok: false, error: 'file_changed' }, echoOrigin, headOnly);
       }

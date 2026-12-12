@@ -190,6 +190,10 @@
       state.partitions.splice(idx, 1);
       const p2p = state.projectToPartition;
       for (const pid of Object.keys(p2p)) { if (hasOwn.call(p2p, pid) && p2p[pid] === partId) delete p2p[pid]; }
+      if (state.projectOrder && hasOwn.call(state.projectOrder, partId)) {
+        delete state.projectOrder[partId];
+        if (Object.keys(state.projectOrder).length === 0) delete state.projectOrder;
+      }
       commitState(true, L().deletedToast);
     }
 
@@ -202,10 +206,13 @@
     }
 
     function assignProjectToPartition(projectId, partId) {
-      const pid = normKey(projectId), p2p = state.projectToPartition;
+      const pid = normKey(projectId), p2p = state.projectToPartition, prevPart = hasOwn.call(p2p, pid) ? p2p[pid] : '';
       if (!pid) return;
+      if (prevPart && prevPart !== partId && isObj(state.projectOrder) && Array.isArray(state.projectOrder[prevPart])) {
+        state.projectOrder[prevPart] = state.projectOrder[prevPart].filter((x) => x !== pid);
+      }
       if (!partId) {
-        if (hasOwn.call(p2p, pid) && p2p[pid]) { delete p2p[pid]; commitState(true, L().removedToast); }
+        if (prevPart) { delete p2p[pid]; commitState(true, L().removedToast); }
         return;
       }
       const part = byId(partId);

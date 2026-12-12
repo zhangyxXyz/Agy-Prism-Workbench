@@ -15,9 +15,19 @@ const resolveLocale = r => {
   return L10N[base] ? base : 'en';
 };
 const mapTab = t => (t = String(t || '').toLowerCase(), /wall|bg/.test(t) ? 'wallpaper' : /work|ws|home|part/.test(t) ? 'workspace' : /masc|pet/.test(t) ? 'mascot' : /ai|thought|telem|prompt/.test(t) ? 'ai' : /sys|mod|gen|perf|i18n|back|upd/.test(t) ? 'system' : 'appearance');
-const openSettings = (t, tg) => {
+const closeDlg = (el, doc) => {
+  const dlg = el?.closest?.('[role="dialog"]') || doc?.querySelector?.('[role="dialog"]'), w = getWin();
+  if (!dlg) return;
+  if (w) w.__agDockKeep = 1;
+  try {
+    const cb = [...(dlg.querySelectorAll?.('button') || [])].find(x => !(el && (x === el || x.closest?.('#' + SEC))) && (/close|\u5173\u95ed|\u95dc\u9589/i.test(x.getAttribute?.('aria-label') || '') || /close/i.test(x.getAttribute?.('data-testid') || '')));
+    if (cb) cb.click();
+    else { const K = w.KeyboardEvent || g.KeyboardEvent; dlg.dispatchEvent?.(K ? new K('keydown', { key: 'Escape', bubbles: !0 }) : { type: 'keydown', key: 'Escape' }); }
+  } catch {} finally { if (w) delete w.__agDockKeep; }
+};
+const openSettings = (t, tg, srcEl, srcDoc) => {
   const k = mapTab(t), w = getWin(), d = w.__agPrismDock || g.__agPrismDock, fn = tg && d?.toggle || d?.open;
-  if (typeof fn === 'function') return fn.call(d, { tab: k }), { ok: !0, tab: k };
+  if (typeof fn === 'function') { const r = fn.call(d, { tab: k }); if (srcEl && r !== !1) closeDlg(srcEl, srcDoc); return { ok: !0, tab: k }; }
   const CE = w.CustomEvent || g.CustomEvent, evWin = w.dispatchEvent ? w : g;
   if (typeof evWin.dispatchEvent === 'function' && typeof CE === 'function') return evWin.dispatchEvent(new CE('ag-prism-open-dock', { detail: { tab: k } })), { ok: !0, tab: k };
   return { ok: !1, tab: k };
@@ -42,7 +52,7 @@ const mountBridge = (ctx = {}) => {
   if (!ge(CID) && d.head) Object.assign(mk('style', d.head), { id: CID, textContent: CSS });
   const l = resolveLocale(ctx.lang || ctx.getLang?.() || ctx.settings?.language), [ds, ct] = L10N[l] || L10N.en;
   if (s && s.getAttribute?.(BR) !== '1') s.__agMascotStageApi?.dispose?.(), s.remove?.(), s = null;
-  if (!s) { s = mk('section'); s.id = SEC; ['data-ag-owned', 'data-ag-no-i18n', BR].forEach(k => s.setAttribute(k, '1')); const x = mk('div', s); mk('b', x).textContent = 'Obsidian Prism'; s._p = mk('p', x); const b = mk('button', s); b.type = 'button'; b.setAttribute('data-ag-prism-open-dock-btn', '1'); b.addEventListener?.('click', () => openSettings('appearance')); s._b = b; }
+  if (!s) { s = mk('section'); s.id = SEC; ['data-ag-owned', 'data-ag-no-i18n', BR].forEach(k => s.setAttribute(k, '1')); const x = mk('div', s); mk('b', x).textContent = 'Obsidian Prism'; s._p = mk('p', x); const b = mk('button', s); b.type = 'button'; b.setAttribute('data-ag-prism-open-dock-btn', '1'); b.setAttribute('data-ag-cs-open-dock', '1'); b.addEventListener?.('click', () => openSettings('appearance', 0, b, d)); s._b = b; }
   s.setAttribute('data-ag-locale', l); const p = s._p || s.querySelector?.('p'), b = s._b || s.querySelector?.('button'); if (p) p.textContent = ds; if (b) b.textContent = ct;
   if (s.parentNode !== h) a?.nextSibling ? h.insertBefore(s, a.nextSibling) : h.appendChild(s);
   return { mounted: !0, locale: l };

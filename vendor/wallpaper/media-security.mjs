@@ -432,7 +432,7 @@ export function readSmallTextFileSingleFdSync(targetPath, maxBytes) {
     fd = fs.openSync(targetPath, 'r');
     const st = fs.fstatSync(fd);
     if (!st.isFile() || st.size <= 0 || st.size > maxBytes) return null;
-    if (lst.ino && st.ino && (lst.ino !== st.ino || lst.dev !== st.dev)) return null;
+    if (lst.ino && st.ino && (lst.ino !== st.ino || (lst.dev && st.dev && lst.dev !== st.dev))) return null;
     const buf = Buffer.allocUnsafe(st.size);
     let total = 0;
     while (total < st.size) {
@@ -639,7 +639,7 @@ export function validateWallpaperMediaPath(rawPath, opts = {}) {
     if (!stat.isFile()) {
       return { ok: false, code: 'not-a-regular-file', error: 'Canonical wallpaper target is not a regular file' };
     }
-    if (lstat.ino && stat.ino && (lstat.ino !== stat.ino || lstat.dev !== stat.dev)) {
+    if (lstat.ino && stat.ino && (lstat.ino !== stat.ino || (lstat.dev && stat.dev && lstat.dev !== stat.dev))) {
       return { ok: false, code: 'file-unreadable', error: 'Wallpaper file inode changed during verification' };
     }
     if (stat.size <= 0) {

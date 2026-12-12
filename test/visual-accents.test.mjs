@@ -962,14 +962,14 @@ test('Ch1 holiday-snow-enhancer (#1754/#1753): instance-scoped gBR cache (0 Elem
   win.cancelAnimationFrame(sId);
   assert.equal(timers.size, 0, 'cancelAnimationFrame must clear pending snow throttle timer');
 
-  // Re-arm and verify VSync-aligned pre-wake cadence (52ms idle gap -> 44ms pre-wake timer -> 1 native rAF)
+  // Re-arm and verify VSync-aligned pre-wake cadence (33ms idle gap -> 25ms pre-wake timer -> 1 native rAF)
   win.requestAnimationFrame(hostSnowLoopCb);
-  nowMs += 40;
+  nowMs += 20;
   for (const [id, t] of [...timers]) { if (t.due <= nowMs) { timers.delete(id); t.fn(); } }
-  assert.equal(rafs.size, 0, 'Must NOT fire before 44ms pre-wake timer (40ms must still be pending)');
-  nowMs += 4;
+  assert.equal(rafs.size, 0, 'Must NOT fire before 25ms pre-wake timer (20ms must still be pending)');
+  nowMs += 5;
   for (const [id, t] of [...timers]) { if (t.due <= nowMs) { timers.delete(id); t.fn(); } }
-  assert.equal(rafs.size, 1, 'After 44ms pre-wake timer, snow loop schedules 1 native rAF aligned with VSync');
+  assert.equal(rafs.size, 1, 'After 25ms pre-wake timer, snow loop schedules 1 native rAF aligned with VSync');
   for (const [, fn] of [...rafs]) { rafs.clear(); fn(nowMs); }
   assert.equal(snowRuns, 1);
 

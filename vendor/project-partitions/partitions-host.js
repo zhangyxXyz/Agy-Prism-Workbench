@@ -646,7 +646,31 @@
       return validIds.has(partId) ? partId : undefined;
     });
     const exp = copySafeMap(parsed.expandedProjects, (v) => (v ? true : undefined));
-    return { version: 1, partitions, projectToPartition: p2p, expandedProjects: exp };
+    const projectOrder = Object.create(null);
+    let hasOrder = false;
+    if (isObj(parsed.projectOrder) && !isArr(parsed.projectOrder)) {
+      for (const k of Object.keys(parsed.projectOrder)) {
+        if (!hasOwn.call(parsed.projectOrder, k)) continue;
+        const partId = isStr(k) ? k.trim().slice(0, 80) : '';
+        const arr = parsed.projectOrder[k];
+        if (!isSafeMapKey(partId) || !validIds.has(partId) || !isArr(arr)) continue;
+        const list = [], seenPids = new Set();
+        for (const item of arr) {
+          if (list.length >= 500) break;
+          const pid = isStr(item) ? item.trim().slice(0, 128) : '';
+          if (!isSafeMapKey(pid) || seenPids.has(pid)) continue;
+          seenPids.add(pid);
+          list.push(pid);
+        }
+        if (list.length > 0) {
+          projectOrder[partId] = list;
+          hasOrder = true;
+        }
+      }
+    }
+    return hasOrder
+      ? { version: 1, partitions, projectToPartition: p2p, expandedProjects: exp, projectOrder }
+      : { version: 1, partitions, projectToPartition: p2p, expandedProjects: exp };
   }
 
   function buildPartitionsRenderSig({ enabled, lang, nowLabel, state, activeCid, projects, projectsByPart, convsByProject, showAllConvsFor, maxVisibleConvs, formatRelativeTime }) {

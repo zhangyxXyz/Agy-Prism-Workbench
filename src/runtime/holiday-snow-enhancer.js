@@ -8,7 +8,6 @@
   const MAX_PARTICLES = 128;
   const TYPE_COOLDOWN_MS = 85;
   const BURST_COOLDOWN_MS = 260;
-  const INTERACT_GAP_MS = 16, STEADY_GAP_MS = 33, STREAM_GAP_MS = 33;
   const INTERACT_WINDOW_MS = 1200;
   const IDLE_QUIESCE_MS = 2500;
   const MIN_SNOW_LOAD = 0.04;
@@ -194,7 +193,7 @@
 
     const wakeHeldRafs = () => { if (!dead && !susp() && oR) sl.forEach((s, k) => { if (s.h) scheduleAlignedRaf(k, s); }); };
     const markInteraction = () => { lastInteractAt = nowMs(); wakeHeldRafs(); };
-    const getSnowMinGapMs = (now) => (now - lastInteractAt <= INTERACT_WINDOW_MS ? INTERACT_GAP_MS : isBusyOrStreaming() ? STREAM_GAP_MS : STEADY_GAP_MS);
+    const getSnowMinGapMs = (now) => (now - lastInteractAt <= INTERACT_WINDOW_MS ? 16 : 33);
 
     const onVisChg = fn(o.onVisibilityChange) ? o.onVisibilityChange : null;
     const inv = () => {

@@ -375,6 +375,71 @@
     return null;
   }
 
+  const DIFF_FILE_ROW_SELECTOR = '[data-testid="changed-files-card-file"], [data-testid="changed-file-row"]';
+  const DIFF_CODE_BODY_GUARD_SELECTOR = '.code-line, [data-testid="code-gutter-diff"], pre, code, .monaco-editor, .cm-editor';
+
+  function resolveDiffFileRowTarget(el) {
+    if (!el || el.nodeType !== 1 || findClosest(el, DIFF_CODE_BODY_GUARD_SELECTOR)) return null;
+    const explicitRow = findClosest(el, DIFF_FILE_ROW_SELECTOR);
+    if (explicitRow) {
+      const tid = String(explicitRow.getAttribute?.('data-testid') || '');
+      return {
+        uriNode: explicitRow,
+        diffRole: tid === 'changed-files-card-file' ? 'changed-card-file' : 'review-file-row',
+        primaryEl: explicitRow,
+        titleNavEl: explicitRow.querySelector?.('[data-testid="file-title-name"]') || null,
+        accordionBtn: null,
+      };
+    }
+    let cur = el;
+    for (let d = 0; d < 6 && cur && cur.nodeType === 1; d++, cur = cur.parentElement) {
+      const tag = String(cur.tagName || '').toUpperCase();
+      if (tag === 'BODY' || tag === 'MAIN' || cur.hasAttribute?.('data-group-key') || cur.getAttribute?.('data-testid') === 'conversation-view') break;
+      if (
+        cur.hasAttribute?.('data-file-uri') &&
+        !cur.classList?.contains?.('code-line') &&
+        (cur.querySelector?.('[data-testid="file-title-name"]') || cur.getAttribute?.('draggable') === 'true')
+      ) {
+        let accordionBtn = null;
+        for (let p = cur.parentElement, k = 0; p && k < 4 && !p.hasAttribute?.('data-group-key'); p = p.parentElement, k++) {
+          accordionBtn = p.querySelector?.('[data-testid="file-diff-accordion-toggle"]') || null;
+          if (accordionBtn) break;
+        }
+        return {
+          uriNode: cur,
+          diffRole: 'review-sticky-header',
+          primaryEl: cur,
+          titleNavEl: cur.querySelector?.('[data-testid="file-title-name"]') || null,
+          accordionBtn,
+        };
+      }
+      const styleStr = String(cur.getAttribute?.('style') || '');
+      const isStickyHdr =
+        cur.classList?.contains?.('sticky') ||
+        styleStr.includes('sticky') ||
+        cur.getAttribute?.('data-testid') === 'file-diff-accordion-toggle';
+      if (isStickyHdr) {
+        const hostBox = cur.getAttribute?.('data-testid') === 'file-diff-accordion-toggle' ? cur.parentElement : cur;
+        const innerUriEl = hostBox?.querySelector?.('[data-file-uri]') || null;
+        if (
+          innerUriEl &&
+          !innerUriEl.hasAttribute?.('data-group-key') &&
+          !innerUriEl.classList?.contains?.('code-line') &&
+          innerUriEl.querySelector?.('[data-testid="file-title-name"]')
+        ) {
+          return {
+            uriNode: innerUriEl,
+            diffRole: 'review-sticky-header',
+            primaryEl: innerUriEl,
+            titleNavEl: innerUriEl.querySelector?.('[data-testid="file-title-name"]') || null,
+            accordionBtn: hostBox?.querySelector?.('[data-testid="file-diff-accordion-toggle"]') || null,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
   function extractTargetMeta(startNode, defaultMermaidLabel = 'Mermaid Diagram') {
     const el = startNode && startNode.nodeType === 1 ? startNode : startNode?.parentElement;
     if (!el || findClosest(el, '.ag-omni-menu')) return null;
@@ -392,6 +457,29 @@
           lineStart: Number.isFinite(ls) ? ls : null, lineEnd: Number.isFinite(le) ? le : null,
           text: (autoSpan.textContent || '').trim(), element: autoSpan,
         };
+      }
+    }
+
+    const diffHit = resolveDiffFileRowTarget(el);
+    if (diffHit) {
+      const rawRef = firstAttr(diffHit.uriNode, ['data-file-uri', 'data-uri', 'data-file-path']) || readFiberFileHint(diffHit.uriNode);
+      if (rawRef && !/^https?:\/\//i.test(rawRef)) {
+        const parsed = parseFileUriToPath(rawRef);
+        if (parsed.filePath) {
+          const titleTxt = (diffHit.titleNavEl?.textContent || '').trim();
+          return {
+            kind: 'file',
+            filePath: parsed.filePath,
+            rawUri: rawRef.startsWith('file://') ? rawRef : toFileUri(parsed.filePath),
+            lineStart: parsed.lineStart,
+            lineEnd: parsed.lineEnd,
+            text: titleTxt || getBaseName(parsed.filePath),
+            element: diffHit.primaryEl,
+            diffRole: diffHit.diffRole,
+            titleNavEl: diffHit.titleNavEl,
+            accordionBtn: diffHit.accordionBtn,
+          };
+        }
       }
     }
 

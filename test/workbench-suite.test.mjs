@@ -1644,3 +1644,277 @@ test('Pulse quota chip follows live composer model-selector-trigger immediately 
   // Omitting anchorEl preserves pure behavior for Home Studio / non-composer callers
   assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Neon')?.id, 'gemini');
 });
+
+test('Ch103 wbProjects drag-and-drop sorting: direct sidebar project reorder, Projects drawer card reorder, storageService sync & disk persistence', async () => {
+  const { saveProjectOrder, listProjects, addProject } = await import('../vendor/wb-workspace/workbench-service.mjs');
+  const { createSettingsMiniDom } = await import('./helpers/mini-dom.mjs');
+  const wsSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wb-workspace', 'workbench-client.js'), 'utf8');
+
+  // 1) Disk service persistence + prototype-pollution filtering
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-wb-proj-order-'));
+  const projDirA = path.join(tmpHome, 'repo-alpha');
+  const projDirB = path.join(tmpHome, 'repo-beta');
+  fs.mkdirSync(projDirA, { recursive: true });
+  fs.mkdirSync(projDirB, { recursive: true });
+  try {
+    addProject({ dir: projDirA, name: 'Alpha' }, { homeDir: tmpHome });
+    addProject({ dir: projDirB, name: 'Beta' }, { homeDir: tmpHome });
+    const saved = saveProjectOrder({ order: ['proj-2', 'proj-1', 'proj-2', '__proto__', 'constructor'] }, { homeDir: tmpHome });
+    assert.equal(saved.ok, true);
+    assert.deepEqual(saved.projectOrder, ['proj-2', 'proj-1']);
+    const listed = listProjects({ homeDir: tmpHome });
+    assert.equal(listed.projects.length, 2);
+    assert.deepEqual(listed.projectOrder, ['proj-2', 'proj-1']);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+
+  // 2) Live sidebar direct pointer DnD + Projects drawer card pointer DnD + storageService('projectsOrder') bidirectional sync
+  const { doc } = createSettingsMiniDom();
+  let hitEl = null;
+  doc.elementFromPoint = () => hitEl;
+  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  const origCreate = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = origCreate(tag);
+    el.ownerDocument = doc;
+    Object.defineProperty(el, 'isConnected', {
+      configurable: true,
+      get() {
+        let cur = el;
+        while (cur) { if (cur === doc.documentElement || cur === doc.body) return true; cur = cur.parentElement; }
+        return false;
+      },
+    });
+    Object.defineProperty(el, 'previousElementSibling', {
+      configurable: true,
+      get() {
+        if (!el.parentElement) return null;
+        const i = el.parentElement.children.indexOf(el);
+        return i > 0 ? el.parentElement.children[i - 1] || null : null;
+      },
+    });
+    el.replaceChildren = (...nodes) => {
+      el.children.length = 0;
+      for (const n of nodes) el.appendChild(n);
+    };
+    el.insertAdjacentElement = (pos, node) => {
+      if (!el.parentElement) return null;
+      if (node.parentElement) {
+        const pi = node.parentElement.children.indexOf(node);
+        if (pi >= 0) node.parentElement.children.splice(pi, 1);
+      }
+      node.parentElement = el.parentElement;
+      node.parentNode = el.parentElement;
+      const idx = el.parentElement.children.indexOf(el);
+      if (pos === 'afterend' && idx >= 0) el.parentElement.children.splice(idx + 1, 0, node);
+      else el.parentElement.children.push(node);
+      return node;
+    };
+    return el;
+  };
+  const docListeners = new Map();
+  doc.addEventListener = (type, fn) => {
+    if (!docListeners.has(type)) docListeners.set(type, new Set());
+    docListeners.get(type).add(fn);
+  };
+  doc.removeEventListener = (type, fn) => docListeners.get(type)?.delete(fn);
+  doc.dispatchEvent = (ev) => {
+    for (const fn of [...(docListeners.get(ev.type) || [])]) fn(ev);
+    return true;
+  };
+
+  const rootEl = doc.createElement('div');
+  rootEl.id = 'root';
+  doc.body.appendChild(rootEl);
+
+  const nav = doc.createElement('nav');
+  nav.setAttribute('role', 'navigation');
+  const autoBtn = doc.createElement('button');
+  autoBtn.setAttribute('data-testid', 'automations-button');
+  nav.appendChild(autoBtn);
+
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  listEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 260, height: 500, right: 260, bottom: 500 });
+  nav.appendChild(listEl);
+  doc.body.appendChild(nav);
+
+  const mkSidebarProjRow = (id, label, top) => {
+    const row = doc.createElement('div');
+    row.setAttribute('data-sidebar-section-drop-id', id);
+    row.getBoundingClientRect = () => ({ left: 8, top, width: 244, height: 28, right: 252, bottom: top + 28 });
+    const container = doc.createElement('div');
+    container.setAttribute('data-testid', 'project-header-container');
+    const hdrBtn = doc.createElement('button');
+    hdrBtn.setAttribute('data-testid', 'project-header');
+    hdrBtn.setAttribute('data-project-label', label);
+    hdrBtn.textContent = label;
+    container.appendChild(hdrBtn);
+    row.appendChild(container);
+    listEl.appendChild(row);
+    return { row, hdrBtn };
+  };
+
+  const p1 = mkSidebarProjRow('pid-1', 'Alpha', 60);
+  const p2 = mkSidebarProjRow('pid-2', 'Beta', 120);
+  const p3 = mkSidebarProjRow('pid-3', 'Gamma', 180);
+
+  const storageCache = new Map([['projectsOrder', JSON.stringify(['pid-1', 'pid-2', 'pid-3'])]]);
+  const storageWrites = [];
+  const fakeStorageService = {
+    get: (k) => storageCache.get(k) ?? null,
+    store: (k, v) => { storageCache.set(k, v); storageWrites.push([k, v]); },
+  };
+  const fakeStore = {
+    getState: () => ({
+      trajectorySummaries: {
+        summaries: {
+          c1: { projectId: 'pid-1', lastModifiedTime: 1000, lastUserInputTime: 3000, workspaces: ['file:///e:/repos/alpha'] },
+          c2: { projectId: 'pid-2', lastModifiedTime: 3000, lastUserInputTime: 1000, workspaces: ['file:///e:/repos/beta'] },
+          c3: { projectId: 'pid-3', lastModifiedTime: 2000, lastUserInputTime: 2000, workspaces: ['file:///e:/repos/gamma'] },
+        },
+      },
+      sidebarProjects: {
+        projects: [
+          { id: 'pid-1', name: 'Alpha', folderUris: ['file:///e:/repos/alpha'] },
+          { id: 'pid-2', name: 'Beta', folderUris: ['file:///e:/repos/beta'] },
+          { id: 'pid-3', name: 'Gamma', folderUris: ['file:///e:/repos/gamma'] },
+        ],
+      },
+    }),
+  };
+  rootEl.__reactContainer$test = {
+    memoizedProps: { value: { store: fakeStore, core: { storageService: fakeStorageService } } },
+  };
+
+  const rpcCalls = [];
+  let persistedRpcOrder = [];
+  const lsData = new Map();
+  const winListeners = new Map();
+  const sandbox = {
+    document: doc,
+    window: null,
+    globalThis: null,
+    navigator: { language: 'zh-CN' },
+    localStorage: {
+      getItem: (k) => (lsData.has(k) ? lsData.get(k) : null),
+      setItem: (k, v) => lsData.set(k, String(v)),
+    },
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { winListeners.get(type)?.delete(fn); },
+    dispatchWin(ev) { for (const fn of [...(winListeners.get(ev.type) || [])]) fn(ev); },
+    setTimeout,
+    clearTimeout,
+    Date, Math, Number, String, Boolean, Array, Object, Set, Map, WeakMap, RegExp, JSON, Promise, Event: class { constructor(t) { this.type = t; } }, console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.__agPrismWbCall = (raw) => {
+    const req = JSON.parse(raw);
+    rpcCalls.push(req);
+    if (req.action === 'projects-list') {
+      wsApi.receiveRpcResponse({ id: req.id, ok: true, projects: [], projectOrder: persistedRpcOrder });
+    } else if (req.action === 'projects-reorder') {
+      persistedRpcOrder = req.params.order;
+      wsApi.receiveRpcResponse({ id: req.id, ok: true, projectOrder: persistedRpcOrder });
+    }
+  };
+
+  vm.runInNewContext(wsSrc, sandbox);
+  const wsApi = sandbox.__agPrismWbWorkspace;
+  wsApi.sync({ wbProjects: 'on', wbInlineUndo: 'on', wbDragMention: 'on', wbCustomizations: 'on' });
+
+  // Pure reorder helper sanity
+  assert.deepEqual(JSON.parse(JSON.stringify(wsApi.computeReorderedProjectIds(['a', 'b', 'c'], 'c', 'a', true))), { changed: true, order: ['c', 'a', 'b'] });
+  assert.deepEqual(JSON.parse(JSON.stringify(wsApi.computeReorderedProjectIds(['a', 'b', 'c'], 'a', 'c', false))), { changed: true, order: ['b', 'c', 'a'] });
+
+  // A) Direct sidebar drag: drag pid-3 onto upper half of pid-1 -> reorders to ['pid-3', 'pid-1', 'pid-2'] in host storageService + RPC
+  doc.dispatchEvent({ type: 'pointerdown', button: 0, target: p3.hdrBtn, clientX: 40, clientY: 190 });
+  hitEl = p1.row;
+  sandbox.dispatchWin({ type: 'pointermove', target: p1.row, clientX: 40, clientY: 64, preventDefault() {} });
+  assert.ok(doc.body.querySelector('.ag-wb-proj-drag-ghost'), 'Sidebar project drag must render floating ghost pill');
+  assert.ok(doc.body.querySelector('.ag-wb-proj-drop-line'), 'Sidebar project drag must render 2px drop indicator line');
+  sandbox.dispatchWin({ type: 'pointerup' });
+  assert.equal(doc.body.querySelector('.ag-wb-proj-drag-ghost'), null);
+  assert.equal(doc.body.querySelector('.ag-wb-proj-drop-line'), null);
+  assert.deepEqual(JSON.parse(storageCache.get('projectsOrder')), ['pid-3', 'pid-1', 'pid-2']);
+  assert.deepEqual(persistedRpcOrder, ['pid-3', 'pid-1', 'pid-2']);
+
+  // Trailing click immediately after drag release must be suppressed
+  let trailingPrevented = false;
+  doc.dispatchEvent({ type: 'click', target: p3.hdrBtn, preventDefault() { trailingPrevented = true; }, stopPropagation() {} });
+  assert.equal(trailingPrevented, true, 'Trailing click after sidebar project drag must be suppressed');
+
+  // B) Open Workbench Projects drawer -> cards open in synced order ['pid-3', 'pid-1', 'pid-2'] & card drag syncs back to storageService
+  const projNavBtn = doc.getElementById('ag-prism-wb-proj-nav');
+  assert.ok(projNavBtn, 'Projects nav button must mount in sidebar');
+  projNavBtn.click();
+  await new Promise((r) => setTimeout(r, 20));
+
+  const drawer = doc.getElementById('ag-prism-wb-proj-drawer');
+  assert.ok(drawer, 'Projects drawer must open');
+  let cards = drawer.querySelectorAll('.ag-cs-pd-card');
+  assert.deepEqual(cards.map((c) => c.getAttribute('data-project-id')), ['pid-3', 'pid-1', 'pid-2']);
+
+  // Geometrically mock 2-column grid & drag card pid-2 before card pid-3
+  const grid = drawer.querySelector('.ag-cs-pd-grid');
+  grid.getBoundingClientRect = () => ({ left: 280, top: 180, width: 620, height: 180 });
+  cards[0].getBoundingClientRect = () => ({ left: 280, top: 180, width: 300, height: 72 });
+  cards[1].getBoundingClientRect = () => ({ left: 592, top: 180, width: 300, height: 72 });
+  cards[2].getBoundingClientRect = () => ({ left: 280, top: 264, width: 300, height: 72 });
+
+  doc.dispatchEvent({ type: 'pointerdown', button: 0, target: cards[2], clientX: 340, clientY: 290 });
+  hitEl = cards[0];
+  sandbox.dispatchWin({ type: 'pointermove', target: cards[0], clientX: 310, clientY: 205, preventDefault() {} });
+  assert.equal(cards[0].getAttribute('data-drop-pos'), 'before');
+  sandbox.dispatchWin({ type: 'pointerup' });
+
+  cards = drawer.querySelectorAll('.ag-cs-pd-card');
+  assert.deepEqual(cards.map((c) => c.getAttribute('data-project-id')), ['pid-2', 'pid-3', 'pid-1']);
+  assert.deepEqual(JSON.parse(storageCache.get('projectsOrder')), ['pid-2', 'pid-3', 'pid-1']);
+  assert.deepEqual(persistedRpcOrder, ['pid-2', 'pid-3', 'pid-1']);
+
+  // C) 3-mode sort compatibility (last_updated / last_prompt / custom) + auto-switch back to custom on drag
+  const pillUpdated = drawer.querySelector('[data-sort-mode="last_updated"]');
+  const pillPrompt = drawer.querySelector('[data-sort-mode="last_prompt"]');
+  const pillCustom = drawer.querySelector('[data-sort-mode="custom"]');
+  assert.ok(pillUpdated && pillPrompt && pillCustom, 'Projects drawer must render all 3 native sort mode pills');
+  assert.equal(pillCustom.getAttribute('data-active'), '1');
+
+  pillUpdated.click();
+  assert.equal(storageCache.get('projectsFolderSortBy'), 'last_updated');
+  assert.equal(pillUpdated.getAttribute('data-active'), '1');
+  assert.deepEqual(drawer.querySelectorAll('.ag-cs-pd-card').map((c) => c.getAttribute('data-project-id')), ['pid-2', 'pid-3', 'pid-1']);
+
+  pillPrompt.click();
+  assert.equal(storageCache.get('projectsFolderSortBy'), 'last_prompt');
+  assert.equal(pillPrompt.getAttribute('data-active'), '1');
+  cards = drawer.querySelectorAll('.ag-cs-pd-card');
+  assert.deepEqual(cards.map((c) => c.getAttribute('data-project-id')), ['pid-1', 'pid-3', 'pid-2']);
+
+  // Dragging a card while in last_prompt mode seeds from visible order and switches projectsFolderSortBy -> custom!
+  cards[0].getBoundingClientRect = () => ({ left: 280, top: 180, width: 300, height: 72 });
+  cards[1].getBoundingClientRect = () => ({ left: 592, top: 180, width: 300, height: 72 });
+  cards[2].getBoundingClientRect = () => ({ left: 280, top: 264, width: 300, height: 72 });
+  doc.dispatchEvent({ type: 'pointerdown', button: 0, target: cards[2], clientX: 340, clientY: 290 });
+  hitEl = cards[0];
+  sandbox.dispatchWin({ type: 'pointermove', target: cards[0], clientX: 310, clientY: 205, preventDefault() {} });
+  sandbox.dispatchWin({ type: 'pointerup' });
+  assert.equal(storageCache.get('projectsFolderSortBy'), 'custom', 'Dragging while in last_prompt must auto-switch host sort mode to custom');
+  assert.equal(pillCustom.getAttribute('data-active'), '1');
+  assert.deepEqual(drawer.querySelectorAll('.ag-cs-pd-card').map((c) => c.getAttribute('data-project-id')), ['pid-2', 'pid-1', 'pid-3']);
+
+  // D) Model selector trigger label keeps overflow-y:visible with overflow-x:clip so "High" / "g" descenders never clip under text-box trim
+  assert.match(
+    streamCss.STREAM_CSS,
+    /\[data-testid="model-selector-trigger"\] > span:not\(\[data-testid="model-selector-icon"\]\):not\(\.ag-pp-mini-keycap\):not\(#_\).*overflow-x:clip!important;overflow-y:visible!important;/,
+    'model-selector-trigger label span must keep overflow-y:visible so High descender g is never clipped'
+  );
+
+  wsApi.destroy();
+  assert.equal(winListeners.get('pointermove')?.size || 0, 0, 'destroy() must clean up window pointer listeners');
+});

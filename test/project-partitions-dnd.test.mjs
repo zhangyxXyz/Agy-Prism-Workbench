@@ -686,3 +686,79 @@ test('Wave 4-B: vRootRo caches measured height for 0-offsetHeight syncVirtualCan
     dnd.e();
   }
 });
+
+test('projectOrder persistence: reorderProject persists across disk/reload round-trip, blocks prototype pollution, and cleans up on deletePartition', () => {
+  const cdp = require(path.join(ROOT, 'cdp.js'));
+  const partitionsHost = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-host.js'));
+
+  // 1) Normalizer security & round-trip
+  const malicious = JSON.parse(
+    '{"partitions":[{"id":"p1","name":"Core"}],"projectToPartition":{"a":"p1","b":"p1"},"projectOrder":{"p1":["b","a","b","__proto__","constructor"],"ghost":["a"],"__proto__":["a"]}}'
+  );
+  const storeNorm = cdp.normalizeProjectPartitionsData(malicious);
+  const hostNorm = partitionsHost.normalizePartitionsState(malicious);
+  assert.equal(Object.getPrototypeOf(storeNorm.projectOrder), null);
+  assert.equal(Object.getPrototypeOf(hostNorm.projectOrder), null);
+  assert.deepEqual(storeNorm.projectOrder.p1, ['b', 'a']);
+  assert.deepEqual(hostNorm.projectOrder.p1, ['b', 'a']);
+  assert.equal('ghost' in storeNorm.projectOrder, false);
+  assert.equal(Object.prototype.hasOwnProperty.call(storeNorm.projectOrder, '__proto__'), false);
+
+  // 2) Full controller reload persistence
+  const projects = [
+    { id: 'proj-a', name: 'Alpha', path: '/a', projectResources: { resources: [] } },
+    { id: 'proj-b', name: 'Beta', path: '/b', projectResources: { resources: [] } },
+    { id: 'proj-c', name: 'Gamma', path: '/c', projectResources: { resources: [] } },
+  ];
+  const hostStore = { getState: () => ({ conversations: { summaries: {} } }), subscribe: () => () => {} };
+  const hostServices = { core: { projectManagementService: { projectsStateProvider: { getState: () => [...projects] } } } };
+
+  const savedPayloads = [];
+  const lsMap = new Map();
+  const storage = {
+    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+    setItem: (k, v) => lsMap.set(k, String(v)),
+  };
+
+  const dom1 = createMiniDom();
+  dom1.win.__agPrismPartitionsCall = (raw) => savedPayloads.push(JSON.parse(raw));
+  const list1 = dom1.doc.createElement('div');
+  list1.setAttribute('data-testid', 'conversation-list-sidebar');
+  dom1.doc.body.appendChild(list1);
+
+  const ctl1 = partitionsFactory.createProjectPartitionsController({
+    win: dom1.win, doc: dom1.doc, storage, hostStore, hostServices, dnd: dndMod, getLang: () => 'zh-CN',
+    initialState: {
+      version: 1,
+      partitions: [{ id: 'part-1', name: 'Core', collapsed: false }],
+      projectToPartition: { 'proj-a': 'part-1', 'proj-b': 'part-1', 'proj-c': 'part-1' },
+      expandedProjects: {},
+    },
+    hasPersistedState: true,
+  });
+
+  ctl1.reorderProject('proj-c', 'part-1', 'proj-a', true);
+  assert.deepEqual(ctl1.getState().projectOrder['part-1'], ['proj-c', 'proj-a', 'proj-b']);
+  const lastSave = [...savedPayloads].reverse().find((p) => p.action === 'save');
+  assert.ok(lastSave, 'reorderProject must emit disk save RPC');
+  assert.deepEqual(lastSave.data.projectOrder['part-1'], ['proj-c', 'proj-a', 'proj-b']);
+  ctl1.destroy();
+
+  // Mount fresh controller from saved disk state -> order ['proj-c', 'proj-a', 'proj-b'] survives reload!
+  const dom2 = createMiniDom();
+  const list2 = dom2.doc.createElement('div');
+  list2.setAttribute('data-testid', 'conversation-list-sidebar');
+  dom2.doc.body.appendChild(list2);
+
+  const ctl2 = partitionsFactory.createProjectPartitionsController({
+    win: dom2.win, doc: dom2.doc, storage, hostStore, hostServices, dnd: dndMod, getLang: () => 'zh-CN',
+    initialState: cdp.normalizeProjectPartitionsData(lastSave.data),
+    hasPersistedState: true,
+  });
+  const renderedOrder = dom2.doc.querySelectorAll('.ag-prism-part-project').map((r) => r.getAttribute('data-project-id'));
+  assert.deepEqual(renderedOrder, ['proj-c', 'proj-a', 'proj-b']);
+
+  ctl2.deletePartition('part-1');
+  assert.equal('part-1' in (ctl2.getState().projectOrder || {}), false);
+  ctl2.destroy();
+});

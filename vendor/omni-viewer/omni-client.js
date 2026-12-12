@@ -60,6 +60,10 @@
   const FALLBACK_ROWS = {
     omniOpenBuiltin: ['在右侧面板打开', '在右側面板開啟', 'Open in Side Pane', '右パネルで開く', '오른쪽 패널에서 열기', 'Abrir en panel lateral', 'Ouvrir dans le panneau latéral', 'Im Seitenbereich öffnen', 'Yan panelde aç', 'Mở ở khung bên', 'Abrir no painel lateral'],
     omniOpenPreview: ['在右侧检视台预览', '在右側檢視台預覽', 'Preview in Workbench', 'ワークベンチでプレビュー', '워크벤치에서 미리보기', 'Previsualizar en Workbench', 'Aperçu dans Workbench', 'In Workbench vorschauen', 'Çalışma alanında önizle', 'Xem trong Workbench', 'Visualizar no Workbench'],
+    omniOpenDiffReview: ['在侧栏查看变更对比', '在側欄檢視變更對比', 'Open Diff in Sidebar', 'サイドバーで差分を表示', '사이드바에서 차이 보기', 'Ver diff en panel lateral', 'Voir le diff dans le panneau', 'Diff im Seitenbereich öffnen', 'Farkı yan panelde aç', 'Xem khác biệt ở khung bên', 'Ver diff no painel lateral'],
+    omniJumpDiffReview: ['定位到此文件对比', '定位到此檔案對比', 'Jump to File Diff', 'このファイルの差分へ移動', '이 파일 차이로 이동', 'Ir al diff del archivo', 'Aller au diff du fichier', 'Zum Datei-Diff springen', 'Dosya farkına git', 'Đi tới khác biệt tệp này', 'Ir para o diff do arquivo'],
+    omniCollapseFileDiff: ['收起此文件对比', '收合此檔案對比', 'Collapse File Diff', 'このファイルの差分を折りたたむ', '이 파일 차이 접기', 'Contraer diff del archivo', 'Replier le diff du fichier', 'Datei-Diff einklappen', 'Dosya farkını daralt', 'Thu gọn khác biệt tệp', 'Recolher diff do arquivo'],
+    omniExpandFileDiff: ['展开此文件对比', '展開此檔案對比', 'Expand File Diff', 'このファイルの差分を展開', '이 파일 차이 펼치기', 'Expandir diff del archivo', 'Déplier le diff du fichier', 'Datei-Diff ausklappen', 'Dosya farkını genişlet', 'Mở rộng khác biệt tệp', 'Expandir diff do arquivo'],
     omniOpenExternal: ['使用系统默认程序打开', '使用系統預設程式開啟', 'Open in Default App', '既定のアプリで開く', '기본 앱으로 열기', 'Abrir en app predeterminada', 'Ouvrir avec l’app par défaut', 'In Standard-App öffnen', 'Varsayılan uygulamada aç', 'Mở bằng app mặc định', 'Abrir no app padrão'],
     omniOpenBrowser: ['在系统浏览器中打开', '在系統瀏覽器中開啟', 'Open in System Browser', '標準ブラウザで開く', '시스템 브라우저에서 열기', 'Abrir en el navegador', 'Ouvrir dans le navigateur', 'Im Systembrowser öffnen', 'Sistem tarayıcısında aç', 'Mở bằng trình duyệt', 'Abrir no navegador'],
     omniRevealFolder: ['在文件夹中显示', '在資料夾中顯示', 'Reveal in Folder', 'フォルダに表示', '폴더에서 보기', 'Mostrar en carpeta', 'Afficher dans le dossier', 'Im Ordner anzeigen', 'Klasörde göster', 'Mở trong thư mục', 'Mostrar na pasta'],
@@ -785,23 +789,40 @@
       const clean = splitPathAndLineRange(filePath).pathPart;
       const rel = computeRelativePath(clean, discoverWorkspaceRoot());
       const tokenPath = rel && !rel.startsWith('..') ? rel : normalizeSlashes(clean);
-      const existing = String(ce.textContent || '');
+      const lex = ce.__lexicalEditor;
+      const existing = typeof ce.__lexicalTextContent === 'string' ? ce.__lexicalTextContent : String(ce.textContent || '');
       const mentionStr = `${existing.length > 0 && !/\s$/.test(existing) ? ' ' : ''}@${tokenPath} `;
+      if (lex && lex._commands && typeof lex._commands.keys === 'function' && typeof lex.dispatchCommand === 'function') {
+        let insCmd = null;
+        for (const k of lex._commands.keys()) {
+          if (k?.type === 'CONTROLLED_TEXT_INSERTION_COMMAND') { insCmd = k; break; }
+        }
+        if (insCmd) {
+          try {
+            if (typeof lex.focus === 'function') {
+              lex.focus(() => { lex.dispatchCommand(insCmd, mentionStr); }, { defaultSelection: 'rootEnd' });
+            } else {
+              ce.focus?.();
+              lex.dispatchCommand(insCmd, mentionStr);
+            }
+            return true;
+          } catch (_) {}
+        }
+      }
+      const isLex = Boolean(lex || ce.getAttribute?.('data-lexical-editor') === 'true');
       try { ce.focus?.(); } catch (_) {}
-      let inserted = false;
       try {
         if (typeof D.execCommand === 'function') {
           const before = ce.textContent;
-          if (D.execCommand('insertText', false, mentionStr) && ce.textContent !== before) inserted = true;
+          if (D.execCommand('insertText', false, mentionStr) || isLex || ce.textContent !== before) return true;
         }
       } catch (_) {}
-      if (!inserted) {
-        ce.textContent = existing + mentionStr;
-        try {
-          const EvCtor = W?.InputEvent || W?.Event;
-          if (typeof EvCtor === 'function') ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: mentionStr, inputType: 'insertText' }));
-        } catch (_) {}
-      }
+      if (isLex) return false;
+      ce.textContent = existing + mentionStr;
+      try {
+        const EvCtor = W?.InputEvent || W?.Event;
+        if (typeof EvCtor === 'function') ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: mentionStr, inputType: 'insertText' }));
+      } catch (_) {}
       return true;
     }
 
@@ -1140,9 +1161,22 @@
         const absBase = meta.filePath;
         const range = meta.lineStart ? (meta.lineEnd ? `#L${meta.lineStart}-L${meta.lineEnd}` : `#L${meta.lineStart}`) : '';
         const relWithRange = computeRelativePath(absBase + range, wsRoot);
-        add('open-preview', s.omniOpenPreview, () => openFile(absBase, { mode: 'workbench', rawUri: meta.rawUri, lineStart: meta.lineStart, lineEnd: meta.lineEnd }));
+        if (meta.diffRole === 'changed-card-file') {
+          add('open-diff-review', s.omniOpenDiffReview, () => { meta.element?.click?.(); }, s.omniHintClick);
+          if (AUX_SWITCHABLE_EXTS.has(getFileExt(absBase))) {
+            add('open-preview', s.omniOpenPreview, () => openFile(absBase, { mode: 'workbench', rawUri: meta.rawUri, lineStart: meta.lineStart, lineEnd: meta.lineEnd }));
+          }
+        } else if (meta.diffRole === 'review-file-row') {
+          add('jump-diff-review', s.omniJumpDiffReview, () => { meta.element?.click?.(); }, s.omniHintClick);
+        } else if (!meta.diffRole) {
+          add('open-preview', s.omniOpenPreview, () => openFile(absBase, { mode: 'workbench', rawUri: meta.rawUri, lineStart: meta.lineStart, lineEnd: meta.lineEnd }));
+        }
         add('reveal-folder', s.omniRevealFolder, () => revealFileInFolder(absBase, meta.rawUri));
         add('open-external', s.omniOpenExternal, () => openFile(absBase, { mode: 'external', rawUri: meta.rawUri }));
+        if (meta.diffRole === 'review-sticky-header' && meta.accordionBtn) {
+          const isExpanded = meta.accordionBtn.getAttribute?.('aria-expanded') !== 'false';
+          add('toggle-file-diff', isExpanded ? s.omniCollapseFileDiff : s.omniExpandFileDiff, () => { meta.accordionBtn?.click?.(); });
+        }
         sep();
         add('insert-mention', s.omniInsertMention, () => insertFileMentionIntoComposer(absBase), '@');
         sep();
@@ -1162,7 +1196,7 @@
           }
           return copyTextToClipboard(finalRel);
         });
-        if (selectedText) add('copy-text', s.omniCopyText, () => copyTextToClipboard(selectedText));
+        if (selectedText && !meta.diffRole) add('copy-text', s.omniCopyText, () => copyTextToClipboard(selectedText));
         return { header: getBaseName(absBase), entries };
       }
 

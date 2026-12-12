@@ -129,7 +129,32 @@ function createConfigStore({ rootDir = path.resolve(__dirname, '..', '..'), conf
         expandedProjects[pid] = true;
       }
     }
-    return { version: 1, partitions, projectToPartition, expandedProjects };
+    const projectOrder = emptyMap();
+    let hasOrder = false;
+    if (raw.projectOrder && typeof raw.projectOrder === 'object' && !Array.isArray(raw.projectOrder)) {
+      for (const k of Object.keys(raw.projectOrder)) {
+        if (!hasOwn.call(raw.projectOrder, k)) continue;
+        const partId = typeof k === 'string' ? k.trim().slice(0, 80) : '';
+        const arr = raw.projectOrder[k];
+        if (!partId || FORBIDDEN_PARTITION_KEYS.has(partId) || !seenIds.has(partId) || !Array.isArray(arr)) continue;
+        const list = [];
+        const seenPids = new Set();
+        for (const item of arr) {
+          if (list.length >= 500) break;
+          const pid = typeof item === 'string' ? item.trim().slice(0, 128) : '';
+          if (!pid || FORBIDDEN_PARTITION_KEYS.has(pid) || seenPids.has(pid)) continue;
+          seenPids.add(pid);
+          list.push(pid);
+        }
+        if (list.length > 0) {
+          projectOrder[partId] = list;
+          hasOrder = true;
+        }
+      }
+    }
+    return hasOrder
+      ? { version: 1, partitions, projectToPartition, expandedProjects, projectOrder }
+      : { version: 1, partitions, projectToPartition, expandedProjects };
   }
 
   function readProjectPartitionsData(filePath = PARTITIONS_FILE) {

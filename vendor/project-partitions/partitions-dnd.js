@@ -527,14 +527,14 @@
   return { syncAfterRender, armNewProjectForPartition, consumeAutoAssign, cancelDrag, destroy, getPendingAutoAssign: () => (pendingAutoAssign ? { ...pendingAutoAssign } : null) };
 }
 function attach(w, d, gl, s, gp, nk, cm, as, ts, oc) {
-  const ord = Object.create(null); let ready = false;
+  const fbOrd = Object.create(null), ord = (w0) => { const st = s(); return st?.projectOrder || (w0 && st ? (st.projectOrder = Object.create(null)) : fbOrd); }; let ready = false;
   const reorderPartition = (a, b, bef) => { if (applyReorderPartition(s(), a, b, bef)) cm(true); };
-  const reorderProject = (p, dp, tp, bef) => { if (applyReorderProject(s(), ord, gp(), nk, p, dp, tp, bef)) cm(true); };
+  const reorderProject = (p, dp, tp, bef) => { if (applyReorderProject(s(), ord(1), gp(), nk, p, dp, tp, bef)) cm(true); };
   const togglePartitionProjectsAll = (pid) => { if (applyTogglePartitionProjectsAll(s(), gp(), nk, pid)) cm(true); };
   const ctl = createPartitionsDndController({ win: w, doc: d, getLang: gl, getState: s, onAssign: as, onReorderPart: reorderPartition, onReorderProj: reorderProject, onTogglePartAll: togglePartitionProjectsAll, onToast: ts, onCollapseSync: oc });
   return {
     a: (added) => { const r = ready && added.length > 0 && ctl.consumeAutoAssign(added); ready = true; return Boolean(r); },
-    s: (m) => sortProjectsByOrder(m, ord),
+    s: (m) => sortProjectsByOrder(m, ord(0)),
     c: (listEl, rootEl) => applyProjectsCollapseState(rootEl, isNativeProjectsCollapsed(listEl, d)),
     m: (listEl, rootEl) => { mountPartitionsRoot(listEl, rootEl); ctl.syncAfterRender(listEl, rootEl); },
     e: ctl.destroy,

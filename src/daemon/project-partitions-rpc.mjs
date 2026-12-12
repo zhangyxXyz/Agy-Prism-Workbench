@@ -8,6 +8,7 @@ const EMPTY_PARTITIONS_STATE = Object.freeze({
   partitions: [],
   projectToPartition: {},
   expandedProjects: {},
+  projectOrder: {},
 });
 
 export async function handleProjectPartitionsBinding(

@@ -125,7 +125,7 @@ export function readWeProjectJsonSync(projectJsonPath, { maxBytes = DEFAULT_MAX_
     fd = fs.openSync(resolved, openFlags);
     const fstat = fs.fstatSync(fd);
     if (!fstat.isFile()) throw new Error(`project.json descriptor is not a regular file: ${resolved}`);
-    if (lstat.ino && fstat.ino && (lstat.ino !== fstat.ino || lstat.dev !== fstat.dev)) {
+    if (lstat.ino && fstat.ino && (lstat.ino !== fstat.ino || (lstat.dev && fstat.dev && lstat.dev !== fstat.dev))) {
       throw new Error(`project.json changed during open (TOCTOU guard): ${resolved}`);
     }
     if (fstat.size > limit) throw new RangeError(`project.json exceeds maxBytes limit (${fstat.size} > ${limit})`);

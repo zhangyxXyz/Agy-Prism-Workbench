@@ -28,16 +28,36 @@ function isSafeDirectory(rawDir) {
   }
 }
 
+const FORBIDDEN_ORDER_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeProjectOrder(rawOrder) {
+  if (!Array.isArray(rawOrder)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of rawOrder) {
+    if (out.length >= 500) break;
+    const id = typeof item === 'string' ? item.trim().slice(0, 128) : '';
+    if (!id || FORBIDDEN_ORDER_KEYS.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
 function readRegistry(paths) {
   try {
-    if (!fs.existsSync(paths.registryFile)) return { projects: [] };
+    if (!fs.existsSync(paths.registryFile)) return { projects: [], projectOrder: [] };
     const st = fs.lstatSync(paths.registryFile);
-    if (st.isSymbolicLink() || !st.isFile()) return { projects: [] };
+    if (st.isSymbolicLink() || !st.isFile()) return { projects: [], projectOrder: [] };
     const parsed = JSON.parse(fs.readFileSync(paths.registryFile, 'utf8'));
     const list = Array.isArray(parsed?.projects) ? parsed.projects : [];
-    return { projects: list.filter((p) => p && typeof p.dir === 'string' && p.dir.trim()) };
+    const projectOrder = sanitizeProjectOrder(parsed?.projectOrder);
+    return {
+      projects: list.filter((p) => p && typeof p.dir === 'string' && p.dir.trim()),
+      projectOrder,
+    };
   } catch {
-    return { projects: [] };
+    return { projects: [], projectOrder: [] };
   }
 }
 
@@ -61,7 +81,15 @@ export function listProjects(opts = {}) {
       hasAgents,
     };
   });
-  return { ok: true, projects };
+  return { ok: true, projects, projectOrder: reg.projectOrder };
+}
+
+export function saveProjectOrder(params = {}, opts = {}) {
+  const paths = resolveRegistryPaths(opts);
+  const reg = readRegistry(paths);
+  reg.projectOrder = sanitizeProjectOrder(params.order);
+  writeRegistry(paths, reg);
+  return { ok: true, projectOrder: reg.projectOrder };
 }
 
 export function addProject(params = {}, opts = {}) {

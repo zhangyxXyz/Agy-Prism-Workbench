@@ -4,6 +4,7 @@ import { serializeJsonForEval } from './fs-atomic.mjs';
 import { buildOverviewSnapshotAsync, openLocalWorkspaceDir, revealLocalPath, openLocalPath, readAgentsFile, saveAgentsFile } from '../../vendor/wb-overview/overview-service.mjs';
 import {
   listProjects,
+  saveProjectOrder,
   addProject,
   removeProject,
   readProjectAgentsMd,
@@ -89,6 +90,8 @@ export async function handleWorkbenchSuiteBinding(
       result = saveAgentsFile(params);
     } else if (action === 'projects-list') {
       result = listProjects();
+    } else if (action === 'projects-reorder') {
+      result = saveProjectOrder(params);
     } else if (action === 'projects-add') {
       result = addProject(params);
     } else if (action === 'projects-remove') {
