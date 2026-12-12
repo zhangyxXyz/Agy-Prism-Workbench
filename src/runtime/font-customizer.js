@@ -44,79 +44,56 @@
 
   function sanitizeFontFamilyList(raw) {
     if (typeof raw !== 'string') return { families: [], hadRejected: false };
-    const clipped = raw.slice(0, MAX_CUSTOM_LEN);
-    if (!clipped.trim()) return { families: [], hadRejected: false };
+    const clipped = raw.slice(0, MAX_CUSTOM_LEN).trim();
+    if (!clipped) return { families: [], hadRejected: false };
 
-    const segments = clipped.split(',');
     const families = [];
     const seen = new Set();
     let hadRejected = false;
 
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i];
-      const trimmedRaw = seg.trim();
-      if (!trimmedRaw) continue;
-
-      if (DANGEROUS_TOKEN_RE.test(trimmedRaw)) {
+    for (const seg of clipped.split(',')) {
+      let val = seg.trim();
+      if (!val) continue;
+      if (DANGEROUS_TOKEN_RE.test(val)) {
         hadRejected = true;
         continue;
       }
-
-      // 去除首尾包裹引号（单引号或双引号），但不允许内部残留引号
-      let unwrapped = trimmedRaw;
-      while (
-        unwrapped.length >= 2 &&
-        ((unwrapped[0] === '"' && unwrapped[unwrapped.length - 1] === '"') ||
-          (unwrapped[0] === "'" && unwrapped[unwrapped.length - 1] === "'"))
-      ) {
-        unwrapped = unwrapped.slice(1, -1).trim();
+      while (val.length >= 2 && (val[0] === '"' || val[0] === "'") && val[val.length - 1] === val[0]) {
+        val = val.slice(1, -1).trim();
       }
-      if (/['"]/.test(unwrapped)) {
+      val = val.replace(/\s+/g, ' ').trim();
+      const lower = val.toLowerCase();
+      if (!val || val.length > 64 || /['"]/.test(val) || !SAFE_FAMILY_NAME_RE.test(val) || RESERVED_CSS_KEYWORDS.has(lower)) {
         hadRejected = true;
         continue;
       }
-
-      const collapsed = unwrapped.replace(/\s+/g, ' ').trim();
-      if (!collapsed || collapsed.length > 64 || !SAFE_FAMILY_NAME_RE.test(collapsed)) {
-        hadRejected = true;
-        continue;
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        families.push(val);
+        if (families.length >= MAX_FAMILY_ITEMS) break;
       }
-      const lower = collapsed.toLowerCase();
-      if (RESERVED_CSS_KEYWORDS.has(lower)) {
-        hadRejected = true;
-        continue;
-      }
-      if (seen.has(lower)) continue;
-      seen.add(lower);
-      families.push(collapsed);
-      if (families.length >= MAX_FAMILY_ITEMS) break;
     }
-
     return { families, hadRejected };
   }
 
   function sanitizeFontFamilyInput(raw, kind = 'chat') {
     const { families } = sanitizeFontFamilyList(raw);
-    if (families.length === 0) return '';
-    const quoted = families.map((name) => JSON.stringify(name)).join(', ');
-    if (kind === 'none') return quoted;
-    const fallback = kind === 'code' ? DEFAULT_CODE_FALLBACK : DEFAULT_CHAT_FALLBACK;
-    return `${quoted}, ${fallback}`;
+    if (!families.length) return '';
+    const quoted = families.map((n) => JSON.stringify(n)).join(', ');
+    return kind === 'none' ? quoted : `${quoted}, ${kind === 'code' ? DEFAULT_CODE_FALLBACK : DEFAULT_CHAT_FALLBACK}`;
   }
 
   function resolveChatFontStack(chatFont, chatFontCustom) {
     const mode = typeof chatFont === 'string' ? chatFont.trim() : 'default';
     if (!mode || mode === 'default') return '';
-    if (mode === 'custom') {
-      return sanitizeFontFamilyInput(chatFontCustom, 'chat');
-    }
-    return Object.prototype.hasOwnProperty.call(CHAT_FONT_PRESETS, mode) ? CHAT_FONT_PRESETS[mode] : '';
+    if (mode === 'custom') return sanitizeFontFamilyInput(chatFontCustom, 'chat');
+    return Object.hasOwn(CHAT_FONT_PRESETS, mode) ? CHAT_FONT_PRESETS[mode] : '';
   }
 
   function resolveCodeFontStack(codeFont, codeFontCustom) {
-    const mode = typeof codeFont === 'string' ? codeFont.trim() : 'default';
-    if (mode !== 'custom') return '';
-    return sanitizeFontFamilyInput(codeFontCustom, 'code');
+    return (typeof codeFont === 'string' ? codeFont.trim() : '') === 'custom'
+      ? sanitizeFontFamilyInput(codeFontCustom, 'code')
+      : '';
   }
 
   const VALID_UI_FONT_SIZES = new Set(['12px', '14px', '16px']);
@@ -128,35 +105,39 @@
     const uiSize = typeof conf.uiFontSize === 'string' && VALID_UI_FONT_SIZES.has(conf.uiFontSize.trim()) ? conf.uiFontSize.trim() : '';
     if (!chatStack && !codeStack && !uiSize) return '';
 
-    const H = 'html[data-ag-cs-style]';
-    const RESP = '[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"],[data-testid="artifact-view"],[data-markdown-root],.prose,.markdown,article,.ag-prism-thought-body';
-    const CODE = ':is(pre,code,.code-block,.code-line,.monaco-editor .view-lines)';
-    const CODE_FONT = ':is(pre,code,.code-block,.code-line,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor .cm-content,.cm-editor .cm-line,table.font-mono td,.font-mono table td)';
-    const MONO = ':is(pre,code,.code-block,.code-line,kbd,samp,.font-mono,table.font-mono td,.font-mono table td,[data-lexical-editor="true"] code,.monaco-editor .view-lines,.monaco-diff-editor .view-lines,.cm-editor,.cm-editor .cm-content,.cm-editor .cm-line,[data-testid="background-task-command"],.ag-prism-thought-code,.ag-prism-thought-pre)';
+    const H = 'html[data-ag-cs-style]', IMP = ' !important;';
+    const RESP = [
+      '[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"]',
+      '[data-testid="artifact-view"],[data-markdown-root],.prose,.markdown,article,.ag-prism-thought-body',
+    ].join(',');
+    const BASE_CODE = 'pre,code,.code-block,.code-line,.monaco-editor .view-lines';
+    const DIFF_CODE = ',.monaco-diff-editor .view-lines,.cm-editor,.font-mono td';
+    const MONO_EXT = ',kbd,samp,.font-mono,[data-lexical-editor="true"] code,[data-testid="background-task-command"],.ag-prism-thought-code,.ag-prism-thought-pre';
+    const CODE_FONT = `:is(${BASE_CODE}${DIFF_CODE})`;
+    const MONO = `:is(${BASE_CODE}${DIFF_CODE}${MONO_EXT})`;
     const rules = [];
     if (uiSize) {
       rules.push(
         `${H}{--ag-ui-font-size:${uiSize}}`,
         `${H} .theme-standalone{--text-base:${uiSize};font-size:var(--text-base)!important}`,
         `${H} :is(.agy-shell,.agy-inset-shell,[data-testid="conversation-view"],[data-testid="agent-input-box"],[data-testid="ag-prism-dock-host"]){--ag-ui-font-size:${uiSize};--text-base:${uiSize};font-size:${uiSize}}`,
-        `${H} ${CODE}{font-size:revert}`
+        `${H} :is(${BASE_CODE}){font-size:revert}`
       );
     }
     if (chatStack) {
-      // 精准作用域：会话消息正文、右侧文件/Markdown 预览与输入框，绝不污染图标字体与终端且保护代码块
       rules.push(
-        `${H} :is([data-testid="conversation-view"],${RESP},[data-testid="aux-pane-split"] :is([data-markdown-root],.prose,.markdown,article,.select-text),.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatStack} !important;--default-font-family:${chatStack} !important;--sdk-font-family:${chatStack} !important;font-family:${chatStack} !important;}`,
-        `${H} :is(${RESP}) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatStack} !important;}`,
-        `${H} ${MONO}{font-family:var(--ag-cs-mono-stack) !important;}`,
-        `${H} ${CODE_FONT} :is(span,div){font-family:inherit !important;}`
+        `${H} :is([data-testid="conversation-view"],${RESP},[data-testid="aux-pane-split"] .select-text,.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatStack}${IMP}--default-font-family:${chatStack}${IMP}--sdk-font-family:${chatStack}${IMP}font-family:${chatStack}${IMP}}`,
+        `${H} :is(${RESP}) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatStack}${IMP}}`,
+        `${H} ${MONO}{font-family:var(--ag-cs-mono-stack)${IMP}}`,
+        `${H} ${CODE_FONT} :is(span,div){font-family:inherit${IMP}}`
       );
     }
     if (codeStack) {
-      // 代码自定义字体：覆盖宿主 body[data-agy-font] 等宽变量与 Review Diff / 文件编辑器，与 codeLigatures（--_fvl / --_ffs）协同
+      const HC = `${H}[data-ag-cs-code-font="custom"]`;
       rules.push(
-        `${H}[data-ag-cs-code-font="custom"],${H}[data-ag-cs-code-font="custom"] :is(body,body[data-agy-theme],body[data-agy-font],[data-testid="aux-pane-split"],.pdf-sdk-root){--ag-cs-mono-stack:${codeStack};--font-mono:${codeStack} !important;--default-mono-font-family:${codeStack} !important;--editor-font-family:${codeStack} !important;--vscode-editor-font-family:${codeStack} !important;--sdk-font-family-mono:${codeStack} !important;}`,
-        `${H}[data-ag-cs-code-font="custom"] ${MONO}{font-family:${codeStack} !important;font-variant-ligatures:var(--_fvl) !important;font-feature-settings:var(--_ffs) !important;}`,
-        `${H}[data-ag-cs-code-font="custom"] ${CODE_FONT} :is(span,div){font-family:inherit !important;}`
+        `${HC},${HC} :is(body,[data-testid="aux-pane-split"],.pdf-sdk-root){--ag-cs-mono-stack:${codeStack};--font-mono:${codeStack}${IMP}--default-mono-font-family:${codeStack}${IMP}--editor-font-family:${codeStack}${IMP}--vscode-editor-font-family:${codeStack}${IMP}--sdk-font-family-mono:${codeStack}${IMP}}`,
+        `${HC} ${MONO}{font-family:${codeStack}${IMP}font-variant-ligatures:var(--_fvl)${IMP}font-feature-settings:var(--_ffs)${IMP}}`,
+        `${HC} ${CODE_FONT} :is(span,div){font-family:inherit${IMP}}`
       );
     }
     return rules.join('\n');
@@ -171,7 +152,7 @@
 
     if (de) {
       try {
-        if (chatMode && chatMode !== 'default') {
+        if (chatMode !== 'default') {
           if (de.getAttribute?.(CHAT_FONT_ATTR) !== chatMode) de.setAttribute?.(CHAT_FONT_ATTR, chatMode);
         } else if (de.hasAttribute?.(CHAT_FONT_ATTR)) {
           de.removeAttribute?.(CHAT_FONT_ATTR);
@@ -180,54 +161,46 @@
     }
 
     const css = buildCustomFontsCss(conf);
-    const existing = typeof doc.getElementById === 'function' ? doc.getElementById(STYLE_ID) : null;
+    let el = doc.getElementById?.(STYLE_ID) || null;
     if (!css) {
-      if (existing) {
-        try { existing.remove?.(); } catch {}
-      }
+      try { el?.remove?.(); } catch {}
       return { active: false, css: '' };
     }
 
     const host = doc.head || de;
     if (!host) return { active: false, css };
-    let el = existing;
     if (!el) {
       el = doc.createElement('style');
       el.id = STYLE_ID;
       try { el.setAttribute?.('data-ag-prism-owned', '1'); } catch {}
-      host.appendChild(el);
     }
-    if (el.textContent !== css) {
-      el.textContent = css;
-    }
-    if (el.parentNode !== host) {
-      host.appendChild(el);
-    }
+    if (el.textContent !== css) el.textContent = css;
+    if (el.parentNode !== host) host.appendChild(el);
     return { active: true, css };
   }
 
   // 仅在用户主动点击设置面板按钮时触发，绝不自动调用 window.queryLocalFonts()
   async function listLocalFontFamilies(winOverride) {
     const win = winOverride || (typeof window !== 'undefined' ? window : G);
-    if (!win || typeof win.queryLocalFonts !== 'function') {
+    if (typeof win?.queryLocalFonts !== 'function') {
       return { ok: false, supported: false, denied: false, families: [] };
     }
     try {
       const fonts = await win.queryLocalFonts();
       const set = new Set();
-      const list = [];
-      if (Array.isArray(fonts) || (fonts && typeof fonts[Symbol.iterator] === 'function')) {
+      const families = [];
+      if (fonts && typeof fonts[Symbol.iterator] === 'function') {
         for (const item of fonts) {
-          const fam = item && typeof item.family === 'string' ? item.family.trim() : '';
-          if (!fam || DANGEROUS_TOKEN_RE.test(fam) || !SAFE_FAMILY_NAME_RE.test(fam)) continue;
+          const fam = typeof item?.family === 'string' ? item.family.trim() : '';
           const low = fam.toLowerCase();
-          if (set.has(low)) continue;
-          set.add(low);
-          list.push(fam);
+          if (fam && !set.has(low) && !DANGEROUS_TOKEN_RE.test(fam) && SAFE_FAMILY_NAME_RE.test(fam)) {
+            set.add(low);
+            families.push(fam);
+          }
         }
       }
-      list.sort((a, b) => a.localeCompare(b));
-      return { ok: true, supported: true, denied: false, families: list };
+      families.sort((a, b) => a.localeCompare(b));
+      return { ok: true, supported: true, denied: false, families };
     } catch {
       return { ok: false, supported: true, denied: true, families: [] };
     }

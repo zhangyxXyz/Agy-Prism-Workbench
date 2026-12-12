@@ -871,8 +871,8 @@ test('Overview inventory paths, safe reveal/open validation, unified hover tip c
     assert.match(ovCss.CSS_TEXT, /#ag-prism-wb-ov-tip\{/);
     assert.match(ovCss.CSS_TEXT, /\.ag-ov-ctx-menu\{/);
     assert.match(ovCss.CSS_TEXT, /\[data-ag-cs-perf-mode="performance"\] \.ag-ov-ctx-menu.*backdrop-filter:none!important/);
-    const btwSrc = fs.readFileSync(path.join(ROOT, 'context-menu-btw.js'), 'utf8');
-    assert.match(btwSrc, /\.ag-ov-ctx-menu,#ag-prism-wb-ov-tip,\[data-ag-ov-ctx="1"\]/);
+    const zonesSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'context-menu', 'context-menu-zones.js'), 'utf8');
+    assert.match(zonesSrc, /\.ag-ov-ctx-menu,\s*#ag-prism-wb-ov-tip,\s*\[data-ag-ov-ctx="1"\]/);
 
     // Windows native shell helper (SHOpenFolderAndSelectItems / ShellExecuteW via watcher exe + graceful fallback)
     const { revealPathOnWindows, openPathOnWindows, decodeBase64Utf8Path } = await import('../src/security/win-picker.mjs');
@@ -1343,11 +1343,10 @@ test('Prism Dock integration: Craft/Cyber Shadow DOM skin and Workbench settings
     globalThis.__agPrismWbCall = prevBinding;
   }
 
-  // 3) Legacy #ag-cs-settings-sec & Ch9 probe stay suppressed when Prism Dock is active
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.match(uiSrc, /function ensureSettingsSection\(\)\s*\{\s*if \(isPrismDockActive\(\)\)/, 'ui-runtime must skip legacy #ag-cs-settings-sec when Prism Dock is active');
-  const specsSrc = fs.readFileSync(path.join(ROOT, 'src', 'channels', 'channel-specs.cjs'), 'utf8');
-  assert.ok(specsSrc.includes('!(window.__agPrismDock && typeof window.__agPrismDock.open === \'function\''), 'needsSettingsChannel probe must stay false when Prism Dock is active');
+  // 3) Wave 0b Ch9 settings-panel acts strictly as lightweight Prism Dock bridge (<8KB)
+  const spSrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
+  assert.ok(spSrc.includes('data-ag-prism-settings-bridge'), 'Ch9 settings-panel must render lightweight Prism Dock bridge card');
+  assert.ok(Buffer.byteLength(spSrc, 'utf8') < 8192, 'Ch9 settings-panel bridge must stay under 8KB budget');
 });
 
 test('Markdown tables preserve horizontal scroll inside .md-table-scroll without clipping .md-table-frame', () => {
@@ -1527,7 +1526,8 @@ test('Antigravity v2.39 quota RPC discovers split cloudCodeService(boolean), fal
   const { buildRendererRpcExpression } = await import('../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs');
   const { fallbackQuotaFromUserStatus } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
 
-  // 1) v2.39 split cloudCodeService: main ls lacks retrieveUserQuotaSummary, cloudCodeService expects boolean forceRefresh
+  // 1) v2.39 split cloudCodeService: passive GetUserStatus invokes cloudCodeService.retrieveUserQuotaSummary(false) while direct RetrieveUserQuotaSummary stays blocked (Risk #0)
+  assert.throws(() => buildRendererRpcExpression('RetrieveUserQuotaSummary', { forceRefresh: false }), /Unsupported renderer RPC method: RetrieveUserQuotaSummary/);
   const quotaCalls = [];
   const cloudCodeService = {
     async retrieveUserQuotaSummary(arg) {
@@ -1556,30 +1556,45 @@ test('Antigravity v2.39 quota RPC discovers split cloudCodeService(boolean), fal
     },
   };
   const lsV239 = {
-    getUserStatus: async () => ({}),
+    getUserStatus: async () => ({ userStatus: { email: 'dev@example.com' } }),
     getCascadeTrajectory: async () => ({}),
   };
-  const fiberSvc = { memoizedProps: { value: { core: { cloudCodeService } } }, child: null, sibling: null, return: null };
-  const fiberLs = { memoizedProps: { value: lsV239 }, child: fiberSvc, sibling: null, return: null };
-  fiberSvc.return = fiberLs;
+  const reduxStoreV239 = {
+    getState: () => ({ modelQuotaApi: { queries: {} }, trajectorySummaries: { summaries: {} } }),
+  };
+  const anchorEl = {};
+  const fiberAnchor = {
+    memoizedProps: { store: reduxStoreV239, core: { cloudCodeService } },
+    dependencies: null,
+    child: null,
+    sibling: null,
+    return: null,
+  };
+  anchorEl.__reactFiber$v239 = fiberAnchor;
+  const fiberLs = { memoizedProps: { value: lsV239 }, child: fiberAnchor, sibling: null, return: null };
+  fiberAnchor.return = fiberLs;
   const fiberRoot = { memoizedProps: {}, child: fiberLs, sibling: null, return: null };
   fiberLs.return = fiberRoot;
   const rootEl = { __reactContainer$v239: fiberRoot };
   const sandbox = {
     window: null,
-    document: { getElementById: (id) => (id === 'root' ? rootEl : null), body: rootEl },
+    document: {
+      getElementById: (id) => (id === 'root' ? rootEl : null),
+      querySelectorAll: () => [anchorEl],
+      body: rootEl,
+    },
     location: { href: 'https://127.0.0.1:13510/' },
     Date, Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, JSON, WeakRef, Error, Promise, console,
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
-  const expr = buildRendererRpcExpression('RetrieveUserQuotaSummary', { forceRefresh: false });
+  const expr = buildRendererRpcExpression('GetUserStatus', {});
   const rpcRes = await vm.runInNewContext(expr, sandbox);
-  assert.equal(rpcRes.ok, true, 'v2.39 RetrieveUserQuotaSummary must succeed via split cloudCodeService');
-  assert.deepEqual(quotaCalls, [false], 'Split cloudCodeService must be invoked with boolean forceRefresh');
-  assert.equal(rpcRes.data.response.groups.length, 2);
-  assert.equal(rpcRes.data.response.groups[0].buckets.length, 2);
-  assert.equal(rpcRes.data.response.groups[1].buckets[0].remaining.value, 0);
+  assert.equal(rpcRes.ok, true, 'v2.39 passive GetUserStatus must attach quotaSummary via split cloudCodeService');
+  assert.deepEqual(quotaCalls, [false], 'Split cloudCodeService must be invoked passively with boolean false');
+  assert.equal(rpcRes.data.quotaSummary.groups.length, 2);
+  assert.equal(rpcRes.data.quotaSummary.groups[0].buckets.length, 2);
+  assert.equal(rpcRes.data.quotaSummary.groups[1].buckets[0].remaining.value, 0);
 
   // 2) Fallback userStatus groups Orchestrator (Neon) into Gemini instead of creating an orphan group
   const fbGroups = fallbackQuotaFromUserStatus({

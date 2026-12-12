@@ -80,6 +80,10 @@ function createChannelRegistry({ builders, readConfig, teardownMap = null }) {
     bindEntry('contextGuard', builders.shouldEnableContextGuard, builders.buildContextGuardChannel),
     bindEntry('composerDrafts', builders.shouldEnableComposerDrafts, builders.buildComposerDraftsChannel),
     bindEntry('hostPerf', builders.shouldEnableHostPerf, builders.buildHostPerfChannel),
+    bindEntry('codexFlow', builders.shouldEnableCodexFlow, builders.buildCodexFlowChannel),
+    bindEntry('sideStage', builders.shouldEnableSideStage, builders.buildSideStageChannel),
+    // Deferred to post-beta M6 polish:
+    // bindEntry('nativeSkin', builders.shouldEnableNativeSkin, builders.buildNativeSkinChannel),
     bindEntry('wbStream', builders.shouldEnableWbStream, builders.buildWbStreamExpression, (cfg, opts) => builders.buildWbStreamExpression({ ...(cfg || {}), wbStream: 'on' }, opts)),
     bindEntry('wbSidebarFooter', builders.shouldEnableWbSidebarFooter, builders.buildWbSidebarFooterExpression, (cfg, opts) => builders.buildWbSidebarFooterExpression({ ...(cfg || {}), wbSidebarFooter: 'on' }, opts)),
     bindEntry('wbOverview', builders.shouldEnableWbOverview, builders.buildWbOverviewExpression, (cfg, opts) => builders.buildWbOverviewExpression({ ...(cfg || {}), wbOverviewPanel: 'on' }, opts)),

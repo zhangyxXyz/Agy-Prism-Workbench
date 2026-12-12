@@ -13,13 +13,20 @@
   const BUSY_ATTR = 'data-ag-perf-busy', PERF_MODE_ATTR = 'data-ag-cs-perf-mode', STREAM_ATTR = 'data-ag-cs-stream-active';
   const PERF_CHANGE_EVENT = 'ag-prism-perf-mode-change', CV_EV = 'contentvisibilityautostatechange', BM_EV = 'beforematch';
   const PASSIVE_CAP = F({ capture: true, passive: true }), PASSIVE_OPT = F({ passive: true });
-  const OFF_PREFIX = 'html[data-ag-cs-style][data-ag-cs-motion="off"] ';
-  const OFF_PS = '[data-testid="status-loading-spinner"],[data-testid="input-cancel-button"],[data-ag-cs-row-running="1"],[data-ag-sub-running="1"],[data-ag-overview-running="1"],[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp],[data-ag-cs-thought-streaming="1"],.ag-cs-sidebar-glide-pill,.agy-scroll-bottom';
-  const OFF_ALL = 'button,[role="button"],[role="menuitem"],[role="option"],[role="tab"],[role="switch"],div[role="dialog"],.agy-overlay,.agy-overlay-item,.agy-fastpick,.agy-selection-pill,.agy-toast,.surface-composer-card,.agy-composer-footer,.ag-cs-home-panel,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-model-glyph,.ag-cs-thinking-spark,.ag-cs-smooth-caret,.ag-cs-stream-chunk,.ag-cs-thought-chunk,.ag-cs-code-scan,.ag-prism-thought-chunk,.ag-cs-liftoff-veil,.ag-cs-liftoff-ring,[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"],[data-testid="step-plan"],[data-testid="step-plan-item"],[data-testid="queued-messages-card"],[data-testid="interaction-takeover-card"],[data-ag-cs-overview-shell="1"],[data-ag-row-stagger="1"],[data-ag-cs-sonar="1"],' + OFF_PS;
-  const expandOff = (list, suffix) => list.split(',').map((sel) => OFF_PREFIX + sel + suffix).join(',');
+  const OFF_P = 'html[data-ag-cs-style][data-ag-cs-motion="off"] :is(';
+  const OFF_PS = [
+    '[data-testid="status-loading-spinner"],[data-testid="input-cancel-button"],[data-ag-cs-row-running="1"],[data-ag-sub-running="1"],[data-ag-overview-running="1"]',
+    '[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp],[data-ag-cs-thought-streaming="1"],.ag-cs-sidebar-glide-pill,.agy-scroll-bottom',
+  ].join(',');
+  const OFF_BASE = [
+    'button,[role="button"],[role="menuitem"],[role="option"],[role="tab"],[role="switch"],div[role="dialog"],.agy-overlay,.agy-overlay-item,.agy-fastpick,.agy-selection-pill,.agy-toast',
+    '.surface-composer-card,.agy-composer-footer,.ag-cs-home-panel,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-model-glyph,.ag-cs-thinking-spark,.ag-cs-smooth-caret,.ag-cs-stream-chunk',
+    '.ag-cs-thought-chunk,.ag-cs-code-scan,.ag-prism-thought-chunk,.ag-cs-liftoff-veil,.ag-cs-liftoff-ring,[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"]',
+    '[data-testid="step-plan"],[data-testid="step-plan-item"],[data-testid="queued-messages-card"],[data-testid="interaction-takeover-card"],[data-ag-cs-overview-shell="1"],[data-ag-row-stagger="1"],[data-ag-cs-sonar="1"]',
+    OFF_PS,
+  ].join(',');
   const MOTION_OFF_SCOPED_CSS =
-    expandOff(OFF_ALL, '') + ',' + expandOff(OFF_PS, '::before') + ',' + expandOff(OFF_PS, '::after') +
-    '{animation:none!important;transition:none!important}';
+    `${OFF_P}${OFF_BASE}),${OFF_P}${OFF_PS})::before,${OFF_P}${OFF_PS})::after{animation:none!important;transition:none!important}`;
   const mkCap = (mode, maxFps, minFrameGapMs, maxDpr, disableHeavyBlur, lowPriorityThrottleMs, chunkBudgetMs) =>
     F({ mode, maxFps, minFrameGapMs, maxDpr, disableHeavyBlur, lowPriorityThrottleMs, chunkBudgetMs });
   const PERF_CAPS_TABLE = F({
@@ -32,7 +39,7 @@
   const CD_SKIP_TAG_RE = /^(?:CODE|PRE|TEXTAREA|INPUT|SCRIPT|STYLE)$/;
   const CD_SKIP_CLS_RE = /(?:^|\s)(?:monaco-editor|prose|markdown-body|rendered-markdown)(?:\s|$)/;
   const CD_CTL_TID_RE = /^(?:worked-for-collapsible|step-plan-chip|tool-group-collapsible|(?:thinking-collapsible|permissions-selector)-trigger|plan-command-fyi-alert|changed-files-card-header)$/;
-  const CD_SKIP_ATTRS = ['data-prism-i18n', 'data-ag-owned', 'data-ag-no-i18n', 'data-markdown-root'];
+  const CD_SKIP_ATTRS = ['data-prism-i18n', 'data-ag-owned', 'data-ag-no-i18n', 'data-agi18n-ignore', 'data-markdown-root'];
   const ED_CTL_RE = /^(?:BUTTON|STYLE|IFRAME|IMG)$/;
   const SCROLL_CLS_RE = /(?:^|\s)overflow-y-(?:auto|scroll)(?:\s|$)/;
   const isF = (v) => typeof v === 'function', isS = (v) => typeof v === 'string', isN = (v) => typeof v === 'number';
@@ -103,7 +110,7 @@
       const bump = (ms) => { const d = isN(ms) && (isSc ? ms >= 0 : ms > 0) ? ms : 200, nu = nowMs() + d; if (isSc) scBusy = true; if (nu > u) u = nu; if (!t) t = setTimeout(on, isSc ? d : d + 4); };
       return [bump, () => { t = clrT(t); u = 0; }, () => u > nowMs()];
     };
-    const [bumpSc, clrSc] = mkWin(true), [bumpB, clrMb, isMb] = mkWin(false);
+    const _wSc = mkWin(true), bumpSc = _wSc[0], clrSc = _wSc[1], _wB = mkWin(false), bumpB = _wB[0], clrMb = _wB[1], isMb = _wB[2];
     const onScroll = () => bumpSc(200);
     function toggleLs(on, dO, wO) {
       if (on) { if (dO) bDoc = dO; if (wO) bWin = wO; }
@@ -148,14 +155,9 @@
       if (s.aSel) {
         const an = m.addedNodes;
         if (!an?.length) return false;
-        let matched = false;
-        for (const n of an) {
-          if (n && (n.nodeType === 1 || (n.nodeType === undefined && isS(n.tagName))) && (n.matches?.(s.aSel) || n.querySelector?.(s.aSel) || n.closest?.(s.aSel))) {
-            matched = true;
-            break;
-          }
-        }
-        if (!matched) return false;
+        let ok = false;
+        for (const n of an) if (n && (n.nodeType === 1 || isS(n.tagName)) && (n.matches?.(s.aSel) || n.querySelector?.(s.aSel) || n.closest?.(s.aSel))) { ok = true; break; }
+        if (!ok) return false;
       }
       return s.f ? !!s.f(m) : true;
     }
@@ -167,9 +169,10 @@
       T(() => s.h(b));
     }
     function isCdParentSkip(p) {
+      const t2Ig = getWin()?.__agPrismT2OwnIg;
       for (let cur = p, n = 0, sawCtl = 0; cur && cur.nodeType === 1 && n < 12; cur = cur.parentElement || cur.parentNode, n++) {
         const tg = cur.tagName, cls = cur.className;
-        if (CD_SKIP_TAG_RE.test(tg) || cur.isContentEditable === true || gA(cur, 'contenteditable') === 'true' || CD_SKIP_ATTRS.some((a) => hA(cur, a)) || (isS(cls) && cls && CD_SKIP_CLS_RE.test(cls))) return true;
+        if (CD_SKIP_TAG_RE.test(tg) || cur.isContentEditable === true || gA(cur, 'contenteditable') === 'true' || CD_SKIP_ATTRS.some((a) => hA(cur, a) && !(a === 'data-agi18n-ignore' && t2Ig && t2Ig.has(cur))) || (isS(cls) && cls && CD_SKIP_CLS_RE.test(cls))) return true;
         const tid = gA(cur, 'data-testid') || '';
         if (tid === 'planner-response-text') return true;
         if (tg === 'BUTTON' || gA(cur, 'role') === 'button' || (tid && CD_CTL_TID_RE.test(tid)) || hA(cur, 'data-step-rows') || hA(cur, 'data-step-index')) sawCtl = 1;
@@ -226,12 +229,10 @@
       for (const m of muts) { const t = m?.type; hm |= t === 'childList' ? 1 : t === 'attributes' ? 2 : t === 'characterData' ? 4 : 0; }
       const isProse = (tg) => {
         if (!tg || tg.nodeType !== 1 || !isF(tg.closest)) return false;
-        if (!proseMap) proseMap = new WeakMap();
-        let hit = proseMap.get(tg);
-        if (hit === undefined) {
-          hit = !!tg.closest('[data-markdown-root]');
-          proseMap.set(tg, hit);
-        }
+        const pm = (proseMap ||= new WeakMap());
+        if (pm.has(tg)) return pm.get(tg);
+        const hit = !!tg.closest('[data-markdown-root]');
+        pm.set(tg, hit);
         return hit;
       };
       const hi = isStr() || scBusy, caps = gCaps(), now = nowMs();
@@ -286,7 +287,8 @@
       [rt0, tg, d?.body && d.body !== tg ? d.body : null].forEach((t, i) => syncSl(slots[i], t, calcMoOpts(i > 0, i > 1, i ? null : rt0), MO));
     }
     function sub(a1, a2, a3) {
-      let [id, h, o] = parseA(a1, a2, a3, 1);
+      const _pa = parseA(a1, a2, a3, 1), h = _pa[1], o = _pa[2];
+      let id = _pa[0];
       if (!isF(h)) return noop;
       id = id || o.id || 'sub-' + ++subSeq;
       if (o.doc) bDoc = o.doc;
@@ -386,7 +388,8 @@
       return false;
     }
     function schTask(a1, a2, a3) {
-      let [k, f, o] = parseA(a1, a2, a3, 0);
+      const _pa = parseA(a1, a2, a3, 0), f = _pa[1], o = _pa[2];
+      let k = _pa[0];
       if (!isF(f)) return Promise.resolve(undefined);
       k = k || 'task-' + ++tSeq;
       cTask(k);
@@ -475,8 +478,8 @@
       if (lazy && szCbs.size + vMap.size < 32 && now - lastPruneAt < 1000) return 0;
       lastPruneAt = now;
       let removed = 0;
-      for (const el of [...szCbs.keys()]) if (el?.isConnected === false) { dropSzEl(el); removed++; }
-      for (const [el, r] of [...vMap.entries()]) if (el?.isConnected === false) { dropVisEl(el, r); removed++; }
+      for (const el of szCbs.keys()) if (el.isConnected === false) { dropSzEl(el); removed++; }
+      for (const [el, r] of vMap) if (el.isConnected === false) { dropVisEl(el, r); removed++; }
       return removed;
     }
 

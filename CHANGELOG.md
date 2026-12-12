@@ -5,25 +5,105 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
-## [1.1.0-beta.1] - 2026-12-09
+## [1.1.0-beta.1] - 2026-12-12
+
+> **Agy-Prism-Workbench `v1.1.0-beta.1`** merges upstream **Obsidian Prism `v1.1.0-beta.1`** (`Ch27 codexFlow`, `Ch28 sideStage`, Antigravity `v2.40.0` Day-0 compat, `#406` pure `renderer-proxy` telemetry hardening, `PR #409` V8 compile-cache cold-start speedup, `Ch11` + `Ch23` Prompt Suite, and 11-locale parity) together with the **Workbench Suite (`Ch100–Ch105`: `wbStream`, `wbSidebarFooter`, `wbOverview`, `wbWorkspace`, `wbSettingsUi`, `wbChat`)**, Craft / Cyber dual visual styles, Prism Dock integration, 4-slot font customization, and self-hosted fork update routing (`zhangyxXyz/Agy-Prism-Workbench`).
+>
+> **Agy-Prism-Workbench `v1.1.0-beta.1`** 完整融合上游 **Obsidian Prism `v1.1.0-beta.1`**（`Ch27 codexFlow` + `Ch28 sideStage` 交互与工作流增强、Antigravity `v2.40.0` 零日兼容、`#406` 遥测 `renderer-proxy` 零风险加固、`PR #409` V8 编译缓存冷启动提速、`Ch11` + `Ch23` 提示词双通道重塑与 11 语全覆盖）与本分支 **工作台套件（`Ch100–Ch105`）**、Craft / Cyber 双模视觉体系、Prism Dock 设置集成及分支更新源（`zhangyxXyz/Agy-Prism-Workbench`）。
+
+### Upgrade & Installation Notes / 升级与安装温馨提示
+
+- **Beta Upgrade Safety**: Upgrading from `v1.0.9` or `v1.0.9-beta.*` preserves `config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, DLC packs, and telemetry ledgers losslessly. Modules still under active iteration (`Interaction & Workflow Suite`, `Context Guard`, and `Mascot`) are clearly marked with **`Beta`** badges in Prism Dock.
+  - **Beta 升级保护**：从 `v1.0.9` 覆盖升级至 `v1.1.0-beta.1` 时，现有配置、自定义样式、壁纸、项目分区、草稿箱、DLC 扩展与遥测账本 100% 无损保留；Prism Dock 已为仍在快速打磨中的三大模块（交互与工作流增强、上下文守卫、Clawd 桌宠）统一标识 **`Beta`** 徽标。
+- **Git Source / CLI**: Run `git pull --ff-only` (or **Prism Dock → System → Sync**) and restart Antigravity once, or deploy binary-free via `npm run install:plugin` (Node.js >= 22).
+  - **Git 源码 / CLI 安装**：执行 `git pull --ff-only`（或在 **Prism Dock → 系统 → 同步**）后重启一次 Antigravity，或使用 `npm run install:plugin` 免二进制部署（需 Node.js >= 22）。
+
+---
 
 ### English Summary
 
-**Agy-Prism-Workbench `v1.1.0-beta.1`** integrates the Workbench Suite (`wbStream`, `wbSidebarFooter`, `wbOverview`, `wbWorkspace`, `wbSettingsUi`, `wbChat` on isolated `Ch100–Ch105` slots) on top of Obsidian Prism `v1.0.9`, alongside Craft / Cyber dual visual styles, Prism Dock integration, 4-slot font customization, and self-hosted fork update routing (`zhangyxXyz/Agy-Prism-Workbench`).
-
+#### Workbench Suite (`Ch100–Ch105`) & Craft / Cyber Dual Mode (Fork Exclusive)
 - **Workbench Suite & Craft / Cyber Dual Mode**: Added modular opt-in Workbench channels (`Ch100–Ch105`) with Craft/Cyber styling across Prism Dock, 2D periodic picker, stream cards, horizontal-scrolling Markdown tables, resilient window resize/maximize overview avoidance, and smooth 30–60fps streaming snow pacing.
-- **Typography, Quota & Picker Polish**: Extended 4-slot font controls across Markdown previews, Review Diffs, and floating Radix popovers; integrated Workbench settings directly into Prism Dock; kept sidebar compact quota bars aligned to primary Gemini and Claude/GPT pools.
-- **Fork Identity & Update Routing**: Switched release update checks (`update-service.mjs`), addon registry allowlist (`addon-registry.mjs`), `settings-panel.js` About header / release link whitelist, `package.json`, and README documentation to `zhangyxXyz/Agy-Prism-Workbench` while preserving upstream `GPL-3.0` + `NOTICE` credits.
+- **Typography, Quota & Fork Routing**: Extended 4-slot font controls across Markdown previews, Review Diffs, and floating Radix popovers; integrated Workbench settings directly into Prism Dock; kept sidebar compact quota bars aligned to live composer model switches; routed updates to `zhangyxXyz/Agy-Prism-Workbench` while preserving upstream `GPL-3.0` + `NOTICE` credits.
+
+#### Interaction & Workflow Suite (`Ch27 codexFlow` + `Ch28 sideStage`) & Workflow Upgrades
+- **Interaction & Workflow Suite (`Ch27 codexFlow` + `Ch28 sideStage`, marked `Beta`)**:
+  - Added `Ch27 codexFlow` step folding aggregation and visual noise reduction with zero-path-leak local inline image galleries (`40px` step thumbnails, `160ms` hover preview, `IntersectionObserver` offload, and tracked `blob:` / `httpUrl` A/B lightbox) plus guarded `post-render` / scroll-loop breakers.
+  - Added `Ch28 sideStage` fullscreen split view with equal main-conversation tabs, top-pinned fullscreen tab strip, semantic `sidebarPanel` / `editorCode` flat file actions, active `aux` tab path resolution, and visual box-select annotation basket (`#ag-prism-side-stage`).
+- **Inline Diff, Context Menus, Partitions & Reading Ergonomics (`Ch6`, `Ch16`, `Ch2`, `Ch17`)**:
+  - Upgraded `Ch6` inline diff (`Vitesse` paper-extended theme, zero-Git 100% fallback availability, word-level pills, left hunk-expand rail without full-screen green fills on newly created files, and multi-hunk inline `+` annotation integration).
+  - Unified `Ch16` four-zone refined context menus (`#ag-prism-overlay-portal`) with per-turn bottom `[...]` actions and long-image screenshot sharing while cleanly yielding to self-owned/third-party menus (`Ch23`, `Ch14`, `[data-ag-ext-plugin="1"]`); polished `Ch2` right-hand Omni Viewer preview pane (translucent lightbox, file-card polish, and `browser-hole` cutout isolation); added fiber-free pointer drag categorization and nested collapsible groups in `Ch17 projectPartitions` ([PR #395](https://github.com/RMvdesi/obsidian-prism/pull/395) / `#322`); added Home Studio model-chart click focus highlighting ([PR #367](https://github.com/RMvdesi/obsidian-prism/pull/367)); eliminated streaming scroll-stealing with remembered reading positions and switch-to-top guard (`#266–#270`); restored in-pane Back navigation inside the Extension Marketplace (`#225`); applied unified **`Beta`** badges across the Interaction & Workflow Suite, Context Guard, and Mascot sections; and delivered **Antigravity `v2.40.0` Day-0 compatibility** (hover-reveal sidebar header de-orphaning, native pin callback passthrough, cold-start weekly quota cache hydration, and new UI localization) alongside **Argon retirement & unified `Gemini` + `Claude / GPT` dual-pool quota alignment**.
+
+#### Full-Chain Telemetry Refactor & Risk Hardening (`#406` Risk #0 Eradication)
+- **Strict Pure In-Renderer Telemetry (`renderer-proxy` only)**:
+  - Abolished direct Node HTTP connections to local Language Server ports (`AntigravityClient` now routes strictly through same-origin in-renderer `renderer-proxy` and fails closed without `rendererRpc`), completely removed the deprecated `RetrieveUserQuotaSummary` endpoint, all `forceRefresh` upstream hammering, and bulk historical trajectory scans on Home entry.
+- **Accuracy, Quota Normalization & Account Isolation (`PR #411`, `#402`, `#403`)**:
+  - Resolved main-conversation telemetry loss when Side Stage / sidebar opens, zeroed native fullscreen footer telemetry HUD, false `⚡` gray-routing markers on `*-tiered` adaptive sidebar/subagent models, and misreported multi-account enumeration (`#406`).
+  - Merged [PR #411](https://github.com/RMvdesi/obsidian-prism/pull/411) (skip unpopulated zero-fraction `quotaInfo` placeholders), fixed `#403` model metrics normalization, `#402` forced local cache refresh upon account switches, and clear direct-mode guidance when using your own Gemini API Key.
+
+#### Root-Cause Render Pipeline & Cold-Start Performance (`PR #409`, Zero Visual Degradation)
+- **Observer Convergence, Zero-Reflow DOM & Memory Leak Elimination**:
+  - Converged redundant full-tree `MutationObserver` loops across `Ch28`/`Ch27`/`Ch16`/`Ch14`/`Ch20`/`Ch2` onto the shared `__agDomBus` (zero idle scans outside fullscreen and eliminated >150-turn dual sweeps & ~300 subtree queries), introduced `$O(1)` React Fiber key caching, fixed 4 synchronous Write-to-Read layout thrashing paths, and eliminated `blob:` URL and floating pill event listener leaks.
+  - Enforced true `0fps` hibernation when minimized/hidden while keeping foreground `blur(16px)` glassmorphism and 300Hz responsiveness uncompromised; decoupled popup dual `backdrop-filter` layers and clipped the `76px` aura gradient layer.
+- **Cold-Start Acceleration (`PR #409`)**:
+  - Integrated and upgraded [PR #409](https://github.com/RMvdesi/obsidian-prism/pull/409) (`sidecars/daemon/boot.mjs`) activating 100% ESM+CJS V8 compile-cache with delayed `flushCompileCache()` for Windows JobObject retention and `ch1Only` first-paint concurrent Ch1 injection before background housekeeping convergence.
+
+#### Prompt Double-Channel (`Ch11` + `Ch23`), 11-Locale Parity & Core Stability
+- **Prompt Double-Channel (`Ch11` + `Ch23`)**:
+  - Added `Ch11` follow-up suggestion cards anchored to stable turn structure (surviving async translation/collapse rerenders and native context menus) and `Ch23` compact fold-ear composer prompt enhancer (`#388`).
+- **11-Locale Parity (`ADR-010`) & 33-Plugin Isolated Coexistence**:
+  - Added full Vietnamese (`vi`, [PR #299](https://github.com/RMvdesi/obsidian-prism/pull/299)) and Brazilian Portuguese (`pt-BR`, [PR #309](https://github.com/RMvdesi/obsidian-prism/pull/309) / `#239`) coverage reaching 11 first-class locales across core UI, host/Swarm dictionaries, Dock, and Prompt Suite.
+  - Isolated 33 third-party host extensions (`[data-ag-ext-plugin="1"]`) and retired the legacy 512KB `Ch9` settings panel into a lean 51-line Prism Dock redirect bridge; pinned the main conversation composer firmly to the bottom edge (`#516`).
+- **Merged Community PRs, Targeted Fixes & Disclaimers**:
+  - Merged [PR #353](https://github.com/RMvdesi/obsidian-prism/pull/353) (suppress false single-tilde `remark-gfm` strikethrough), [PR #389](https://github.com/RMvdesi/obsidian-prism/pull/389) / [PR #390](https://github.com/RMvdesi/obsidian-prism/pull/390) (linear Dock zoom readout & clean `.dock-search-input` focus/clear ergonomics), and [PR #407](https://github.com/RMvdesi/obsidian-prism/pull/407) (vertical wheel pass-through on wide wallpaper tables).
+  - Fixed `#392` (`2.39.0` monochrome host logo contrast), `#393` (partition header i18n), `#394` (composer draft async double-paste & switch deletion guard), `#398` / `#404` (honest self-update timeouts & GitHub `429` cooldown reporting), `#401` (prevent host-i18n translation inside right-sidebar code previews), and `#410` (`View Usage` nested submenu flip clamping); added 5-dimension disclaimers across all README locales.
 
 ---
 
 ### 中文更新摘要
 
-**Agy-Prism-Workbench `v1.1.0-beta.1`** 在 Obsidian Prism `v1.0.9` 正式版基础上集成完整工作台套件（`Ch100–Ch105`：`wbStream` / `wbSidebarFooter` / `wbOverview` / `wbWorkspace` / `wbSettingsUi` / `wbChat`），引入 Craft / Cyber 双模视觉体系，并将更新源与项目元数据切换至本分支仓库（`zhangyxXyz/Agy-Prism-Workbench`）：
-
+#### 工作台套件（`Ch100–Ch105`）与 Craft / Cyber 双模视觉（本分支增强）
 - **工作台套件与 Craft / Cyber 双模视觉**：将工作台通道迁移至独立 `Ch100–Ch105` 插槽，接入 Prism Dock 侧边栏设置与双风格皮肤、2D 周期表 Craft 玻璃适配、Markdown 宽表横向滚动、窗口最大化/还原避让自愈与流式输出 30–60fps 流畅飘雪。
-- **字体、配额与交互细节打磨**：扩展四槽位字体至 Markdown 预览、Review Diff 与浮层菜单；Prism Dock 激活时自动隐藏旧版设置面板区块；侧栏底部配额条精准锁定主 Gemini 与 Claude/GPT 池。
-- **分支身份与更新源切换**：将自动更新服务、扩展注册表白名单、设置面板关于页与下载链接白名单、包元数据及中英文 README 统一指向 `zhangyxXyz/Agy-Prism-Workbench`，同时完整保留上游 `GPL-3.0` 与 `NOTICE` 归属链。
+- **字体、配额与分支更新源**：扩展四槽位字体至 Markdown 预览、Review Diff 与浮层菜单；Prism Dock 激活时自动隐藏旧版设置面板区块；侧栏底部配额条实时响应模型切换；更新源切换至 `zhangyxXyz/Agy-Prism-Workbench`，完整保留上游 `GPL-3.0` 与 `NOTICE` 归属链。
+
+#### 交互与工作流增强（`Ch27 codexFlow` + `Ch28 sideStage`）与工作流升级
+- **交互与工作流增强（`Ch27 codexFlow` + `Ch28 sideStage`，统一标明 `Beta`）**：
+  - 上线 `Ch27 codexFlow` 对话步骤聚合折叠与视觉降噪、零本机路径泄露的内联本地图像画廊（`40px` 步骤缩略图、`160ms` 悬停预览、`IntersectionObserver` 按需加载、受控 `blob:` / `httpUrl` 双图对照灯箱）与流式防顶插死循环守卫。
+  - 上线 `Ch28 sideStage` 全屏分屏协作（支持主对话平权 Tab、全屏置顶页签栏、文件菜单语义化平面图标、精准活动 `aux` 页签路径解析与视觉框选批注篮）。
+- **行内审计、统一右键菜单、项目分区与防抢滚人体工学（`Ch6` / `Ch16` / `Ch2` / `Ch17`）**：
+  - 升级 `Ch6` 非 Git 环境 100% 可用行内代码审计（`Vitesse` 暖纸扩展主题、去除新建文件满屏刺眼绿底、词级增量胶囊与左侧 Hunk 展开轨联动行内多处 `+` 批注）。
+  - 统一 `Ch16` 全局四区高定右键菜单（`#ag-prism-overlay-portal`）及每轮底栏 `[⋯]` 快捷动作与长图分享，并放行 `Ch23` 提示词折耳便签、`Ch14` 推理滑块与 `[data-ag-ext-plugin="1"]` 自有右键菜单；精修 `Ch2` 右侧预览区（半透灯箱、无框卡片、`browser-hole` 透空隔离）；实现 `Ch17` 侧栏项目分区无 Fiber 指针拖拽归类与多级折叠（[PR #395](https://github.com/RMvdesi/obsidian-prism/pull/395) / `#322`）、Home Studio 模型统计点击聚焦高亮（[PR #367](https://github.com/RMvdesi/obsidian-prism/pull/367)）、流式防抢滚与阅读位置记忆 + 切会话防拉顶（`#266–#270`）、扩展市场页内返回（`#225`），并在 Prism Dock 为交互与工作流增强、上下文守卫与 Clawd 桌宠三大仍在持续完善中的模块统一标注 **`Beta`** 徽标。
+
+#### 遥测系统全链路重构与风控安全加固（`#406` 零风险根治）
+- **100% 回归宿主同源 `renderer-proxy`（废除外部 Node HTTP 直连）**：
+  - 彻底切除外部 Node 进程直连 Language Server 端口的逻辑（`AntigravityClient` 锁定纯页内同源 `renderer-proxy` 且无凭据时严格 fail-closed 拒退），物理移除已废弃的 `RetrieveUserQuotaSummary` 接口、一切 `forceRefresh` 强制上游刷新及进首页批量扫库行为。
+- **配额归一化、切号刷盘与异常提示完善（`PR #411`、`#402`、`#403`）**：
+  - 根治开启侧边栏时主会话遥测丢失、全屏底部原生悬浮框遥测归零、侧栏/子代理默认自适应 `*-tiered` 误标 `⚡` 灰测路由徽标，以及多账号枚举误报（`#406`）。
+  - 合入 [PR #411](https://github.com/RMvdesi/obsidian-prism/pull/411)（跳过尚未填充的零分片占位 `quotaInfo`），修复 `#403` 模型统计归一化、`#402` 切换账号时强制刷新本地遥测缓存，以及使用自有 Gemini API Key 直连模式时的配额提示。
+
+#### 根源级渲染管线与冷启动性能优化（`PR #409`，零视觉降级）
+- **共享观察器总线、零重排与内存泄漏清零**：
+  - 将 `Ch28` / `Ch27` / `Ch16` / `Ch14` / `Ch20` / `Ch2` 等通道的冗余全树 `MutationObserver` 全部收口至统一 `__agDomBus`（未全屏零空转、长会话 >150 轮消除双扫与约 300 次子树重查询），落地 `$O(1)` React Fiber 键缓存，修复 4 处强制同步重排（Write→Read），并彻底清除画廊 `blob:` 与悬浮胶囊事件监听慢漏。
+  - 落地窗口最小化/隐藏态真 `0fps` 深度休眠（前台 `blur(16px)` 单层毛玻璃与 300Hz 流畅动效 100% 满血），拆离弹层双重 `backdrop-filter` 并裁剪 `76px` 呼吸光层。
+- **冷启动首屏分帧提速（`PR #409`）**：
+  - 升级合入 [PR #409](https://github.com/RMvdesi/obsidian-prism/pull/409)（`sidecars/daemon/boot.mjs`），全量激活 ESM+CJS V8 编译缓存并延迟刷新避免 Windows JobObject 强杀丢缓存，冷启动优先无阻塞并发注入 `Ch1` 首屏视觉通道后再收敛后台服务。
+
+#### 提示词双通道重塑（`Ch11` + `Ch23`）、11 语国际化与核心稳定性修复
+- **提示词双通道重塑（`Ch11` + `Ch23`）**：
+  - 上线 `Ch11` 追问建议卡（绑定稳定轮次结构锚点，抵御异步思考翻译/折叠重绘与右键菜单误拆卡）与 `Ch23` 输入框微折耳提示词增强工具（根治 `#388`）。
+- **11 语种全栈覆盖（`ADR-010`）、33 款插件隔离共存与输入框钉底**：
+  - 新增越南语 `vi`（[PR #299](https://github.com/RMvdesi/obsidian-prism/pull/299)）与巴西葡萄牙语 `pt-BR`（[PR #309](https://github.com/RMvdesi/obsidian-prism/pull/309) / `#239`），达成 11 种主流语言全链路同步。
+  - 实现 33 款第三方宿主扩展（`[data-ag-ext-plugin="1"]`）安全隔离共存，将旧版 512KB `Ch9` 设置面板精简为 51 行 Prism Dock 引导桥，并焊死主会话输入框使其在各视口下稳固贴底（`#516`）。
+- **社区 PR 合入、专项修复与免责声明**：
+  - 合入 [PR #353](https://github.com/RMvdesi/obsidian-prism/pull/353)（禁用 `remark-gfm` 单波浪线误判删除线）、[PR #389](https://github.com/RMvdesi/obsidian-prism/pull/389) / [PR #390](https://github.com/RMvdesi/obsidian-prism/pull/390)（Prism Dock 线性缩放百分比换算与搜索框去重焦距美化）、[PR #407](https://github.com/RMvdesi/obsidian-prism/pull/407)（壁纸模式下宽表格纵向滚轮穿透）。
+  - 修复 `#392`（`Antigravity 2.39.0` Logo 墨色对比）、`#393`（分区标题汉化）、`#394`（草稿异步粘贴双写与首页切换误删）、`#398` / `#404`（自更新超时与 GitHub API `429` 限流冷却如实报错）、`#401`（右侧栏代码预览免误汉化）、`#410`（`View Usage` 嵌套子菜单防上翻重叠），并同步落地 **Antigravity `v2.40.0` Day-0 零日兼容**（侧栏悬停渐显头去孤儿双胞胎按钮、原生置顶透传、冷启动周配额缓存只读读取与新版壳层词条汉化）以及 **Argon 下架清理与 `Gemini` + `Claude / GPT` 官方双配额池统一对齐**；在全语种 `README` 中增补 5 大维度全方位免责声明。
+
+---
+
+### Acknowledgements / 社区致谢（Community Credits）
+
+- Heartfelt thanks to every community contributor and tester advancing **Obsidian Prism `v1.1.0-beta.1`** (merged PRs carry `Co-authored-by` attribution and permanent credits in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md)):
+  - **Code Contributors (PRs)**: **[@dyan-premeq](https://github.com/dyan-premeq)** (`premeQ`, [PR #409](https://github.com/RMvdesi/obsidian-prism/pull/409)), **[@Healway](https://github.com/Healway)** ([PR #411](https://github.com/RMvdesi/obsidian-prism/pull/411)), **[@OyatsuSuki](https://github.com/OyatsuSuki)** ([PR #353](https://github.com/RMvdesi/obsidian-prism/pull/353), [PR #367](https://github.com/RMvdesi/obsidian-prism/pull/367), [PR #376](https://github.com/RMvdesi/obsidian-prism/pull/376)), **[@Smoke-Holmes01](https://github.com/Smoke-Holmes01)** (`AnJie`, [PR #407](https://github.com/RMvdesi/obsidian-prism/pull/407)), **[@beihuNF](https://github.com/beihuNF)** ([PR #389](https://github.com/RMvdesi/obsidian-prism/pull/389), [PR #390](https://github.com/RMvdesi/obsidian-prism/pull/390)), **[@Riverstrive](https://github.com/Riverstrive)** ([PR #395](https://github.com/RMvdesi/obsidian-prism/pull/395)), **[@whitenew1610-max](https://github.com/whitenew1610-max)** ([PR #299](https://github.com/RMvdesi/obsidian-prism/pull/299)), and **[@LuizAppelt](https://github.com/LuizAppelt)** ([PR #309](https://github.com/RMvdesi/obsidian-prism/pull/309)).
 
 ## [1.0.9] - 2026-12-09
 
