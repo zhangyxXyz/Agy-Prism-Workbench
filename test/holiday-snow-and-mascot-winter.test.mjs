@@ -821,4 +821,191 @@ test('Issue #348: composer="on" holiday snow ridge uses flush integer 4px GPU al
   assert.ok(flat.includes('[data-ag-cs-corners="balanced"]') && flat.includes('--ag-cs-r-lg:10px'));
   assert.ok(flat.includes('[data-ag-cs-corners="soft"]') && flat.includes('--ag-cs-r-lg:14px'));
   assert.ok(flat.includes('html[data-ag-cs-style][data-ag-cs-theme="light"] .surface-composer-card>[data-testid="holiday-frost-overlay"]{opacity:1!important;filter:contrast(1.12) saturate(1.1)}'));
+  assert.ok(flat.includes('.ag-cs-snow-shed-cv{position:absolute!important;left:0!important;top:var(--ag-cs-snow-top,0px)!important;margin-top:-56px!important;'), 'shed canvas must reserve 56px upward headroom above snow ridge');
+});
+
+test('2.39 burst upward fly-off & data-context-fraction drop wake/burst on new conversation or compaction', () => {
+  const snowEnh = require(path.join(ROOT, 'src', 'runtime', 'holiday-snow-enhancer.js'));
+  const { doc, body, makeNode } = createMiniDom();
+  const shell = makeNode('div');
+  shell.id = 'antigravity.agentSidePanelInputBox';
+  const snowEl = makeNode('div');
+  snowEl.setAttribute('data-testid', 'holiday-snow-overlay');
+  snowEl.setAttribute('data-context-fraction', '0.64');
+  // Simulate post-snap 0% snow canvas after host LSd snapped cascadeId to new session
+  const snappedHostCv = createHostSnowCanvas(makeNode, { segments: [] });
+  snowEl.appendChild(snappedHostCv);
+  shell.appendChild(snowEl);
+  body.appendChild(shell);
+  snowEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 520, height: 124 });
+
+  let nowMs = 5000, rafSeq = 1, moCb = null;
+  const rafs = new Map(), drawnYs = [];
+  const origCreateEl = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      el.getContext = () => ({
+        globalAlpha: 1,
+        setTransform() {},
+        scale() {},
+        clearRect() {},
+        createRadialGradient: () => ({ addColorStop() {} }),
+        drawImage(_img, _dx, dy, _dw, dh) {
+          if (el.className === 'ag-cs-snow-shed-cv') drawnYs.push(dy + dh / 2);
+        },
+      });
+    }
+    return el;
+  };
+  const win = {
+    document: doc,
+    innerHeight: 1000,
+    devicePixelRatio: 1,
+    performance: { now: () => nowMs },
+    requestAnimationFrame: (fn) => { const id = rafSeq++; rafs.set(id, fn); return id; },
+    cancelAnimationFrame: (id) => rafs.delete(id),
+    setTimeout: () => 1,
+    clearTimeout() {},
+    addEventListener() {},
+    removeEventListener() {},
+    MutationObserver: class {
+      constructor(cb) { moCb = cb; }
+      observe() {}
+      disconnect() {}
+    },
+  };
+
+  const ctl = snowEnh.mountHolidaySnowEnhancer({ root: win, doc });
+  // Advance past IDLE_QUIESCE_MS (2500ms) so canvases would be idle-frozen without context-fraction wake
+  nowMs += 4000;
+  assert.equal(ctl.getStatus().minGapMs, 33);
+
+  // Drop data-context-fraction 0.64 -> 0.00 (new conversation reset or context compaction)
+  snowEl.setAttribute('data-context-fraction', '0.00');
+  assert.equal(typeof moCb, 'function', 'Must attach MutationObserver watching data-context-fraction');
+  moCb([{ type: 'attributes', attributeName: 'data-context-fraction', target: snowEl }]);
+
+  assert.equal(ctl.getStatus().minGapMs, 16, 'Context-fraction drop must wake 60fps interaction window so host melt draws are never skipped');
+  assert.equal(ctl.getStatus().shedActive, true, 'Context-fraction drop >= 0.12 must trigger upward snow burst even after host canvas snapped');
+  assert.ok(ctl.getStatus().particleCount >= 26, `Expected rich burst particle count, got ${ctl.getStatus().particleCount}`);
+
+  // Step frames and verify particles genuinely launch UPWARD above RIDGE_Y (56) and dissolve cleanly <= 0.85s
+  for (let i = 0; i < 10 && rafs.size > 0; i++) {
+    nowMs += 16;
+    const batch = [...rafs.entries()];
+    rafs.clear();
+    for (const [, fn] of batch) fn(nowMs);
+  }
+  const minY = Math.min(...drawnYs);
+  assert.ok(minY < 46, `Burst particles must fly visibly upward above RIDGE_Y=56 (min center Y was ${minY})`);
+
+  for (let i = 0; i < 46 && rafs.size > 0; i++) {
+    nowMs += 16;
+    const batch = [...rafs.entries()];
+    rafs.clear();
+    for (const [, fn] of batch) fn(nowMs);
+  }
+  assert.equal(ctl.getStatus().shedActive, false, 'Upward burst particles must dissolve cleanly back to 0 DOM / 0 rAF');
+  ctl.destroy();
+
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  assert.ok(uiSrc.includes("if (rawTxt && !motionReduced())"), 'Single-char prompt submit must also trigger snow burst');
+  assert.ok(uiSrc.includes("cl(t, _ts('new-conversation-button'))"), 'Clicking new-conversation-button must trigger pre-reset snow burst');
+});
+
+test('2.40 host Path2D snow ridge completely lifts & clears on burst while falling snowflakes continue, then gradually regrows', () => {
+  const snowEnh = require(path.join(ROOT, 'src', 'runtime', 'holiday-snow-enhancer.js'));
+  const { doc, body, makeNode } = createMiniDom();
+  const shell = makeNode('div');
+  shell.id = 'antigravity.agentSidePanelInputBox';
+  const snowEl = makeNode('div');
+  snowEl.setAttribute('data-testid', 'holiday-snow-overlay');
+  const hostCv = makeNode('canvas');
+  hostCv.width = 800;
+  hostCv.height = 124;
+
+  let flakeDraws = 0, ridgeDraws = 0, lastRidgeAlpha = 1;
+  const hostCtx = {
+    globalAlpha: 1,
+    save() { this._savedA = this.globalAlpha; },
+    restore() { if (this._savedA !== undefined) this.globalAlpha = this._savedA; },
+    translate() {},
+    scale() {},
+    clearRect() {},
+    fill(arg) {
+      if (arg && typeof arg === 'object') {
+        ridgeDraws += 1;
+        lastRidgeAlpha = this.globalAlpha;
+      } else {
+        flakeDraws += 1;
+      }
+    },
+    getImageData(_x, _y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) { data[i] = 245; data[i + 1] = 250; data[i + 2] = 255; data[i + 3] = 230; }
+      return { data };
+    },
+  };
+  hostCv.getContext = (t) => (t === '2d' ? hostCtx : null);
+  snowEl.appendChild(hostCv);
+  shell.appendChild(snowEl);
+  body.appendChild(shell);
+  snowEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 520, height: 124 });
+
+  const origCreateEl = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      el.getContext = () => ({
+        globalAlpha: 1, setTransform() {}, scale() {}, clearRect() {},
+        createRadialGradient: () => ({ addColorStop() {} }), drawImage() {},
+      });
+    }
+    return el;
+  };
+
+  let nowMs = 10000, rafSeq = 1;
+  const rafs = new Map();
+  const win = {
+    document: doc, innerHeight: 1000, devicePixelRatio: 1,
+    performance: { now: () => nowMs },
+    requestAnimationFrame: (fn) => { const id = rafSeq++; rafs.set(id, fn); return id; },
+    cancelAnimationFrame: (id) => rafs.delete(id),
+    setTimeout: () => 1, clearTimeout() {},
+    addEventListener() {}, removeEventListener() {},
+  };
+
+  const ctl = snowEnh.mountHolidaySnowEnhancer({ root: win, doc });
+  const c2d = hostCv.getContext('2d');
+  const ridgePath = { isPath2D: true };
+
+  // Trigger send burst at t = 10000ms
+  assert.equal(ctl.triggerShed(null, { mode: 'burst' }), true);
+
+  // During swept-clean window [160ms, 2200ms): ridge Path2D is 100% cleared (0 draws), while falling snowflakes keep drawing
+  nowMs = 10500;
+  flakeDraws = ridgeDraws = 0;
+  c2d.fill(); // falling snowflake
+  c2d.fill(ridgePath); // host static context-fraction snow ridge
+  assert.equal(flakeDraws, 1, 'Falling snowflakes in the air must continue drawing normally');
+  assert.equal(ridgeDraws, 0, 'Host Path2D snow ridge must be 100% cleared during post-send clean window');
+
+  // Mid-regrow (~5350ms after send, halfway through [2200ms, 8500ms)): partially regrown (0 < alpha < 1)
+  nowMs = 15350;
+  ridgeDraws = 0;
+  c2d.globalAlpha = 1;
+  c2d.fill(ridgePath);
+  assert.equal(ridgeDraws, 1, 'Snow ridge must gradually regrow after 2.2s');
+  assert.ok(lastRidgeAlpha > 0.1 && lastRidgeAlpha < 0.9, `Expected partial regrow alpha, got ${lastRidgeAlpha}`);
+
+  // Fully regrown (>= 8500ms after send): full alpha = 1
+  nowMs = 18600;
+  ridgeDraws = 0;
+  c2d.globalAlpha = 1;
+  c2d.fill(ridgePath);
+  assert.equal(ridgeDraws, 1);
+  assert.equal(lastRidgeAlpha, 1);
+
+  ctl.destroy();
 });

@@ -16,21 +16,23 @@
   const MAX_CUSTOM_LEN = 160;
   const MAX_FAMILY_ITEMS = 8;
 
+  const CJK_SANS = "'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI'";
+  const SYS_SANS = 'system-ui, -apple-system, BlinkMacSystemFont';
   const DEFAULT_CHAT_FALLBACK =
-    "'Google Sans Flex', 'Google Sans', 'Google Sans Text', 'Inter', 'Segoe UI Variable', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+    `'Google Sans Flex', 'Google Sans', 'Google Sans Text', 'Inter', 'Segoe UI Variable', ${CJK_SANS}, ${SYS_SANS}, sans-serif`;
   const DEFAULT_CODE_FALLBACK =
     "'Cascadia Code', 'JetBrains Mono', 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, ui-monospace, monospace";
 
   const CHAT_FONT_PRESETS = Object.freeze({
     default: '',
     'system-sans':
-      "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif",
+      `${SYS_SANS}, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif`,
     'noto-sans':
-      "'Noto Sans SC', 'Noto Sans TC', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif",
+      `'Noto Sans SC', 'Noto Sans TC', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif`,
     inter:
-      "'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, -apple-system, sans-serif",
+      `'Inter', ${CJK_SANS}, system-ui, -apple-system, sans-serif`,
     harmony:
-      "'HarmonyOS Sans SC', 'HarmonyOS Sans', 'MiSans', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif",
+      `'HarmonyOS Sans SC', 'HarmonyOS Sans', 'MiSans', ${CJK_SANS}, system-ui, sans-serif`,
   });
 
   // 危险字符与 CSS 注入关键字拦截表（在去引号前对每段做前置否决）
@@ -106,10 +108,7 @@
     if (!chatStack && !codeStack && !uiSize) return '';
 
     const H = 'html[data-ag-cs-style]', IMP = ' !important;';
-    const RESP = [
-      '[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="message-content"]',
-      '[data-testid="artifact-view"],[data-markdown-root],.prose,.markdown,article,.ag-prism-thought-body',
-    ].join(',');
+    const RESP = `${['planner-response-text', 'agent-response', 'user-message', 'message-content', 'artifact-view'].map((t) => `[data-testid="${t}"]`).join(',')},[data-markdown-root],.prose,.markdown,article,.ag-prism-thought-body`;
     const BASE_CODE = 'pre,code,.code-block,.code-line,.monaco-editor .view-lines';
     const DIFF_CODE = ',.monaco-diff-editor .view-lines,.cm-editor,.font-mono td';
     const MONO_EXT = ',kbd,samp,.font-mono,[data-lexical-editor="true"] code,[data-testid="background-task-command"],.ag-prism-thought-code,.ag-prism-thought-pre';
