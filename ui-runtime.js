@@ -2075,7 +2075,7 @@ return cv;
     const box = cl(scopeEl, `${S_IB},${S_CC},${_ts(T_SQ)},[data-side-panel-focus-scope="true"]`);
     const ed = (box && qs(box, `${S_CE},textarea,input`)) || scopeEl;
     const rawTxt = String(ed?.innerText ?? ed?.[K_TC] ?? ed?.value ?? '').trim();
-    if (rawTxt && !motionReduced()) safe(() => { const sn = wp('SnowEnhancer'); sn?.markInteraction?.(); sn?.triggerShed?.(scopeEl, { mode: 'burst' }); });
+    if (rawTxt.length >= 2 && !motionReduced()) safe(() => { const sn = wp('SnowEnhancer'); sn?.markInteraction?.(); sn?.triggerShed?.(scopeEl, { mode: 'burst' }); });
     const m = SLASH_CMD_RE.exec(rawTxt);
     if (m) {
       const cmd = lcw(m[1]), now = dNow();
@@ -2122,7 +2122,6 @@ return cv;
     }
     const qBtn = cl(t, _ts(T_QM) + ' button');
     if (qBtn && !qBtn.disabled && (/send/i.test(`${ga(qBtn, 'aria-label') || ''} ${qBtn[K_TC] || ''}`) || qs(qBtn, '.lucide-arrow-right,.lucide-arrow-up,.lucide-send'))) sc.triggerSendLaunch?.(qBtn, qBtn);
-    if (cl(t, _ts('new-conversation-button')) && !motionReduced()) safe(() => wp('SnowEnhancer')?.triggerShed?.(null, { mode: 'burst' }));
     const sbRow = cl(t, S_SBR);
     if (sbRow && !isSbAct(t)) sc.prepareConvSwitchExit?.(sbRow);
     const copyBtn = cl(t, `[${A_IC}="copy-check"],pre button,button[aria-label*="Copy" i],button[aria-label*="复制"]`);

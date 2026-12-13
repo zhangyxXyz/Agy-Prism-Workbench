@@ -487,12 +487,12 @@
     if (pillEl) {
       let rawRef = firstAttr(pillEl, ['data-uri', 'data-file-uri', 'data-file-path', 'href']);
       if (!rawRef || rawRef === '#') {
-        const t = pillEl.getAttribute?.('title') || '';
+        const t = firstAttr(pillEl, ['title', 'data-ag-ov-orig-title']);
         if (isPathLike(t) || /[\\/]/.test(t)) rawRef = t;
       }
       if (!rawRef) {
-        const nested = pillEl.querySelector?.('[data-uri], a[href^="file:"], [title]');
-        rawRef = firstAttr(nested, ['data-uri', 'href', 'title']);
+        const nested = pillEl.querySelector?.('[data-uri], a[href^="file:"], [title], [data-ag-ov-orig-title]');
+        rawRef = firstAttr(nested, ['data-uri', 'href', 'title', 'data-ag-ov-orig-title']);
       }
       if (!rawRef) rawRef = readFiberFileHint(pillEl);
       if (rawRef && !/^https?:\/\//i.test(rawRef)) {

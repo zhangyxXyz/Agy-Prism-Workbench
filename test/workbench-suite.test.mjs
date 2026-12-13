@@ -2091,3 +2091,193 @@ test('Official v2.39 context-usage-indicator takeover & storageService contextUs
   ctl.destroy();
   assert.equal(changeListeners.size, 0, 'destroy() must unsubscribe storageService.onDidChange');
 });
+
+test('Ch32 wbOverview: right-click Reveal in Folder delegates file items to electronNative.revealInFilePicker (respecting user default file manager like conversation menu) while keeping left-click modal edit unchanged', async () => {
+  const ovCssMod = require('../vendor/wb-overview/overview-css.js');
+  const { doc } = createSettingsMiniDom();
+  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.createTextNode = (txt) => {
+    const sp = doc.createElement('span');
+    sp.textContent = String(txt ?? '');
+    return sp;
+  };
+  doc.addEventListener = () => {};
+  doc.removeEventListener = () => {};
+  const origCreate = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = origCreate(tag);
+    el.insertBefore = (node, ref) => {
+      if (node.parentElement) {
+        const prevIdx = node.parentElement.children.indexOf(node);
+        if (prevIdx >= 0) node.parentElement.children.splice(prevIdx, 1);
+      }
+      node.parentElement = el;
+      node.parentNode = el;
+      const idx = ref ? el.children.indexOf(ref) : -1;
+      if (idx >= 0) el.children.splice(idx, 0, node);
+      else el.children.push(node);
+      return node;
+    };
+    el.insertAdjacentElement = (pos, node) => {
+      if (!el.parentElement) return node;
+      const sibs = el.parentElement.children;
+      const i = sibs.indexOf(el);
+      const ref = pos === 'afterend' ? (sibs[i + 1] || null) : el;
+      return el.parentElement.insertBefore(node, ref);
+    };
+    el.replaceChildren = (...nodes) => {
+      for (const c of [...el.children]) { c.parentElement = null; c.parentNode = null; }
+      el.children = [];
+      for (const n of nodes) if (n) el.appendChild(n);
+    };
+    if (el.style && typeof el.style.removeProperty !== 'function') {
+      el.style.removeProperty = (k) => { delete el.style[k]; };
+    }
+    const localListeners = new Map();
+    el.addEventListener = (type, fn) => {
+      if (!localListeners.has(type)) localListeners.set(type, new Set());
+      localListeners.get(type).add(fn);
+    };
+    el.removeEventListener = (type, fn) => { localListeners.get(type)?.delete(fn); };
+    el._fireLocal = (ev) => {
+      const set = localListeners.get(ev.type);
+      if (set) for (const fn of [...set]) fn(ev);
+    };
+    el.dispatchEvent = (ev) => {
+      ev.target = ev.target || el;
+      let cur = el;
+      let stopped = false;
+      ev.stopPropagation = () => { stopped = true; };
+      ev.preventDefault = () => { ev.defaultPrevented = true; };
+      while (cur && !stopped) {
+        ev.currentTarget = cur;
+        cur._fireLocal?.(ev);
+        cur = ev.bubbles ? cur.parentElement : null;
+      }
+      return !ev.defaultPrevented;
+    };
+    return el;
+  };
+
+  const panel = doc.createElement('div');
+  panel.setAttribute('data-testid', 'overview-panel');
+  const shortcuts = doc.createElement('div');
+  for (const tid of ['review', 'files', 'terminal', 'extensions']) {
+    const b = doc.createElement('button');
+    b.setAttribute('data-testid', `overview-panel-row-${tid}`);
+    shortcuts.appendChild(b);
+  }
+  panel.appendChild(shortcuts);
+  doc.body.appendChild(panel);
+
+  const nativeRevealed = [];
+  const rpcLog = [];
+  const snapshot = {
+    ok: true,
+    sig: 'sig-rv',
+    platform: 'win32',
+    git: { available: true, dir: 'E:/Craft/Demo', name: 'Demo', branch: 'dev', dirtyCount: 0, added: 0, deleted: 0 },
+    agentsMd: { hasGlobal: true, hasProject: true, count: 2 },
+    inventory: {
+      mcpServers: ['CocoIndex'],
+      skills: ['fnos-cli'],
+      agents: [],
+      rules: ['AGENTS.md', 'AGENTS.md (\u9879\u76ee)'],
+      project: { mcpServers: [], skills: [], agents: [], rules: ['AGENTS.md (\u9879\u76ee)'] },
+      paths: {
+        rules: {
+          'AGENTS.md': 'C:/Users/demo/.gemini/AGENTS.md',
+          'AGENTS.md (\u9879\u76ee)': 'E:/Craft/Demo/AGENTS.md',
+        },
+        skills: { 'fnos-cli': 'C:/Users/demo/.agents/skills/fnos-cli' },
+        agents: {},
+        mcpServers: { CocoIndex: 'C:/Users/demo/.gemini/config/mcp_config.json' },
+      },
+    },
+  };
+
+  const sandbox = {
+    console, setTimeout, clearTimeout, Promise, JSON, Math, Number, String, Boolean,
+    Array, Object, Set, Map, WeakMap, Date, RegExp, encodeURI, encodeURIComponent, decodeURIComponent,
+    document: doc,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.location = { pathname: '/c/11111111-2222-3333-4444-555555555555', search: '' };
+  sandbox.localStorage = { getItem: (k) => (k === 'ag_prism_wb_ov_collapse_v1' ? '{"cap":false}' : null), setItem() {} };
+  sandbox.navigator = { language: 'zh-CN', platform: 'Win32' };
+  sandbox.getSelection = () => ({ toString: () => '' });
+  sandbox.addEventListener = () => {};
+  sandbox.removeEventListener = () => {};
+  sandbox.electronNative = {
+    revealInFilePicker: async (uri) => { nativeRevealed.push(uri); },
+  };
+  sandbox.__agPrismWbOverviewCss = ovCssMod;
+  sandbox.__agPrismWbCall = (payloadStr) => {
+    const req = JSON.parse(payloadStr);
+    rpcLog.push({ action: req.action, params: req.params });
+    let reply = { ok: true };
+    if (req.action === 'overview-snapshot') reply = snapshot;
+    else if (req.action === 'overview-agents-read') reply = { ok: true, exists: true, content: '# Rules\n', path: 'C:/Users/demo/.gemini/AGENTS.md' };
+    queueMicrotask(() => {
+      sandbox.__agPrismWbOverview?.receiveRpcResponse?.({ id: req.id, ...reply });
+    });
+  };
+
+  const ovClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-overview/overview-client.js'), 'utf8');
+  vm.runInNewContext(ovClientSrc, sandbox);
+  try {
+    sandbox.__agPrismWbOverview.sync();
+    await new Promise((r) => setTimeout(r, 25));
+
+    // 1) Left-clicking Edit button still opens modal editor as before (no unwanted left-click open-path hijack)
+    const globalRow = panel.querySelector('[data-testid="prism-ov-agents-row-global"]');
+    const globalEditBtn = panel.querySelector('[data-testid="prism-ov-agents-edit-global"]');
+    globalRow.dispatchEvent({ type: 'click', button: 0, bubbles: true });
+    assert.equal(rpcLog.some((c) => c.action === 'overview-open-path'), false, 'Left-clicking AGENTS.md row must NOT open external app');
+    globalEditBtn.dispatchEvent({ type: 'click', button: 0, bubbles: true });
+    assert.ok(doc.getElementById('ag-prism-wb-agents-modal'), 'Left-clicking Edit button must open built-in modal editor');
+    doc.getElementById('ag-prism-wb-agents-modal').remove();
+
+    // 2) Right-click -> Reveal in Folder on global AGENTS.md row, AGENTS.md (project) rule chip, and MCP row uses electronNative.revealInFilePicker
+    const triggerContextReveal = async (targetEl) => {
+      targetEl.dispatchEvent({ type: 'contextmenu', bubbles: true, clientX: 120, clientY: 160 });
+      const menu = doc.getElementById('ag-prism-wb-ov-ctx-menu');
+      assert.ok(menu, 'Context menu must open on right-click');
+      const revealBtn = menu.children.find((n) => (n.textContent || '').includes('\u5728\u6587\u4ef6\u5939\u4e2d\u663e\u793a'));
+      assert.ok(revealBtn, 'Reveal in Folder item must exist');
+      revealBtn.dispatchEvent({ type: 'click', button: 0, bubbles: true });
+      await new Promise((r) => setTimeout(r, 5));
+    };
+
+    await triggerContextReveal(globalRow);
+    const ruleHeader = panel.querySelector('[data-ag-cap-cat="rules"]');
+    if (!panel.querySelector('.ag-ov-chips')) {
+      ruleHeader.dispatchEvent({ type: 'click', button: 0, bubbles: true });
+    }
+    const projRuleChip = panel.querySelector('.ag-ov-chips')?.querySelector('[data-ag-ov-agents-scope="workspace"]');
+    assert.ok(projRuleChip, 'AGENTS.md (project) rule chip must render');
+    await triggerContextReveal(projRuleChip);
+
+    const mcpRow = panel.querySelector('[data-ag-ov-kind="mcp"]');
+    await triggerContextReveal(mcpRow);
+
+    assert.deepEqual(nativeRevealed, [
+      'file:///C:/Users/demo/.gemini/AGENTS.md',
+      'file:///E:/Craft/Demo/AGENTS.md',
+      'file:///C:/Users/demo/.gemini/config/mcp_config.json',
+    ]);
+
+    // 3) Directory-backed skill chip and workspace row keep overview-reveal-path (Folder shell verb)
+    const skillHeader = panel.querySelector('[data-ag-cap-cat="skills"]');
+    skillHeader.dispatchEvent({ type: 'click', button: 0, bubbles: true });
+    const skillChip = panel.querySelector('[data-ag-ov-kind="skill"]');
+    await triggerContextReveal(skillChip);
+    assert.deepEqual(rpcLog.at(-1), {
+      action: 'overview-reveal-path',
+      params: { path: 'C:/Users/demo/.agents/skills/fnos-cli' },
+    });
+  } finally {
+    sandbox.__agPrismWbOverview?.destroy?.();
+  }
+});

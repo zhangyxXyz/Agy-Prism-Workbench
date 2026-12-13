@@ -4,7 +4,7 @@
 
   const fn = (v) => typeof v === 'function';
   const LOGIC_H = 112;
-  const RIDGE_Y = 56;
+  const RIDGE_Y = 16;
   const MAX_PARTICLES = 128;
   const TYPE_COOLDOWN_MS = 85;
   const BURST_COOLDOWN_MS = 260;
@@ -23,31 +23,43 @@
   const PM_SNOW_HINT_RE = /holiday-snow|holidaySnow|snowRidge|hasActivePuffs|stepAndDraw|ridgeHit/i;
 
   const clamp01 = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
-  const weightLoad = (load, h) => clamp01(load * (0.15 + 0.85 * h));
-  const blendEff = (l, g) => Math.max(l * 0.55 + g * 0.45, g * 0.65);
   const ZERO_COVERAGE = Object.freeze({ globalLoad: 0, localLoad: 0, heightFactor: 0, effectiveLoad: 0, burstLoad: 0, activeXs: Object.freeze([]) });
 
-  const memoSrcMatch = (cb, cache, pred) => {
+  const isSnowRafCallback = (cb, cache) => {
     if (!fn(cb)) return false;
     const hit = cache?.get(cb);
     if (hit !== undefined) return hit;
     let matched = false;
     try {
       const src = '' + cb;
-      if (!PRISM_RAF_RE.test(src)) matched = Boolean(pred(src));
+      if (!PRISM_RAF_RE.test(src)) {
+        matched =
+          (src.includes('hasActivePuffs') && src.includes('stepAndDraw')) ||
+          SNOW_STRONG_RE.test(src) ||
+          (SNOW_COMBO_A_RE.test(src) && SNOW_COMBO_B_RE.test(src));
+      }
     } catch { matched = false; }
     cache?.set(cb, matched);
     return matched;
   };
 
-  const isSnowRafCallback = (cb, cache) => memoSrcMatch(cb, cache, (src) =>
-    (src.includes('hasActivePuffs') && src.includes('stepAndDraw')) ||
-    SNOW_STRONG_RE.test(src) ||
-    (SNOW_COMBO_A_RE.test(src) && SNOW_COMBO_B_RE.test(src)));
-
-  const isHostSnowPointerMove = (listener, cache) => memoSrcMatch(listener, cache, (src) =>
-    PM_SNOW_HINT_RE.test(src) ||
-    (src.includes('getBoundingClientRect') && src.includes('clientY') && /buttons\s*={2,3}\s*0|buttons\s*!={1,2}\s*0|pointerType|requestAnimationFrame/.test(src)));
+  const isHostSnowPointerMove = (listener, cache) => {
+    if (!fn(listener)) return false;
+    const hit = cache?.get(listener);
+    if (hit !== undefined) return hit;
+    let matched = false;
+    try {
+      const src = '' + listener;
+      if (!PRISM_RAF_RE.test(src)) {
+        const hasGbr = src.includes('getBoundingClientRect');
+        const hasClientY = src.includes('clientY');
+        const hasZeroBtn = /buttons\s*={2,3}\s*0|buttons\s*!={1,2}\s*0|pointerType|requestAnimationFrame/.test(src);
+        matched = PM_SNOW_HINT_RE.test(src) || (hasGbr && hasClientY && hasZeroBtn);
+      }
+    } catch { matched = false; }
+    cache?.set(listener, matched);
+    return matched;
+  };
 
   function measureSnowCoverage(overlayEl, caretRatio, customSampler) {
     if (fn(customSampler)) {
@@ -55,9 +67,11 @@
       if (!raw || typeof raw !== 'object') return ZERO_COVERAGE;
       const gLoad = clamp01(Number(raw.globalLoad));
       const hFactor = clamp01(raw.heightFactor !== undefined ? Number(raw.heightFactor) : gLoad);
-      const wGlobal = weightLoad(gLoad, hFactor);
+      const wGlobal = clamp01(gLoad * (0.15 + 0.85 * hFactor));
       const lLoad = raw.localLoad !== undefined ? clamp01(Number(raw.localLoad)) : wGlobal;
-      const eff = raw.effectiveLoad !== undefined ? clamp01(Number(raw.effectiveLoad)) : blendEff(lLoad, wGlobal);
+      const eff = raw.effectiveLoad !== undefined
+        ? clamp01(Number(raw.effectiveLoad))
+        : Math.max(lLoad * 0.55 + wGlobal * 0.45, wGlobal * 0.65);
       const burst = raw.burstLoad !== undefined ? clamp01(Number(raw.burstLoad)) : wGlobal;
       return { globalLoad: gLoad, localLoad: lLoad, heightFactor: hFactor, effectiveLoad: eff, burstLoad: burst, activeXs: Array.isArray(raw.activeXs) ? raw.activeXs : [] };
     }
@@ -84,7 +98,11 @@
     const yStep = bandH > 12 ? 2 : 1;
     const sampledRows = Math.max(1, Math.ceil(bandH / yStep));
 
-    let coveredCols = 0, heightSum = 0, localTotal = 0, localCovered = 0, localHeightSum = 0;
+    let coveredCols = 0;
+    let heightSum = 0;
+    let localTotal = 0;
+    let localCovered = 0;
+    let localHeightSum = 0;
     const activeXs = [];
 
     for (let c = 0; c < cols; c++) {
@@ -113,19 +131,24 @@
 
     const globalLoad = coveredCols / cols;
     const heightFactor = clamp01(heightSum / coveredCols);
-    const weightedGlobal = weightLoad(globalLoad, heightFactor);
+    const weightedGlobal = clamp01(globalLoad * (0.15 + 0.85 * heightFactor));
     const localHeight = localCovered > 0 ? clamp01(localHeightSum / localCovered) : 0;
-    const localLoad = hasCaret && localTotal > 0 ? weightLoad(localCovered / localTotal, localHeight) : weightedGlobal;
-    const effectiveLoad = blendEff(localLoad, weightedGlobal);
+    const localLoad = hasCaret && localTotal > 0
+      ? clamp01((localCovered / localTotal) * (0.15 + 0.85 * localHeight))
+      : weightedGlobal;
+    const effectiveLoad = Math.max(localLoad * 0.55 + weightedGlobal * 0.45, weightedGlobal * 0.65);
 
     return { globalLoad, localLoad, heightFactor, effectiveLoad, burstLoad: weightedGlobal, activeXs };
   }
 
   function mountHolidaySnowEnhancer(o = {}) {
-    const W = o.root || window, D = o.doc || W.document, h = D.documentElement, R = Math.random;
-    const cT = W.clearTimeout || clearTimeout, sT = W.setTimeout || setTimeout;
+    const W = o.root || window;
+    const D = o.doc || W.document;
+    const h = D.documentElement;
+    const R = Math.random;
+    const cT = W.clearTimeout || clearTimeout;
+    const sT = W.setTimeout || setTimeout;
     const nowMs = () => (W.performance || Date).now();
-    const hAttr = (k) => h?.getAttribute?.(k);
     const customSampler = fn(o.measureSnowCoverage) ? o.measureSnowCoverage : null;
     const getDomBus = fn(o.getDomBus) ? o.getDomBus : () => W.__agPrismDomBus || G.__agPrismDomBus || null;
 
@@ -134,16 +157,15 @@
 
     let dead = 0, ep = 0, gOn = false, winBlurred = false, domBusUnsub = null;
     let oR = 0, oC = 0, oAdd = null, oRm = null, sq = 1e8;
-    let lastRunTs = 0, lastInteractAt = -1e9, lastResizeAt = -1e9, shedClearAt = -1e9, interceptedPointerMoves = 0;
+    let lastRunTs = 0, lastInteractAt = -1e9, lastResizeAt = -1e9, interceptedPointerMoves = 0;
     let lastStreamCheckAt = -1e9, cachedSubtreeStreaming = false, rafTickSeq = 0, activeRafTick = 0, currentRafCb = null, observedSnowRafCount = 0;
     let cv = null, ctx = null, activeShell = null, cvWidth = 0, cvDpr = 1;
     let sR = 0, prevTs = 0, lastTypeAt = 0, lastBurstAt = 0, lastSnowLoad = 0, writeCursor = 0;
     let spriteTheme = '', mistSprite = null, dustSprite = null;
 
-    const isRidgeMelting = (now) => now - shedClearAt < 8600;
-    const isHardPaused = () => Boolean(D.hidden || winBlurred || hAttr('data-ag-cs-win-blur') === '1');
-    const susp = () => Boolean(isHardPaused() || hAttr('data-ag-cs-motion') === 'off' || hAttr('data-ag-cs-perf-mode') === 'performance');
-    const isIdleQuiesced = (now) => (now - Math.max(mountedAt, lastInteractAt, lastResizeAt)) > IDLE_QUIESCE_MS && !isRidgeMelting(now);
+    const isHardPaused = () => Boolean(D.hidden || winBlurred || h?.getAttribute?.('data-ag-cs-win-blur') === '1');
+    const susp = () => Boolean(isHardPaused() || h?.getAttribute?.('data-ag-cs-motion') === 'off' || h?.getAttribute?.('data-ag-cs-perf-mode') === 'performance');
+    const isIdleQuiesced = (now) => (now - Math.max(mountedAt, lastInteractAt, lastResizeAt)) > IDLE_QUIESCE_MS;
     const minInitFrames = (rec) => (rec.kind === 'frost' ? 1 : 2);
     const canIdleFreezeCanvases = (now) => {
       if (!cvMap.size || !isIdleQuiesced(now)) return false;
@@ -154,7 +176,7 @@
     };
 
     const isStreaming = () => {
-      if (hAttr('data-ag-cs-stream-active') === '1' || hAttr('data-ag-cs-thought-streaming') === '1') return true;
+      if (h?.getAttribute?.('data-ag-cs-stream-active') === '1' || h?.getAttribute?.('data-ag-cs-thought-streaming') === '1') return true;
       if (!sn.size || !fn(D.querySelector)) return false;
       const t = nowMs();
       if (t - lastStreamCheckAt >= 400) {
@@ -165,7 +187,7 @@
     };
 
     const isBusyOrStreaming = () => {
-      if (isStreaming() || hAttr('data-ag-perf-busy') === '1') return true;
+      if (isStreaming() || h?.getAttribute?.('data-ag-perf-busy') === '1') return true;
       try { return Boolean(getDomBus()?.isBusy?.()); } catch { return false; }
     };
 
@@ -173,7 +195,6 @@
     const markInteraction = () => { lastInteractAt = nowMs(); wakeHeldRafs(); };
     const getSnowMinGapMs = (now) => (now - lastInteractAt <= INTERACT_WINDOW_MS ? 16 : 33);
 
-    const getDpr = () => Math.min(2, Math.max(1, Number(W.devicePixelRatio) || 1));
     const onVisChg = fn(o.onVisibilityChange) ? o.onVisibilityChange : null;
     const inv = () => {
       ep++;
@@ -181,7 +202,7 @@
       for (const rec of cvMap.values()) { rec.lastResizeAt = lastResizeAt; rec.paintCount = 0; }
       wakeHeldRafs();
       if (!cv || !activeShell) return;
-      const targetDpr = getDpr();
+      const targetDpr = Math.min(2, Math.max(1, Number(W.devicePixelRatio) || 1));
       for (const e of sn.keys()) {
         if (e.parentElement === activeShell) {
           const w = e.getBoundingClientRect().width | 0;
@@ -255,43 +276,54 @@
     };
     const optCaptureKey = (opts) => (typeof opts === 'boolean' ? (opts ? '1' : '0') : opts?.capture ? '1' : '0');
 
-    const invokeRaw = (listener, ctx, ev) => (fn(listener) ? listener.call(ctx, ev) : listener?.handleEvent?.(ev));
-    const dropPmEntry = (listener, capKey) => {
-      const m = pmWrappers.get(listener), e = m?.get(capKey);
-      if (!e) return null;
-      m.delete(capKey);
-      if (!m.size) pmWrappers.delete(listener);
-      if (e.onAbort) e.sig?.removeEventListener?.('abort', e.onAbort);
-      return e;
-    };
+    const invokeRaw = (listener, ctx, ev) => (typeof listener === 'function' ? listener.call(ctx, ev) : listener?.handleEvent?.(ev));
 
     function wAdd(type, listener, opts) {
       if (type === 'pointermove' && isHostSnowPointerMove(listener, pmCache)) {
-        const isObj = opts && typeof opts === 'object', sig = isObj ? opts.signal : null;
+        const sig = opts && typeof opts === 'object' ? opts.signal : null;
         if (sig?.aborted) return oAdd.call(W, type, listener, opts);
         const capKey = optCaptureKey(opts);
         let byCap = pmWrappers.get(listener);
         if (!byCap) pmWrappers.set(listener, (byCap = new Map()));
         if (byCap.has(capKey)) return;
         let wasNearComposer = false;
-        const once = Boolean(isObj && opts.once);
+        const once = Boolean(opts && typeof opts === 'object' && opts.once);
+        const dropEntry = () => {
+          const m = pmWrappers.get(listener);
+          const e = m?.get(capKey);
+          if (!e) return;
+          m.delete(capKey);
+          if (m.size === 0) pmWrappers.delete(listener);
+          if (e.onAbort && e.sig?.removeEventListener) e.sig.removeEventListener('abort', e.onAbort);
+        };
         const wrapped = function guardedSnowPointerMove(ev) {
           if (dead) return invokeRaw(listener, this, ev);
-          if (susp()) { interceptedPointerMoves += 1; return; }
-          const y = ev?.clientY;
-          if (Number.isFinite(y) && y < (Number(W.innerHeight) || 900) - POINTER_BOTTOM_ZONE_PX) {
-            if (!wasNearComposer) { interceptedPointerMoves += 1; return; }
-            wasNearComposer = false;
-          } else {
-            wasNearComposer = true;
-            markInteraction();
+          if (susp()) {
+            interceptedPointerMoves += 1;
+            return;
           }
-          if (once) dropPmEntry(listener, capKey);
+          const y = ev?.clientY;
+          const bottomZoneTop = (Number(W.innerHeight) || 900) - POINTER_BOTTOM_ZONE_PX;
+          if (Number.isFinite(y) && y < bottomZoneTop) {
+            if (!wasNearComposer) {
+              interceptedPointerMoves += 1;
+              return;
+            }
+            wasNearComposer = false;
+            if (once) dropEntry();
+            return invokeRaw(listener, this, ev);
+          }
+          wasNearComposer = true;
+          markInteraction();
+          if (once) dropEntry();
           return invokeRaw(listener, this, ev);
         };
         const entry = { wrapped, opts, sig, onAbort: null };
         if (sig?.addEventListener) {
-          entry.onAbort = () => { dropPmEntry(listener, capKey); oRm?.call(W, type, wrapped, opts); };
+          entry.onAbort = () => {
+            dropEntry();
+            oRm?.call(W, type, wrapped, opts);
+          };
           sig.addEventListener('abort', entry.onAbort, { once: true });
         }
         byCap.set(capKey, entry);
@@ -302,8 +334,15 @@
 
     function wRm(type, listener, opts) {
       if (type === 'pointermove') {
-        const entry = dropPmEntry(listener, optCaptureKey(opts));
-        if (entry) return oRm.call(W, type, entry.wrapped, opts);
+        const byCap = pmWrappers.get(listener);
+        const capKey = byCap ? optCaptureKey(opts) : '';
+        const entry = byCap?.get(capKey);
+        if (entry) {
+          byCap.delete(capKey);
+          if (byCap.size === 0) pmWrappers.delete(listener);
+          if (entry.onAbort && entry.sig?.removeEventListener) entry.sig.removeEventListener('abort', entry.onAbort);
+          return oRm.call(W, type, entry.wrapped, opts);
+        }
       }
       return oRm.call(W, type, listener, opts);
     }
@@ -362,21 +401,23 @@
       }
     };
 
-    const isHidCss = (s) => Boolean(s && (s.display === 'none' || s.visibility === 'hidden' || (String(s.opacity) !== '' && Number(s.opacity) === 0)));
     const isOverlayVisible = (el) => {
       if (!el || el.isConnected === false) return false;
       for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
-        if (cur.hidden || cur.getAttribute?.('aria-hidden') === 'true' || isHidCss(cur.style)) return false;
-        if (fn(W.getComputedStyle)) { try { if (isHidCss(W.getComputedStyle(cur))) return false; } catch {} }
+        if (cur.hidden || cur.getAttribute?.('aria-hidden') === 'true') return false;
+        const st = cur.style;
+        if (st && (st.display === 'none' || st.visibility === 'hidden' || String(st.opacity) === '0')) return false;
+        if (fn(W.getComputedStyle)) {
+          try {
+            const cs = W.getComputedStyle(cur);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) return false;
+          } catch {}
+        }
         if (cur === D.body || cur === h) break;
       }
       return true;
     };
 
-    const restoreProp = (obj, k, has, desc) => {
-      if (has && desc) Object.defineProperty(obj, k, desc);
-      else if (!has) delete obj[k];
-    };
     const unwrap = (el, r) => {
       r.o?.disconnect(); r.ls?.clear(); r.mo?.disconnect();
       if (r.w) el.getBoundingClientRect = r.f;
@@ -396,30 +437,18 @@
       if (susp()) return rec.kind === 'frost' && rec.paintCount === 0;
       if (rec.paintCount < minInitFrames(rec)) return true;
       const lastAct = Math.max(mountedAt, lastInteractAt, rec.attachedAt, rec.lastResizeAt);
-      if (now - lastAct > IDLE_QUIESCE_MS && !(rec.kind === 'snow' && (isBusyOrStreaming() || isRidgeMelting(now)))) return false;
+      if (now - lastAct > IDLE_QUIESCE_MS && !(rec.kind === 'snow' && isBusyOrStreaming())) return false;
       const minGap = getSnowMinGapMs(now);
       return !(rec.lastPaintAt > 0 && now - rec.lastPaintAt < minGap - 3);
     };
-    const drawSnowRidgeMelt = (c2, origFn, args, dtMs) => {
-      if (dtMs >= 160 && dtMs < 2200) return;
-      const fly = dtMs < 160, u = fly ? 1 - dtMs / 160 : (dtMs - 2200) / 6300;
-      const alpha = fly ? u * u : u * u * (3 - 2 * u), sy = fly ? 0.25 + 0.75 * u : 0.08 + 0.92 * alpha;
-      if (fn(c2.save) && fn(c2.restore)) {
-        c2.save();
-        c2.globalAlpha *= alpha;
-        if (fly && fn(c2.translate)) c2.translate(0, -12 * (1 - u));
-        if (fn(c2.translate) && fn(c2.scale)) { c2.translate(0, 96.6 * (1 - sy)); c2.scale(1, sy); }
-        try { return origFn.apply(c2, args); } finally { c2.restore(); }
-      }
-      if (fly) return;
-      const pa = c2.globalAlpha;
-      c2.globalAlpha = pa * alpha;
-      try { return origFn.apply(c2, args); } finally { c2.globalAlpha = pa; }
-    };
     const unwrapCtx = (rec) => {
       if (!rec.ctx || !rec.origMethods) return;
-      rec.origMethods.forEach((orig, m) => restoreProp(rec.ctx, m, orig.hasOwn, orig.desc));
-      rec.ctx = rec.origMethods = null;
+      rec.origMethods.forEach((orig, m) => {
+        if (orig.hasOwn && orig.desc) Object.defineProperty(rec.ctx, m, orig.desc);
+        else delete rec.ctx[m];
+      });
+      rec.ctx = null;
+      rec.origMethods = null;
     };
     const wrapCtx = (rec, ctxObj) => {
       if (!ctxObj || typeof ctxObj !== 'object' || rec.ctx === ctxObj) return;
@@ -429,24 +458,19 @@
       for (const m of DRAW_METHODS) {
         const origFn = ctxObj[m];
         if (!fn(origFn)) continue;
-        const isPathOp = m === 'fill' || m === 'stroke';
         rec.origMethods.set(m, { hasOwn: Object.hasOwn(ctxObj, m), desc: Object.getOwnPropertyDescriptor(ctxObj, m) });
         ctxObj[m] = function guardedHostCanvasDraw(...args) {
           if (dead) return origFn.apply(this, args);
-          const now = nowMs(), tid = activeRafTick || 0;
-          if (tid) {
-            if (currentRafCb && !observedRafs.has(currentRafCb)) { observedRafs.add(currentRafCb); observedSnowRafCount += 1; }
-            if (rec.lastTickId !== tid) {
-              rec.lastTickId = tid;
-              rec.skipThisTick = !shouldAllowHostCanvasPaint(rec, now);
-              if (rec.skipThisTick) rec.skippedFrames += 1; else { rec.paintCount += 1; rec.lastPaintAt = now; }
-            }
-            if (rec.skipThisTick) return;
+          const tid = activeRafTick || 0;
+          if (!tid) return origFn.apply(this, args);
+          if (currentRafCb && !observedRafs.has(currentRafCb)) { observedRafs.add(currentRafCb); observedSnowRafCount += 1; }
+          const now = nowMs();
+          if (rec.lastTickId !== tid) {
+            rec.lastTickId = tid;
+            rec.skipThisTick = !shouldAllowHostCanvasPaint(rec, now);
+            if (rec.skipThisTick) rec.skippedFrames += 1; else { rec.paintCount += 1; rec.lastPaintAt = now; }
           }
-          if (isPathOp && rec.kind === 'snow' && args[0] && typeof args[0] === 'object') {
-            const dtMs = now - shedClearAt;
-            if (dtMs >= 0 && dtMs < 8500) return drawSnowRidgeMelt(this, origFn, args, dtMs);
-          }
+          if (rec.skipThisTick) return;
           return origFn.apply(this, args);
         };
       }
@@ -454,7 +478,8 @@
     const unwrapHostCanvas = (canvas, rec) => {
       rec.ro?.disconnect();
       unwrapCtx(rec);
-      restoreProp(canvas, 'getContext', rec.hasOwnGetCtx, rec.getCtxDesc);
+      if (rec.hasOwnGetCtx && rec.getCtxDesc) Object.defineProperty(canvas, 'getContext', rec.getCtxDesc);
+      else if (!rec.hasOwnGetCtx) delete canvas.getContext;
       cvMap.delete(canvas);
     };
     const wrapHostCanvas = (canvas) => {
@@ -473,7 +498,7 @@
         kind: resolveCanvasKind(canvas), ctx: null, origMethods: null, ro: null,
         hasOwnGetCtx: Object.hasOwn(canvas, 'getContext'),
         getCtxDesc: Object.getOwnPropertyDescriptor(canvas, 'getContext'),
-        attachedAt: nowMs(), lastResizeAt: -1e9, lastPaintAt: 0,
+        origGetCtx, attachedAt: nowMs(), lastResizeAt: -1e9, lastPaintAt: 0,
         lastTickId: -1, skipThisTick: false, paintCount: 0, skippedFrames: 0,
         lastW: canvas.width | 0, lastH: canvas.height | 0,
       };
@@ -485,15 +510,23 @@
         };
       }
       if (fn(W.ResizeObserver)) {
-        try { rec.ro = new W.ResizeObserver(() => { if (!dead) inv(); }); rec.ro.observe(canvas); } catch {}
+        try {
+          rec.ro = new W.ResizeObserver(() => {
+            if (dead) return;
+            rec.lastResizeAt = lastResizeAt = nowMs();
+            rec.paintCount = 0;
+            inv();
+          });
+          rec.ro.observe(canvas);
+        } catch {}
       }
       cvMap.set(canvas, rec);
     };
     const syncCanvases = () => {
-      const curSet = new Set(!dead && fn(D.querySelectorAll) ? D.querySelectorAll(OVERLAY_CANVAS_SEL) || [] : []);
-      if (!dead) sn.forEach((_, e) => { const c = e.querySelector?.('canvas'); if (c && c !== cv) curSet.add(c); });
-      cvMap.forEach((rec, cEl) => { if (!curSet.has(cEl) || cEl.isConnected === false) unwrapHostCanvas(cEl, rec); });
-      curSet.forEach(wrapHostCanvas);
+      const list = !dead && fn(D.querySelectorAll) ? D.querySelectorAll(OVERLAY_CANVAS_SEL) : null;
+      const curSet = new Set(list || []);
+      for (const [cEl, rec] of cvMap) if (!curSet.has(cEl) || cEl.isConnected === false) unwrapHostCanvas(cEl, rec);
+      for (const cEl of curSet) wrapHostCanvas(cEl);
     };
     const obsLay = (el, r) => {
       if (!r.o) return;
@@ -506,7 +539,6 @@
       for (const c of next) if (!r.ls?.has(c)) { try { r.o.observe(c); } catch {} }
       r.ls = next;
     };
-    const readCtxFrac = (e) => { const v = parseFloat(e?.getAttribute?.('data-context-fraction')); return Number.isFinite(v) ? v : -1; };
     const syncOverlays = () => {
       if (dead) return;
       const nl = D.querySelectorAll?.('[data-testid="holiday-snow-overlay"]');
@@ -517,25 +549,11 @@
           if (sn.has(el)) { obsLay(el, sn.get(el)); continue; }
           const g = el.getBoundingClientRect;
           if (!fn(g)) continue;
-          const r = { f: g, w: Object.hasOwn(el, 'getBoundingClientRect'), o: null, mo: null, ls: null, cf: readCtxFrac(el) };
+          const r = { f: g, w: Object.hasOwn(el, 'getBoundingClientRect'), o: null, mo: null, ls: null };
           el.getBoundingClientRect = function () { return r.b && r.e === ep ? r.b : ((r.e = ep), (r.b = r.f.call(this))); };
           if (fn(W.ResizeObserver)) { r.o = new W.ResizeObserver(inv); obsLay(el, r); }
-          if (fn(W.MutationObserver)) {
-            try {
-              r.mo = new W.MutationObserver(() => {
-                if (dead) return;
-                const nf = readCtxFrac(el), pf = r.cf;
-                if (nf !== pf) {
-                  r.cf = nf;
-                  if (nf >= 0 && pf >= 0) {
-                    markInteraction();
-                    if (pf - nf >= 0.12) triggerShed(el, { mode: 'burst', minLoad: clamp01(0.22 + pf * 0.78) });
-                  }
-                }
-                onVisChg?.();
-              });
-              r.mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'aria-hidden', 'data-context-fraction'] });
-            } catch {}
+          if (onVisChg && fn(W.MutationObserver)) {
+            try { r.mo = new W.MutationObserver(() => { if (!dead) onVisChg(); }); r.mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'aria-hidden'] }); } catch {}
           }
           sn.set(el, r);
         }
@@ -567,13 +585,12 @@
       const key = isLight ? 'light' : 'dark';
       if (spriteTheme === key && mistSprite && dustSprite) return;
       spriteTheme = key;
-      const mk = (arr, def) => arr.map(([p, a, c = def]) => [p, `rgba(${c},${a})`]);
       mistSprite = bakeRadialSprite(32, isLight
-        ? mk([[0, 0.92, '148,184,220'], [0.28, 0.62, '164,196,228'], [0.58, 0.22, '176,204,232'], [0.82, 0.05], [1, 0]], '186,212,236')
-        : mk([[0, 0.92, '238,246,255'], [0.28, 0.58, '220,236,255'], [0.58, 0.2, '206,228,252'], [0.82, 0.05], [1, 0]], '196,222,250'));
+        ? [[0, 'rgba(148,184,220,0.92)'], [0.28, 'rgba(164,196,228,0.62)'], [0.58, 'rgba(176,204,232,0.22)'], [0.82, 'rgba(186,212,236,0.05)'], [1, 'rgba(186,212,236,0)']]
+        : [[0, 'rgba(238,246,255,0.92)'], [0.28, 'rgba(220,236,255,0.58)'], [0.58, 'rgba(206,228,252,0.20)'], [0.82, 'rgba(196,222,250,0.05)'], [1, 'rgba(196,222,250,0)']]);
       dustSprite = bakeRadialSprite(12, isLight
-        ? mk([[0, 0.95, '138,176,214'], [0.45, 0.45], [1, 0]], '156,190,224')
-        : mk([[0, 0.96, '244,249,255'], [0.45, 0.46], [1, 0]], '220,236,255'));
+        ? [[0, 'rgba(138,176,214,0.95)'], [0.45, 'rgba(156,190,224,0.45)'], [1, 'rgba(156,190,224,0)']]
+        : [[0, 'rgba(244,249,255,0.96)'], [0.45, 'rgba(220,236,255,0.46)'], [1, 'rgba(220,236,255,0)']]);
     };
 
     const pushParticle = (p) => { if (pool.length < MAX_PARTICLES) pool.push(p); else { pool[writeCursor] = p; writeCursor = (writeCursor + 1) % MAX_PARTICLES; } };
@@ -591,30 +608,21 @@
       return pad + R() * Math.max(20, w - pad * 2);
     };
 
-    const spawnParticles = (w, isType, caretRatio, cov, loadOv) => {
-      const load = Number.isFinite(loadOv) ? loadOv : (isType ? cov.effectiveLoad : cov.burstLoad), norm = clamp01((load - MIN_SNOW_LOAD) / (1 - MIN_SNOW_LOAD)), activeXs = cov.activeXs;
-      const mid = (load - 0.3) / 0.35, hi = Math.min(1, (load - 0.65) / 0.35), rnd = Math.round;
-      const [mistCount, dustCount, flakeCount] = isType
-        ? (load < 0.3 ? [2 + rnd(norm * 5), 3 + rnd(norm * 8), 0]
-          : load < 0.65 ? [4 + rnd(mid * 4), 6 + rnd(mid * 6), mid > 0.5 ? 2 : 1]
-          : [7 + rnd(hi * 5), 10 + rnd(hi * 6), 2 + rnd(hi * 2)])
-        : [rnd(8 + norm * 24), rnd(14 + norm * 34), rnd(4 + norm * 8)];
-      const spreadScale = (isType ? 0.72 : 1.05) + norm * 0.55, sizeScale = 0.85 + norm * 0.55, mistBase = (isType ? 0.055 : 0.085) + norm * 0.125;
-      const layers = [
-        [mistCount, 4, 38, isType ? [-8, 20] : [-24, -42], 10 * sizeScale, 10 * sizeScale, () => mistBase * (0.78 + R() * 0.42), 0.52, 0.28, 6, 8, 2.8, 2.2, 1.9, 0.7, isType ? 18 : 32, 24],
-        [dustCount, 4, 62, isType ? [-10, 24] : [-38, -68], 0.65, 0.85, () => (isType ? 0.32 : 0.4) + norm * 0.34 + R() * 0.18, 0.48, 0.32, 8, 10, 4.2, 3.3, 2.1, 1.1, isType ? 35 : 82, isType ? 40 : 52],
-        [flakeCount, 3, 48, isType ? [-14, 26] : [-46, -72], 1.45, 0.75, () => (isType ? 0.45 : 0.54) + norm * 0.32 + R() * 0.12, 0.52, 0.28, 10, 10, 4.0, 2.6, 1.6, 0.7, isType ? 55 : 92, isType ? 40 : 52],
-      ];
-      layers.forEach(([cnt, yJit, vxS, [vy0, vyS], r0, rS, mkA, l0, lS, sw0, swS, fq0, fqS, dg0, dgS, g0, gS], kind) => {
-        for (let i = 0; i < cnt; i++) {
-          pushParticle({
-            x: pickSnowX(w, isType, caretRatio, activeXs), kind, age: 0, phase: R() * 6.283,
-            y: RIDGE_Y + (R() - 0.5) * yJit, vx: (R() - 0.5) * vxS * spreadScale, vy: vy0 + R() * vyS,
-            r: r0 + R() * rS, alpha: mkA(), life: l0 + R() * lS, sway: sw0 + R() * swS,
-            freq: fq0 + R() * fqS, drag: dg0 + R() * dgS, g: g0 + R() * gS,
-          });
-        }
-      });
+    const spawnParticles = (w, isType, caretRatio, cov) => {
+      const load = isType ? cov.effectiveLoad : cov.burstLoad, norm = clamp01((load - MIN_SNOW_LOAD) / (1 - MIN_SNOW_LOAD)), activeXs = cov.activeXs;
+      let mistCount, dustCount, flakeCount;
+      if (isType) {
+        if (load < 0.3) { mistCount = 2 + Math.round(norm * 5); dustCount = 3 + Math.round(norm * 8); flakeCount = 0; }
+        else if (load < 0.65) { const mid = (load - 0.3) / 0.35; mistCount = 4 + Math.round(mid * 4); dustCount = 6 + Math.round(mid * 6); flakeCount = 1 + (mid > 0.5 ? 1 : 0); }
+        else { const hi = Math.min(1, (load - 0.65) / 0.35); mistCount = 7 + Math.round(hi * 5); dustCount = 10 + Math.round(hi * 6); flakeCount = 2 + Math.round(hi * 2); }
+      } else {
+        mistCount = Math.max(6, Math.round(6 + norm * 24)); dustCount = Math.max(10, Math.round(10 + norm * 34)); flakeCount = load >= 0.3 ? Math.round(3 + norm * 7) : 0;
+      }
+      const spreadScale = 0.72 + norm * 0.55, sizeScale = 0.8 + norm * 0.55, mistBaseAlpha = 0.055 + norm * 0.115;
+      const emitLayer = (count, kind, make) => { for (let i = 0; i < count; i++) pushParticle({ x: pickSnowX(w, isType, caretRatio, activeXs), kind, age: 0, phase: R() * 6.283, ...make() }); };
+      emitLayer(mistCount, 0, () => ({ y: RIDGE_Y + (R() - 0.5) * 4, vx: (R() - 0.5) * 34 * spreadScale, vy: -6 + R() * 20, r: (10 + R() * 10) * sizeScale, alpha: mistBaseAlpha * (0.78 + R() * 0.42), life: 0.52 + R() * 0.28, sway: 6 + R() * 8, freq: 2.8 + R() * 2.2, drag: 1.9 + R() * 0.7, g: 18 + R() * 24 }));
+      emitLayer(dustCount, 1, () => ({ y: RIDGE_Y + (R() - 0.5) * 4, vx: (R() - 0.5) * 58 * spreadScale, vy: -8 + R() * 26, r: 0.6 + R() * 0.8, alpha: 0.32 + norm * 0.34 + R() * 0.18, life: 0.46 + R() * 0.32, sway: 8 + R() * 10, freq: 4.2 + R() * 3.3, drag: 2.2 + R() * 1.2, g: 35 + R() * 40 }));
+      emitLayer(flakeCount, 2, () => ({ y: RIDGE_Y + (R() - 0.5) * 3, vx: (R() - 0.5) * 42 * spreadScale, vy: -12 + R() * 28, r: 1.4 + R() * 0.7, alpha: 0.45 + norm * 0.32 + R() * 0.12, life: 0.52 + R() * 0.3, sway: 10 + R() * 10, freq: 4.0 + R() * 2.6, drag: 1.6 + R() * 0.7, g: 55 + R() * 40 }));
     };
 
     const stepShed = (ts) => {
@@ -624,7 +632,7 @@
       prevTs = ts;
       if (fn(ctx.setTransform)) ctx.setTransform(cvDpr, 0, 0, cvDpr, 0, 0);
       ctx.clearRect(0, 0, cvWidth, LOGIC_H);
-      const isLight = hAttr('data-ag-cs-theme') === 'light';
+      const isLight = h?.getAttribute?.('data-ag-cs-theme') === 'light';
       ensureSprites(isLight);
       const canDrawImg = fn(ctx.drawImage) && mistSprite && dustSprite;
       let writeIdx = 0;
@@ -655,20 +663,20 @@
       sR = rF(stepShed);
     };
 
-    const sizeCv = (c, c2, w, dpr) => {
-      c.width = Math.round(w * dpr); c.height = Math.round(LOGIC_H * dpr);
-      if (!fn(c2.setTransform) && dpr !== 1) c2.scale?.(dpr, dpr);
-    };
     const ensureCanvas = (sh, w) => {
-      const nextDpr = getDpr();
+      const nextDpr = Math.min(Math.max(Number(W.devicePixelRatio) || 1, 1), 2);
       if (cv && ctx && activeShell === sh && cv.isConnected !== false) {
-        if (cvWidth !== w || cvDpr !== nextDpr) { cvWidth = w; cvDpr = nextDpr; sizeCv(cv, ctx, w, nextDpr); }
+        if (cvWidth !== w || cvDpr !== nextDpr) {
+          cvWidth = w; cvDpr = nextDpr; cv.width = Math.round(w * nextDpr); cv.height = Math.round(LOGIC_H * nextDpr);
+          if (!fn(ctx.setTransform) && nextDpr !== 1) ctx.scale?.(nextDpr, nextDpr);
+        }
         return true;
       }
       if (cv) { cv.remove?.(); cv = ctx = null; }
       const c = D.createElement('canvas'), c2 = c?.getContext?.('2d');
       if (!c2) return false;
-      c.className = 'ag-cs-snow-shed-cv'; sizeCv(c, c2, w, nextDpr);
+      c.className = 'ag-cs-snow-shed-cv'; c.width = Math.round(w * nextDpr); c.height = Math.round(LOGIC_H * nextDpr);
+      if (!fn(c2.setTransform) && nextDpr !== 1) c2.scale?.(nextDpr, nextDpr);
       sh.appendChild(c); cv = c; ctx = c2; activeShell = sh; cvWidth = w; cvDpr = nextDpr;
       return true;
     };
@@ -689,15 +697,14 @@
       let el = null;
       for (const e of sn.keys()) {
         if (!isOverlayVisible(e)) continue;
-        if (!sc || sc === e || nodeContains(e.parentElement, sc)) { el = e; break; }
+        if (!sc || nodeContains(e.parentElement, sc)) { el = e; break; }
       }
       const sh = el?.parentElement;
       if (!el || !sh) return false;
 
       // Sample real host snow accumulation (< 0.05ms, only on trigger; 0 snow => strict 0 FX / 0 DOM / 0 rAF)
       const cov = measureSnowCoverage(el, opts?.caretRatio, customSampler);
-      const minLoad = !isType && Number.isFinite(opts?.minLoad) ? clamp01(opts.minLoad) : 0;
-      const load = Math.max(isType ? cov.effectiveLoad : cov.burstLoad, minLoad);
+      const load = isType ? cov.effectiveLoad : cov.burstLoad;
       lastSnowLoad = load;
       if (load < MIN_SNOW_LOAD) return false;
 
@@ -706,9 +713,9 @@
 
       markInteraction();
       if (isType) lastTypeAt = now;
-      else { lastBurstAt = shedClearAt = now; }
+      else lastBurstAt = now;
 
-      spawnParticles(w, isType, opts?.caretRatio, cov, load);
+      spawnParticles(w, isType, opts?.caretRatio, cov);
       if (!sR) {
         prevTs = 0;
         sR = rF(stepShed);
@@ -722,7 +729,7 @@
       if (dead) return;
       lastStreamCheckAt = -1e9;
       syncCanvases();
-      if (susp()) clr(); else wakeHeldRafs();
+      if (susp()) clr(); else if (oR) sl.forEach((s, k) => { if (s.h) scheduleAlignedRaf(k, s); });
     };
 
     const bus = getDomBus();
@@ -755,7 +762,7 @@
         try { domBusUnsub?.(); } catch {}
         domBusUnsub = null;
         sn.forEach((r, e) => unwrap(e, r));
-        cvMap.forEach((rec, cEl) => unwrapHostCanvas(cEl, rec));
+        [...cvMap.entries()].forEach(([cEl, rec]) => unwrapHostCanvas(cEl, rec));
         guard(0); mistSprite = dustSprite = null;
       },
     };

@@ -863,6 +863,34 @@
     }
   }
 
+  function toLocalFileUri(rawPath) {
+    const p = String(rawPath || '').replace(/\\/g, '/').trim();
+    if (!p) return '';
+    if (/^file:\/\//i.test(p)) return p;
+    const withSlash = /^[A-Za-z]:\//.test(p) ? `/${p}` : (p.startsWith('/') ? p : `/${p}`);
+    return encodeURI(`file://${withSlash}`).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  }
+
+  async function revealPathInFileManager(localPath, kind = '') {
+    const clean = String(localPath || '').trim();
+    if (!clean) return false;
+    const isDirEntry = kind === 'workspace' || (kind === 'skill' && !/\.[A-Za-z0-9]{1,8}$/.test(clean));
+    if (!isDirEntry) {
+      const revealFn = typeof window !== 'undefined' ? window.electronNative?.revealInFilePicker : null;
+      if (typeof revealFn === 'function') {
+        const fileUri = toLocalFileUri(clean);
+        if (fileUri) {
+          try {
+            await revealFn(fileUri);
+            return true;
+          } catch {}
+        }
+      }
+    }
+    const res = await callRpc('overview-reveal-path', { path: clean });
+    return Boolean(res && res.ok);
+  }
+
   function openItemContextMenu(doc, ev, tgt) {
     if (destroyed || !doc || !doc.body || !tgt) return;
     closeContextMenu();
@@ -908,7 +936,7 @@
     if (localPath) {
       hasFileGroup = true;
       const revealLbl = zh ? (isMac ? '\u5728\u8bbf\u8fbe\u4e2d\u663e\u793a' : '\u5728\u6587\u4ef6\u5939\u4e2d\u663e\u793a') : (isMac ? 'Reveal in Finder' : 'Reveal in Folder');
-      addItem(revealLbl, () => callRpc('overview-reveal-path', { path: localPath }));
+      addItem(revealLbl, () => revealPathInFileManager(localPath, kind));
       if (kind !== 'workspace') {
         const openLbl = zh ? '\u4f7f\u7528\u7cfb\u7edf\u9ed8\u8ba4\u7a0b\u5e8f\u6253\u5f00' : 'Open in Default App';
         addItem(openLbl, () => callRpc('overview-open-path', { path: localPath }));
@@ -1279,15 +1307,24 @@
       }
       wsCard.appendChild(r1);
 
+      const wsDisplayPath = (git.dir || lastWsDir || '').replace(/\\/g, '/');
       const repoName = git.name || (lastWsDir ? lastWsDir.split(/[\\/]/).pop() : 'Antigravity');
       const r2 = mk(doc, 'div', 'ag-ov-row');
+      if (wsDisplayPath) {
+        r2.setAttribute('data-ag-ov-ctx', '1');
+        r2.setAttribute('data-ag-ov-kind', 'workspace');
+        r2.setAttribute('data-ag-ov-name', repoName);
+        r2.setAttribute('data-ag-ov-label', repoName);
+        r2.setAttribute('data-ag-ov-scope', 'project');
+        r2.setAttribute('data-ag-ov-meta', '\u9879\u76ee \u00b7 \u672c\u5730\u5de5\u4f5c\u533a');
+        r2.setAttribute('data-ag-ov-path', wsDisplayPath);
+      }
       const r2Lead = mk(doc, 'span', 'ag-ov-row-lead');
       r2Lead.appendChild(makeRowIconSvg(doc, 'folder'));
       r2Lead.appendChild(mk(doc, 'span', 'ag-ov-row-txt', repoName));
       r2.appendChild(r2Lead);
       wsCard.appendChild(r2);
 
-      const wsDisplayPath = (git.dir || lastWsDir || '').replace(/\\/g, '/');
       if (wsDisplayPath) {
         const wsPathEl = mk(doc, 'div', 'ag-ov-path', wsDisplayPath);
         wsPathEl.setAttribute('data-ag-ov-ctx', '1');
