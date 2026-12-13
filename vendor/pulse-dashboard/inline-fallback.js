@@ -53,6 +53,7 @@
   const SND_S = tids('input-send-button|send-button') + ',' + IB_S + ' button[type="submit"]';
   const SLO_S = '[id^="typeahead-item-"][role="option"],' + tid('slash-command-menu') + ' [role="option"],[role="listbox"] [role="option"]';
   const PT_S = tids('agy-context-ring-trigger|agy-speed-stats-trigger'), UM_S = '#ag-usage-monitor-capsule,#ag-context-meter,#ag-om-main-capsule-host,#ag-session-status-pill-host,#agy-capsule-host,[data-agy-capsule-main],#acm-cdp-composer-host,#acm-cdp-topbar-host,[data-agy-telemetry-bar],[data-agy-quota-badge]', CMP_RE = /^\/compact(?:\s|$)/i;
+  const HOST_IND_GUARD_ID = 'ag-prism-telemetry-ext-guard', HOST_IND_STORE_KEY = 'contextUsageIndicatorEnabled', HOST_IND_CSS = tid('context-usage-indicator') + '{display:none!important}';
   const MET_ATTR = AG + 'telemetry-metrics', SC_ATTR = AG + 'telemetry-speed-card', ORD_ATTR = AG + 'telemetry-card-order';
 
   const HOST_ATTRS = Object.freeze({
@@ -161,7 +162,70 @@
     const isValidSnap = (c, s, p) => gSC()?.isValidSnap?.(c, s, p) ?? !!(s && isObj(s) && (!s.speed?.[CK] || s.speed[CK] === c) && (!p || !isLE(s) || isLE(p)));
 
     let md = 'auto', qm = 'compact', mStr = '', scOn = !1, ordStr = '';
-    const off = () => md === 'off';
+    let hostStSvc = null, stUnsub = null, lastStProbeAt = 0;
+    const ensureHostStSvc = () => {
+      if (hostStSvc) return hostStSvc;
+      const sh = (W && (W.__agPrismWbHostRefs ||= {})) || globalRoot?.__agPrismWbHostRefs || null;
+      if (sh?.storageService && isFn(sh.storageService.get)) {
+        hostStSvc = sh.storageService;
+      } else if (D && now() - lastStProbeAt > 1200) {
+        cTry(() => {
+          const rt = D.getElementById?.('root') || D.body?.firstElementChild;
+          const fk = rt && Object.keys(rt).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
+          const st0 = fk ? (rt[fk]?.current || rt[fk]?.stateNode?.current || rt[fk]) : null;
+          if (st0) {
+            lastStProbeAt = now();
+            const vis = new Set(), q = [st0];
+            for (let i = 0; i < q.length && i < 2500 && !hostStSvc; i++) {
+              const nd = q[i];
+              if (!nd || typeof nd !== 'object' || vis.has(nd)) continue;
+              vis.add(nd);
+              const p = nd.memoizedProps, sv = p?.core?.storageService || p?.value?.core?.storageService;
+              if (sv && isFn(sv.get)) { hostStSvc = sv; if (sh) sh.storageService = sv; break; }
+              if (nd.child) q.push(nd.child);
+              if (nd.sibling) q.push(nd.sibling);
+            }
+          }
+        });
+      }
+      if (hostStSvc && !stUnsub && isFn(hostStSvc.onDidChange)) {
+        cTry(() => {
+          const sub = hostStSvc.onDidChange((ev) => {
+            if (!ev || !ev.key || ev.key === HOST_IND_STORE_KEY) onHostIndSwitchChange();
+          });
+          stUnsub = isFn(sub) ? sub : isFn(sub?.dispose) ? () => sub.dispose() : null;
+        });
+      }
+      return hostStSvc;
+    };
+    const isHostIndSwitchOff = () => {
+      const sv = ensureHostStSvc();
+      if (!sv) return !1;
+      let v;
+      cTry(() => { v = sv.get(HOST_IND_STORE_KEY); });
+      return v === 'false' || v === !1;
+    };
+    const off = () => md === 'off' || (md === 'auto' && isHostIndSwitchOff());
+    const syncHostIndGuard = (forceRemove = !1) => {
+      if (!D) return;
+      const shouldHide = !forceRemove && !off() && !yld && hasSkin(W);
+      const ex = isFn(D.getElementById) ? D.getElementById(HOST_IND_GUARD_ID) : null;
+      if (!shouldHide) {
+        if (ex) cTry(() => ex.remove());
+        return;
+      }
+      if (!ex) {
+        cTry(() => {
+          const st = D.createElement('style');
+          st.id = HOST_IND_GUARD_ID;
+          sA(st, 'data-ag-owned', '1');
+          st.textContent = HOST_IND_CSS;
+          (D.head || DE() || D.body)?.appendChild?.(st);
+        });
+      } else if (ex.textContent !== HOST_IND_CSS) {
+        ex.textContent = HOST_IND_CSS;
+      }
+    };
     let wTm = null, rTm = null, pTm = null, swTm = null, bTm = null, bIdx = 0, bGen = 0, bBase = null, bCid = null, cOff = null, pCmAt = 0, wBsy = !1, pxM = !1;
     let hHost = !1, yld = !1, lSg = '', dAt = 0, lHlAt = 0, dOff = null, pOff = null, wrOff = null, lS = null, mApi = null, mRes = null, sObs = null, hTm = null;
     let eLng = '', aH = null, wBl = !1, pSp = !1, bOff = null, bObs = null, eGH = !1;
@@ -736,7 +800,7 @@
       for (const it of lvI()) if (stepBarCid(it, mm, uSt, fR, null) || (fR && uSt.uC)) { sw = !0; tC = it.cid; }
       if (sw) sSR(tC); return sw;
     };
-    const yldSet = (v, u) => { yld = v; if (u || IS.size) uFb(!0); };
+    const yldSet = (v, u) => { yld = v; syncHostIndGuard(); if (u || IS.size) uFb(!0); };
     const clrH = (f, u) => { yldSet(!1, u); setExt(md === 'on', f); };
     const doYield = (u = !0) => { yldSet(!0, u); eTO(); };
     const handleExtMode = (unmountTiered = !0) => {
@@ -751,7 +815,8 @@
       if (!W || !D || off()) return;
       lHrSync();
       const rH = () => {
-        hTm = null; lHlAt = now(); if (off() || !D || !W) return;
+        hTm = null; lHlAt = now(); if (!D || !W) return;
+        if (off()) { yld = !1; uFb(); setExt(!1); syncHostIndGuard(!0); return; }
         if (!isConv(D, W)) return clrH(!1, 0);
         if (handleExtMode(!1)) return;
         if (IS.size) { const r = recB(), sw = chkSw(); if (r.added.length && !sw) refresh(); else if (IS.size) eTO(); }
@@ -834,11 +899,12 @@
       syncD();
       if (!W || !D || (typeof D.attachShadow === 'undefined' && !isFn(D.createElement))) return !1;
       if (badHost()) return !1;
-      if (off() || !hasSkin(W)) { if (!hasSkin(W)) uFb(); return !1; }
+      if (off() || !hasSkin(W)) { syncHostIndGuard(!0); if (!hasSkin(W) || off()) uFb(); return !1; }
       if (!isConv(D, W)) { clrH(!1, 1); eSO(); return !1; }
       if (md === 'on') setExt(!0, !0);
-      else if (hEx(null, !0)) { yld = !0; uFb(!0); eSO(); return !1; }
+      else if (hEx(null, !0)) { yld = !0; syncHostIndGuard(); uFb(!0); eSO(); return !1; }
       const r = recB();
+      syncHostIndGuard();
       eSO();
       if (!r.mounted) return !1;
       eHs(); eTO(); eBl();
@@ -858,36 +924,49 @@
     };
     const setActiveBar = (t) => { if (!t) { aH = null; return null; } const h = IH.has(t) ? t : gBV(t); if (!h || !iC(h)) return null; const it = IH.get(h); aH = h; emit({ event: 'focus', host: h, [CK]: it?.cid, data: ownSnap(it) }); return h; };
     const getSnapshotForBar = (x) => (!x ? (actIn()?.snap || lS) : isStr(x) ? (SC.get(x) || (lS && isValidSnap(x, lS, null) && lS.speed?.[CK] === x ? lS : null)) : fSn(IH.get(x) || IH.get(gBV(x))));
-    const getState = () => { const n = lvI().length, m = n > 0 && hasSkin(W), bl = iBl(), hx = hEx(); if (m && bl && pTm !== null) { pSp = !0; cPl(); } return { mode: md, quotaMode: qm, telemetryMetrics: mStr, telemetrySpeedCard: scOn, telemetryCardOrder: ordStr, mountedFallback: m, mountedCount: n, waitingForExternal: wTm !== null, yieldedToExternal: !!(md === 'auto' && (yld || hx)), hasExternal: hx, pollSuspended: !!(m && (pSp || bl)), pollIntervalMs: m && pTm !== null ? gPM() : 0 }; };
-    const wTD = () => {wTm=null;if(md!=='auto')return;if(!isConv(D,W))return clrH(!1,1);if(hEx()){doYield();eHs();return;}mFb();};
+    const getState = () => { const n = lvI().length, m = n > 0 && hasSkin(W), bl = iBl(), hx = hEx(), hSwOff = isHostIndSwitchOff(); if (m && bl && pTm !== null) { pSp = !0; cPl(); } return { mode: md, quotaMode: qm, telemetryMetrics: mStr, telemetrySpeedCard: scOn, telemetryCardOrder: ordStr, hostIndicatorEnabled: !hSwOff, mountedFallback: m, mountedCount: n, waitingForExternal: wTm !== null, yieldedToExternal: !!(md === 'auto' && (yld || hx)), hasExternal: hx, pollSuspended: !!(m && (pSp || bl)), pollIntervalMs: m && pTm !== null ? gPM() : 0 }; };
+    const wTD = () => {wTm=null;if(md!=='auto')return;if(off()){yld=!1;uFb();syncHostIndGuard(!0);return;}if(!isConv(D,W))return clrH(!1,1);if(hEx()){doYield();eHs();return;}mFb();};
+    const applyModeState = (fbDelay, immediate = !1) => {
+      if (off()) {yld=!1;uFb();setExt(!1);syncHostIndGuard(!0);}
+      else {
+        eBr();eSO();syncHostIndGuard();
+        if (!isConv(D,W)) {clrH(!1,1);eHs();}
+        else if (md==='on') {yld=!1;cWt();if(hasSkin(W)){setExt(!0,!0);syncHostIndGuard();eHs();mFb();}else{uFb();setExt(!1);syncHostIndGuard(!0);}}
+        else {
+          setExt(!1);
+          if (hEx()) {doYield();eHs();if(dAt>0&&rTm===null)rTm=later(()=>{rTm=null;if(!off()&&!hEx())mFb();},GM+60);}
+          else {
+            syncHostIndGuard();
+            if (IS.size) recB();
+            if (!IS.size) {
+              if (findExtBars(D).some(b=>b&&gA(b,FA)!=='1'&&iC(b)&&!usableExtBar(D,b))){cWt();mFb();}
+              else if (wTm===null) { if (immediate) mFb(); else wTm=later(wTD,isNum(fbDelay)&&fbDelay>=0?fbDelay:WM); }
+            }
+          }
+        }
+      }
+    };
+    function onHostIndSwitchChange() {
+      syncD();
+      if (md !== 'auto' || !D || !W) return;
+      applyModeState(0, !0);
+    }
     const sync = (cfg) => {
       syncD();
       if (cfg&&isStr(cfg.language)&&cfg.language) eLng=cfg.language.trim().toLowerCase()==='auto'?'':normLang(cfg.language,W);
       const pQm=qm,pMs=mStr,pOr=ordStr;syncDocCfg(cfg);
       const raw=cfg?.telemetryModule;md=raw==='on'||raw==='off'?raw:'auto';
+      ensureHostStSvc();
       if (IS.size&&!off()) rePaintAll(ordStr!==pOr,!0);
       if ((qm!==pQm||mStr!==pMs)&&!off()&&(IS.size||ET.size)) reT();
-      if (off()) {yld=!1;uFb();setExt(!1);}
-      else {
-        eBr();eSO();
-        if (!isConv(D,W)) {clrH(!1,1);eHs();}
-        else if (md==='on') {yld=!1;cWt();if(hasSkin(W)){setExt(!0,!0);eHs();mFb();}else{uFb();setExt(!1);}}
-        else {
-          setExt(!1);
-          if (hEx()) {doYield();eHs();if(dAt>0&&rTm===null)rTm=later(()=>{rTm=null;if(!off()&&!hEx())mFb();},GM+60);}
-          else {
-            if (IS.size) recB();
-            if (!IS.size) {
-              if (findExtBars(D).some(b=>b&&gA(b,FA)!=='1'&&iC(b)&&!usableExtBar(D,b))){cWt();mFb();}
-              else if (wTm===null) wTm=later(wTD,isNum(cfg?.__fallbackDelayMs)&&cfg.__fallbackDelayMs>=0?cfg.__fallbackDelayMs:WM);
-            }
-          }
-        }
-      }
+      const fbDelay = isNum(cfg?.__fallbackDelayMs)&&cfg.__fallbackDelayMs>=0?cfg.__fallbackDelayMs:void 0;
+      applyModeState(fbDelay);
       return getState();
     };
     const destroy = () => {
-      uFb();setExt(!1);SC.clear();LT.clear();IF.clear();LM.clear();
+      if (stUnsub) stUnsub = cTry(stUnsub);
+      hostStSvc = null; lastStProbeAt = 0;
+      uFb();setExt(!1);syncHostIndGuard(!0);SC.clear();LT.clear();IF.clear();LM.clear();
       if(W){W.__agPrismMetricsLast?.clear?.();if(mApi&&W.__agPrismMetricsBridge===mApi)delete W.__agPrismMetricsBridge;if(mRes&&W.__agPrismMetricsResolve===mRes)delete W.__agPrismMetricsResolve;}
       yld=!1;lSg='';dAt=0;lS=null;nav.lHr=nav.lUC='';qBox.q=null;pxM=!1;cPN();nav.nEp=0;
     };

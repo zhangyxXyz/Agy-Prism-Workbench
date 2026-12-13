@@ -1964,4 +1964,130 @@ test('Zero-regression 6-point performance optimizations: 4-quadrant stream-css s
   assert.match(ovSrc, /function syncStyleHibernation\(doc/, 'wb-overview must hibernate stylesheet when closed');
   assert.match(streamClientSrc, /convPassDirty/, 'wb-stream must skip conversation DOM scans when non-conversation nodes mutate');
   assert.match(rimSrc, /gh\('data-ag-wb-style'\) === 'craft'/, 'prism-rim-canvas must suspend hidden rim canvases in Craft mode');
+  assert.match(
+    craftDark,
+    /\[data-ag-cs-prism-mirror="1"\]:not\(\.agy-overlay\):not\(\[data-testid="permissions-menu"\]\)/,
+    'Craft prism-mirror::before reset must exclude .agy-overlay so menu frosted background ::before is never hidden'
+  );
+});
+
+test('Official v2.39 context-usage-indicator takeover & storageService contextUsageIndicatorEnabled live toggle linkage', () => {
+  const capsuleSkin = require(path.join(ROOT, 'vendor/pulse-dashboard/capsule-skin.js'));
+  const speedCard = require(path.join(ROOT, 'vendor/pulse-dashboard/telemetry-speed-card.js'));
+  const inlineFallback = require(path.join(ROOT, 'vendor/pulse-dashboard/inline-fallback.js'));
+  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/zh-CN.json'), 'utf8'));
+
+  assert.equal(zhDict.exact['Context and quota indicator'], '上下文与配额指示器');
+  assert.equal(zhDict.exact['Instructions and tools'], '指令与工具');
+
+  const { doc } = createSettingsMiniDom();
+  const convView = doc.createElement('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  convView.setAttribute('data-cascade-id', '11111111-2222-3333-4444-555555555555');
+  const inputBox = doc.createElement('div');
+  inputBox.setAttribute('data-testid', 'agent-input-box');
+  const footer = doc.createElement('div');
+  footer.className = 'agy-composer-footer flex items-center';
+  footer.setAttribute('data-testid', 'composer-footer');
+  footer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 32, right: 640, bottom: 32 });
+  footer.closest = (sel) => {
+    const s = String(sel || '');
+    if (s.includes('agy-home')) return null;
+    if (s.includes('agent-input-box')) return inputBox;
+    if (s.includes('conversation-view') || s.includes('data-cascade-id')) return convView;
+    return null;
+  };
+  const origQsa = doc.querySelectorAll.bind(doc);
+  doc.querySelectorAll = (sel) => {
+    const s = String(sel || '');
+    if (s.includes('home-greeting') || s.includes('agy-context-ring-trigger') || s.includes('ag-usage-monitor-capsule') || s.includes('ag-pulse-status-bar')) return [];
+    if (s.includes('composer-footer')) return [footer];
+    if (s.includes('conversation-view')) return [convView];
+    return origQsa(sel);
+  };
+  doc.querySelector = (sel) => doc.querySelectorAll(sel)[0] || null;
+  const modelBtn = doc.createElement('button');
+  modelBtn.setAttribute('data-testid', 'model-selector-trigger');
+  const hostIndBtn = doc.createElement('button');
+  hostIndBtn.setAttribute('data-testid', 'context-usage-indicator');
+  const sendBtn = doc.createElement('button');
+  sendBtn.setAttribute('data-testid', 'send-button');
+  footer.appendChild(modelBtn);
+  footer.appendChild(hostIndBtn);
+  footer.appendChild(sendBtn);
+  inputBox.appendChild(footer);
+  convView.appendChild(inputBox);
+  doc.body.appendChild(convView);
+
+  let hostSwitchVal = 'true';
+  const changeListeners = new Set();
+  const storageService = {
+    get(k) { return k === 'contextUsageIndicatorEnabled' ? hostSwitchVal : undefined; },
+    onDidChange(fn) {
+      changeListeners.add(fn);
+      return () => changeListeners.delete(fn);
+    },
+  };
+
+  const fakeSkin = {
+    TIER_CSS: '/*tier*/',
+    createFallbackDom(d) {
+      const host = d.createElement('div');
+      const sr = d.createElement('div');
+      sr.appendChild(d.createElement('span'));
+      return { host, sr, fC: null, wC: null, sC: null, tC: null, cC: null, xC: null, xD: null, sD: null };
+    },
+    paintFallbackDom() { return { s5: false, sW: false }; },
+    syncHostSkin() {},
+    fitCardPopup() {},
+    clearCardFit() {},
+    hookHistory() { return null; },
+  };
+
+  const fakeWin = {
+    document: doc,
+    location: { pathname: '/c/11111111-2222-3333-4444-555555555555' },
+    __agPrismCapsuleSkin: fakeSkin,
+    __agCsTelemetrySpeedCard: speedCard,
+    __agPrismWbHostRefs: { storageService },
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame(cb) { cb(16); return 1; },
+    cancelAnimationFrame() {},
+  };
+
+  const ctl = inlineFallback.createTelemetryController({ window: fakeWin, document: doc });
+
+  // 1) auto mode + official switch ON -> hides native context-usage-indicator and mounts Prism Pulse after boot delay
+  ctl.sync({ telemetryModule: 'auto', __fallbackDelayMs: 0 });
+  const guardEl = doc.getElementById('ag-prism-telemetry-ext-guard');
+  assert.ok(guardEl, 'Guard style must hide duplicate official context-usage-indicator when Pulse is active');
+  assert.match(guardEl.textContent, /\[data-testid="context-usage-indicator"\]\{display:none!important\}/);
+
+  // 2) Flipping official switch OFF in auto mode -> immediately unmounts Prism Pulse & removes guard style
+  hostSwitchVal = 'false';
+  for (const fn of changeListeners) fn({ key: 'contextUsageIndicatorEnabled' });
+  assert.equal(ctl.getState().hostIndicatorEnabled, false);
+  assert.equal(ctl.getState().mountedCount, 0);
+  assert.equal(doc.getElementById('ag-prism-telemetry-ext-guard'), null);
+
+  // 3) Flipping official switch back ON in auto mode -> immediately mounts Prism Pulse (0ms) & restores guard style
+  hostSwitchVal = 'true';
+  for (const fn of changeListeners) fn({ key: 'contextUsageIndicatorEnabled' });
+  assert.equal(ctl.getState().hostIndicatorEnabled, true);
+  assert.equal(ctl.getState().mountedCount, 1);
+  assert.ok(doc.getElementById('ag-prism-telemetry-ext-guard'));
+
+  // 4) telemetryModule: "on" overrides official switch OFF; telemetryModule: "off" yields cleanly back to official indicator
+  hostSwitchVal = 'false';
+  ctl.sync({ telemetryModule: 'on' });
+  assert.equal(ctl.getState().mountedCount, 1, 'telemetryModule="on" must stay mounted even if official switch is off');
+  assert.ok(doc.getElementById('ag-prism-telemetry-ext-guard'));
+
+  ctl.sync({ telemetryModule: 'off' });
+  assert.equal(ctl.getState().mountedCount, 0);
+  assert.equal(doc.getElementById('ag-prism-telemetry-ext-guard'), null, 'telemetryModule="off" must restore native indicator visibility');
+
+  ctl.destroy();
+  assert.equal(changeListeners.size, 0, 'destroy() must unsubscribe storageService.onDidChange');
 });
