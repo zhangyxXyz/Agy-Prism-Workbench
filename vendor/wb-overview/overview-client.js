@@ -186,7 +186,7 @@
   }
 
   function ensureStyle(doc) {
-    if (!doc || !doc.head) return;
+    if (!doc || !doc.head) return null;
     let st = doc.getElementById(STYLE_ID);
     if (!st) {
       st = doc.createElement('style');
@@ -197,6 +197,24 @@
     } else if (st.textContent !== CSS_TEXT) {
       st.textContent = CSS_TEXT;
     }
+    return st;
+  }
+
+  function syncStyleHibernation(doc, forceAwake = false) {
+    if (!doc) return;
+    const st = ensureStyle(doc);
+    if (!st) return;
+    let awake = Boolean(forceAwake || ctxMenuEl || doc.getElementById?.(MODAL_ID));
+    if (!awake) {
+      const panel = doc.querySelector?.('[data-testid="overview-panel"]');
+      if (panel) {
+        const toggle = doc.querySelector?.('button[data-testid="toggle-overview-panel"]');
+        const pressedFalse = toggle && toggle.getAttribute?.('aria-pressed') === 'false';
+        awake = !pressedFalse || panel.offsetWidth === undefined || panel.offsetWidth > 0;
+      }
+    }
+    const wantDisabled = !awake;
+    if (Boolean(st.disabled) !== wantDisabled) st.disabled = wantDisabled;
   }
 
   function receiveRpcResponse(res) {
@@ -231,6 +249,9 @@
 
   function resolveActiveWorkspaceDir() {
     try {
+      const shared = (G.__agPrismWbHostRefs = G.__agPrismWbHostRefs || {});
+      if (!cachedReduxStore && shared.store) cachedReduxStore = shared.store;
+      if (!cachedLsClient && shared.lsMcpClient) cachedLsClient = shared.lsMcpClient;
       let store = cachedReduxStore;
       let ls = cachedLsClient;
       const now = Date.now();
@@ -261,8 +282,8 @@
           if (node.sibling && depth < 24) walk(node.sibling, depth + 1);
         };
         if (fk) walk(rootEl[fk], 0);
-        if (store) cachedReduxStore = store;
-        if (ls) cachedLsClient = ls;
+        if (store) { cachedReduxStore = store; shared.store = store; }
+        if (ls) { cachedLsClient = ls; shared.lsMcpClient = ls; }
       }
       if (store) {
         const st = store.getState();
@@ -616,6 +637,7 @@
   }
 
   function openAgentsEditor(doc, scope) {
+    syncStyleHibernation(doc, true);
     try { doc.getElementById(MODAL_ID)?.remove(); } catch {}
     const overlay = mk(doc, 'div');
     overlay.id = MODAL_ID;
@@ -1137,7 +1159,11 @@
     const doc = getDoc();
     if (!doc) return;
     const panel = doc.querySelector('[data-testid="overview-panel"]');
-    if (!panel) return;
+    if (!panel) {
+      syncStyleHibernation(doc, false);
+      return;
+    }
+    syncStyleHibernation(doc, true);
     isMutating = true;
     try {
       const staleHost = doc.getElementById(HOST_ID);
@@ -1561,12 +1587,14 @@
     }
     if (t.closest?.('button[data-testid="toggle-overview-panel"]')) {
       const doc = getDoc();
+      syncStyleHibernation(doc, true);
       ensureHostMountObserver(doc);
       mcpRetryCount = 0;
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => {
           if (destroyed) return;
           renderCards();
+          syncStyleHibernation(doc, false);
           if (isOverviewVisible(doc)) refreshHostCapabilities(true);
         });
       }
@@ -1586,6 +1614,7 @@
     ensureStyle(doc);
     ensureHostMountObserver(doc);
     renderCards();
+    syncStyleHibernation(doc, false);
     if (isOverviewVisible(doc)) requestSnapshot(false);
     if (!visBound) {
       doc.addEventListener('visibilitychange', onVisibilityChange);

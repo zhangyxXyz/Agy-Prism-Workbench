@@ -1918,3 +1918,50 @@ test('Ch103 wbProjects drag-and-drop sorting: direct sidebar project reorder, Pr
   wsApi.destroy();
   assert.equal(winListeners.get('pointermove')?.size || 0, 0, 'destroy() must clean up window pointer listeners');
 });
+
+test('Zero-regression 6-point performance optimizations: 4-quadrant stream-css slicing, on-demand pointermove, Redux structural sig, shared host refs, overview CSS hibernation & Craft prism-rim suspension', () => {
+  // 1) 4-quadrant active stream-css slicing cuts >35% inactive rules and hot-swaps on mode/theme changes
+  const fullLen = streamCss.STREAM_CSS.length;
+  const craftDark = streamCss.getActiveStreamCss('craft', 'dark');
+  const craftLight = streamCss.getActiveStreamCss('craft', 'light');
+  const cyberDark = streamCss.getActiveStreamCss('cyber', 'dark');
+  const cyberLight = streamCss.getActiveStreamCss('cyber', 'light');
+
+  assert.ok(craftDark.length < fullLen * 0.7, `craft:dark slice (${craftDark.length} B) must drop >30% vs full STREAM_CSS (${fullLen} B)`);
+  assert.ok(craftDark.includes('data-ag-wb-style="craft"'), 'craft:dark slice must include Craft rules');
+  assert.ok(!craftDark.includes('--p2-spot-rgb:40,100,180'), 'craft:dark slice must omit Craft Light palette block');
+  assert.ok(craftLight.includes('--p2-spot-rgb:40,100,180'), 'craft:light slice must include Craft Light palette block');
+  assert.ok(cyberDark.includes('animation-name:ag-cs-orbit-spin'), 'cyber:dark slice must include Cyber orbit spinner');
+  assert.ok(!craftDark.includes('animation-name:ag-cs-orbit-spin'), 'craft:dark slice must omit Cyber orbit spinner');
+  assert.ok(cyberLight.length < fullLen * 0.65, 'cyber:light slice must also drop >35% dead rules');
+
+  const { doc } = createSettingsMiniDom();
+  doc.documentElement.setAttribute('data-ag-wb-style', 'craft');
+  doc.documentElement.setAttribute('data-ag-cs-theme', 'dark');
+  const stEl = streamCss.ensureStyle(doc, { workbenchStyleMode: 'craft' });
+  assert.equal(stEl.getAttribute('data-ag-slice'), 'craft:dark');
+  assert.equal(stEl.textContent, craftDark);
+
+  doc.documentElement.setAttribute('data-ag-cs-theme', 'light');
+  streamCss.ensureStyle(doc, { workbenchStyleMode: 'craft' });
+  assert.equal(stEl.getAttribute('data-ag-slice'), 'craft:light');
+  assert.equal(stEl.textContent, craftLight);
+
+  // 2) Source & runtime guards across wb-workspace, wb-chat, wb-overview, wb-sidebar-footer, wb-stream, prism-rim-canvas
+  const wsSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-workspace/workbench-client.js'), 'utf8');
+  const chatSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-chat/chat-client.js'), 'utf8');
+  const ovSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-overview/overview-client.js'), 'utf8');
+  const footerSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-sidebar-footer/footer-client.js'), 'utf8');
+  const streamClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-stream/stream-client.js'), 'utf8');
+  const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
+
+  assert.match(wsSrc, /function bindProjDragMoveListeners\(on\)/, 'wb-workspace must attach window pointermove only while dragging');
+  assert.match(chatSrc, /function computeStoreStructuralSig\(st, nextCid\)/, 'wb-chat must filter streaming Redux ticks via structural signature');
+  assert.match(chatSrc, /__agPrismWbHostRefs/, 'wb-chat must share discovered host refs');
+  assert.match(wsSrc, /__agPrismWbHostRefs/, 'wb-workspace must reuse shared host refs');
+  assert.match(ovSrc, /__agPrismWbHostRefs/, 'wb-overview must reuse shared host refs');
+  assert.match(footerSrc, /__agPrismWbHostRefs/, 'wb-sidebar-footer must reuse shared host refs');
+  assert.match(ovSrc, /function syncStyleHibernation\(doc/, 'wb-overview must hibernate stylesheet when closed');
+  assert.match(streamClientSrc, /convPassDirty/, 'wb-stream must skip conversation DOM scans when non-conversation nodes mutate');
+  assert.match(rimSrc, /gh\('data-ag-wb-style'\) === 'craft'/, 'prism-rim-canvas must suspend hidden rim canvases in Craft mode');
+});

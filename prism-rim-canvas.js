@@ -97,7 +97,7 @@
       return p === 'warm' || p === 'claude' || (!dark && p === 'obsidian' && gh(CS + 'light-preset') === 'alabaster') ? 'warm' : 'default';
     };
     const rimOff = () => {
-      if (mRed?.()) return true;
+      if (mRed?.() || gh('data-ag-wb-style') === 'craft') return true;
       const m = gh(CS + 'motion') || '', p = gh(CS + 'perf-mode') || '';
       return m === 'off' || m === 'subtle' || p === 'performance' || p === 'eco';
     };
@@ -173,7 +173,7 @@
     };
 
     const ensureCv = (h) => {
-      if (!h || !canCv(h)) return null;
+      if (!h || !isRimOn() || !canCv(h)) return null;
       let cv = null;
       for (let c = h.firstElementChild; c; c = c.nextElementSibling) if (c.classList?.contains(CV_C)) { cv = c; break; }
       if (!cv) {

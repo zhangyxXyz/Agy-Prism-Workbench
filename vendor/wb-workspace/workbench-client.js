@@ -379,6 +379,9 @@
   }
 
   function ensureHostRefs(doc) {
+    const shared = (G.__agPrismWbHostRefs = G.__agPrismWbHostRefs || {});
+    if (!cachedReduxStore && shared.store) cachedReduxStore = shared.store;
+    if (!cachedStorageService && shared.storageService) cachedStorageService = shared.storageService;
     if (cachedReduxStore && cachedStorageService) {
       return { store: cachedReduxStore, storageService: cachedStorageService };
     }
@@ -408,6 +411,8 @@
           if (node.sibling) queue.push(node.sibling);
         }
       }
+      if (cachedReduxStore) shared.store = cachedReduxStore;
+      if (cachedStorageService) shared.storageService = cachedStorageService;
     } catch {}
     return { store: cachedReduxStore, storageService: cachedStorageService };
   }
@@ -766,7 +771,27 @@
     projDropLineEl = null;
   }
 
+  let projMoveBound = false;
+  function bindProjDragMoveListeners(on) {
+    if (projMoveBound === Boolean(on)) return;
+    const doc = getDoc();
+    const evtHost = (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') ? window : doc;
+    if (!evtHost) return;
+    if (on) {
+      evtHost.addEventListener('pointermove', onProjPointerMove, false);
+      evtHost.addEventListener('pointerup', onProjPointerUp, false);
+      evtHost.addEventListener('pointercancel', cancelProjDrag, false);
+      projMoveBound = true;
+    } else {
+      evtHost.removeEventListener?.('pointermove', onProjPointerMove, false);
+      evtHost.removeEventListener?.('pointerup', onProjPointerUp, false);
+      evtHost.removeEventListener?.('pointercancel', cancelProjDrag, false);
+      projMoveBound = false;
+    }
+  }
+
   function cancelProjDrag() {
+    bindProjDragMoveListeners(false);
     clearProjDragVisuals();
     projDrag = null;
   }
@@ -896,6 +921,7 @@
       active: false,
       drop: null,
     };
+    bindProjDragMoveListeners(true);
   }
 
   function onProjPointerMove(ev) {
@@ -943,9 +969,13 @@
   }
 
   function onProjPointerUp() {
-    if (!projDrag) return;
+    if (!projDrag) {
+      bindProjDragMoveListeners(false);
+      return;
+    }
     const d = projDrag;
     const drop = d.drop;
+    bindProjDragMoveListeners(false);
     clearProjDragVisuals();
     projDrag = null;
     if (!d.active) return;
@@ -1582,10 +1612,6 @@
       doc.addEventListener('dragover', onDragOver, true);
       doc.addEventListener('dragleave', onDragLeave, true);
       doc.addEventListener('drop', onDrop, true);
-      const evtHost = (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') ? window : doc;
-      evtHost.addEventListener('pointermove', onProjPointerMove, false);
-      evtHost.addEventListener('pointerup', onProjPointerUp, false);
-      evtHost.addEventListener('pointercancel', cancelProjDrag, false);
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('blur', cancelProjDrag, false);
         window.addEventListener('resize', onWindowResize);
@@ -1628,10 +1654,7 @@
         doc.removeEventListener('dragover', onDragOver, true);
         doc.removeEventListener('dragleave', onDragLeave, true);
         doc.removeEventListener('drop', onDrop, true);
-        const evtHost = (typeof window !== 'undefined' && window && typeof window.removeEventListener === 'function') ? window : doc;
-        evtHost.removeEventListener('pointermove', onProjPointerMove, false);
-        evtHost.removeEventListener('pointerup', onProjPointerUp, false);
-        evtHost.removeEventListener('pointercancel', cancelProjDrag, false);
+        bindProjDragMoveListeners(false);
         if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
           window.removeEventListener('blur', cancelProjDrag, false);
           window.removeEventListener('resize', onWindowResize);

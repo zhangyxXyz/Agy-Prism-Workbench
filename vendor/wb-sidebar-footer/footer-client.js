@@ -98,6 +98,7 @@
   let lastSpinActiveId = '';
   let lastSpinFocus = null;
   let lastSpinCounts = null;
+  let folderDomDirty = true;
 
   const isOn = (cfg, key, def = true) => (!cfg || cfg[key] === undefined ? def : cfg[key] !== 'off' && cfg[key] !== false);
   const getDoc = () => (typeof document !== 'undefined' ? document : null);
@@ -250,14 +251,18 @@
   }
 
   function extractUserProfile(doc) {
+    const shared = (G.__agPrismWbHostRefs = G.__agPrismWbHostRefs || {});
+    if (!cachedReduxStore && shared.store) cachedReduxStore = shared.store;
     const now = Date.now();
     const missing = !cachedProfile.name || !cachedProfile.email || !cachedProfile.avatarUrl || !cachedProfile.tier;
-    const exhausted = Boolean(cachedReduxStore && fiberScanCount >= 4);
+    const hasIdentity = Boolean(cachedProfile.email || cachedProfile.name);
+    const exhausted = Boolean(cachedReduxStore && (fiberScanCount >= 4 || (hasIdentity && fiberScanCount >= 1)));
     const cooldown = cachedReduxStore ? 30000 : 4000;
     if (missing && !exhausted && now - lastFiberScanAt > cooldown) {
       lastFiberScanAt = now;
       fiberScanCount += 1;
       cachedProfile = scanFiberUserProfile(doc);
+      if (cachedReduxStore && !shared.store) shared.store = cachedReduxStore;
     }
 
     let { name, email, avatarUrl, tier } = cachedProfile;
@@ -747,7 +752,10 @@
 
   function onVisibilityChange() {
     const doc = getDoc();
-    if (!destroyed && doc && !doc.hidden) scheduleSync();
+    if (!destroyed && doc && !doc.hidden) {
+      folderDomDirty = true;
+      scheduleSync();
+    }
   }
 
   function isChatOnlyMuts(muts) {
@@ -766,15 +774,20 @@
     return true;
   }
 
-  function runSync() {
+  function runSync(fromPoll = false) {
     syncTimer = null;
     if (destroyed || !activeCfg || isMutating) return;
     const doc = getDoc();
     if (!doc || doc.hidden) return;
+    const shared = G.__agPrismWbHostRefs;
+    if (!cachedReduxStore && shared?.store) cachedReduxStore = shared.store;
     isMutating = true;
     try {
       syncSidebarFooter(doc);
-      syncCollapsedFolderBadges(doc);
+      if (!fromPoll || folderDomDirty) {
+        folderDomDirty = false;
+        syncCollapsedFolderBadges(doc);
+      }
       syncInactiveModeTabSpinner(doc);
     } finally {
       isMutating = false;
@@ -783,7 +796,7 @@
 
   function scheduleSync() {
     if (destroyed || isMutating || syncTimer) return;
-    syncTimer = setTimeout(runSync, 350);
+    syncTimer = setTimeout(() => runSync(false), 350);
   }
 
   function sync(cfg) {
@@ -803,7 +816,10 @@
       docListenersBound = true;
     }
     const onMut = (muts) => {
-      if (!isMutating && !doc.hidden && !isChatOnlyMuts(muts)) scheduleSync();
+      if (!isMutating && !doc.hidden && !isChatOnlyMuts(muts)) {
+        folderDomDirty = true;
+        scheduleSync();
+      }
     };
     const bus = G.__agDomBus || G.__agPrismDomBus;
     if (!busUnsub && !mo && bus && typeof bus.subscribe === 'function') {
@@ -814,11 +830,12 @@
     }
     if (!timerId) {
       timerId = setInterval(() => {
-        if (!doc.hidden && doc.documentElement?.getAttribute?.('data-ag-cs-win-blur') !== '1') runSync();
+        if (!doc.hidden && doc.documentElement?.getAttribute?.('data-ag-cs-win-blur') !== '1') runSync(true);
       }, 5000);
     }
     lastFooterSig = '';
-    runSync();
+    folderDomDirty = true;
+    runSync(false);
     return true;
   }
 

@@ -316,15 +316,53 @@
   }
   let cachedStreamCss = '';
   let cachedStreamCssExpanded = false;
-  function getStreamCss() {
-    const ext = (typeof globalThis !== 'undefined' && globalThis.__agPrismCssMgr?.expandCss)
+  const cachedActiveSlices = Object.create(null);
+
+  function resolveCssExpander() {
+    return (typeof globalThis !== 'undefined' && globalThis.__agPrismCssMgr?.expandCss)
       || (typeof window !== 'undefined' && window.__agPrismCssMgr?.expandCss)
       || (typeof require === 'function' ? (() => { try { return require('../../src/compiler/css-flatten.cjs').expandTopLevelIsCss; } catch { return null; } })() : null);
+  }
+
+  function ruleMatchesActiveSlice(line, styleMode, theme) {
+    if (!line) return false;
+    const hasCraft = line.includes('data-ag-wb-style="craft"');
+    const hasCyber = line.includes('data-ag-wb-style="cyber"');
+    if (styleMode === 'craft' && hasCyber && !hasCraft) return false;
+    if (styleMode === 'cyber' && hasCraft && !hasCyber) return false;
+    const hasDark = line.includes(':not([data-ag-cs-theme="light"])');
+    const noNotLight = hasDark ? line.split(':not([data-ag-cs-theme="light"])').join('') : line;
+    const hasLight = noNotLight.includes('[data-ag-cs-theme="light"]');
+    if (theme !== 'light' && hasLight && !hasDark) return false;
+    if (theme === 'light' && hasDark && !hasLight) return false;
+    return true;
+  }
+
+  function getStreamCss() {
+    const ext = resolveCssExpander();
     const hasExt = typeof ext === 'function';
     if (cachedStreamCss && (cachedStreamCssExpanded || !hasExt)) return cachedStreamCss;
     cachedStreamCss = hasExt ? ext(STREAM_CSS) : STREAM_CSS;
     cachedStreamCssExpanded = hasExt;
     return cachedStreamCss;
+  }
+
+  function getActiveStreamCss(styleMode, theme) {
+    const mode = styleMode === 'cyber' ? 'cyber' : 'craft';
+    const th = theme === 'light' ? 'light' : 'dark';
+    const ext = resolveCssExpander();
+    const hasExt = typeof ext === 'function';
+    const key = `${mode}:${th}:${hasExt ? 1 : 0}`;
+    if (cachedActiveSlices[key]) return cachedActiveSlices[key];
+    const lines = STREAM_CSS.split('\n');
+    const activeLines = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (ruleMatchesActiveSlice(lines[i], mode, th)) activeLines.push(lines[i]);
+    }
+    const rawSlice = activeLines.join('\n');
+    const expanded = hasExt ? ext(rawSlice) : rawSlice;
+    cachedActiveSlices[key] = expanded;
+    return expanded;
   }
 
   function sanitizeFontStack(raw) {
@@ -387,17 +425,39 @@
     return expandSubjectIsCss(rules.join('\n'));
   }
 
+  function resolveDocTheme(doc, cfg) {
+    if (cfg && (cfg.theme === 'light' || cfg.theme === 'dark')) return cfg.theme;
+    const de = doc && doc.documentElement;
+    const attr = de && typeof de.getAttribute === 'function' ? de.getAttribute('data-ag-cs-theme') : '';
+    if (attr === 'light') return 'light';
+    if (de && de.classList && typeof de.classList.contains === 'function' && de.classList.contains('light') && !de.classList.contains('dark')) {
+      return 'light';
+    }
+    return 'dark';
+  }
+
+  function resolveDocStyleMode(doc, cfg) {
+    if (cfg && (cfg.workbenchStyleMode === 'cyber' || cfg.workbenchStyleMode === 'craft')) return cfg.workbenchStyleMode;
+    const attr = doc?.documentElement?.getAttribute?.('data-ag-wb-style');
+    return attr === 'cyber' ? 'cyber' : 'craft';
+  }
+
   function ensureStyle(doc, cfg) {
     if (!doc || !doc.head) return null;
-    const css = getStreamCss();
+    const mode = resolveDocStyleMode(doc, cfg);
+    const theme = resolveDocTheme(doc, cfg);
+    const sliceKey = `${mode}:${theme}`;
+    const css = getActiveStreamCss(mode, theme);
     let el = doc.getElementById(STYLE_ID);
     if (!el) {
       el = doc.createElement('style');
       el.id = STYLE_ID;
       el.setAttribute('data-ag-prism-owned', '1');
+      el.setAttribute('data-ag-slice', sliceKey);
       el.textContent = css;
       doc.head.appendChild(el);
-    } else if (el.textContent !== css) {
+    } else if (el.getAttribute?.('data-ag-slice') !== sliceKey || el.textContent !== css) {
+      el.setAttribute?.('data-ag-slice', sliceKey);
       el.textContent = css;
     }
     const fontCss = buildWorkbenchFontsCss(cfg);
@@ -431,5 +491,5 @@
     syncDockStyle(doc, '');
   }
 
-  return { STYLE_ID, FONT_STYLE_ID, PULSE_CRAFT_STYLE_ID, DOCK_STYLE_ID, STREAM_CSS: getStreamCss(), PULSE_CRAFT_SHADOW_CSS, sanitizeFontStack, buildWorkbenchFontsCss, ensureStyle, syncPulseCraftStyle, syncDockStyle, removeStyle };
+  return { STYLE_ID, FONT_STYLE_ID, PULSE_CRAFT_STYLE_ID, DOCK_STYLE_ID, STREAM_CSS: getStreamCss(), getActiveStreamCss, PULSE_CRAFT_SHADOW_CSS, sanitizeFontStack, buildWorkbenchFontsCss, ensureStyle, syncPulseCraftStyle, syncDockStyle, removeStyle };
 });

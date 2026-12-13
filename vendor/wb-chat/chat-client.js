@@ -542,6 +542,7 @@
   let lastStoreLastViewed = null;
   let lastStoreProjects = null;
   let lastStoreActiveCid = '';
+  let lastStoreStructSig = '';
 
   let modeDockEl = null;
   let modeDockRefs = null;
@@ -991,44 +992,103 @@
     }, 80);
   }
 
-  function discoverHostContexts() {
-    const doc = getDoc();
-    if (!doc) return false;
-    const rootEl = doc.getElementById('root') || (doc.body && doc.body.firstElementChild) || null;
-    if (!rootEl) return false;
-    const fk = Object.keys(rootEl).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
-    if (!fk) return false;
-
-    const q = [rootEl[fk]];
-    let head = 0;
-    let visited = 0;
-    while (head < q.length && visited < 8000) {
-      const cur = q[head++];
-      if (!cur || typeof cur !== 'object') continue;
-      visited++;
-      if (cur.tag === 10 && cur.memoizedProps && cur.memoizedProps.value) {
-        const v = cur.memoizedProps.value;
-        if (!hostStore && v.store && typeof v.store.getState === 'function' && typeof v.store.subscribe === 'function') {
-          hostStore = v.store;
-        }
-        if (!hostRouter && typeof v.navigate === 'function' && v.state && v.state.location) {
-          hostRouter = v;
-        }
-        if (!hostServices && v.core && v.core.projectManagementService) {
-          hostServices = v;
-        }
-        if (
-          !hostLsWrapper &&
-          typeof v.sendUserCascadeMessage === 'function' &&
-          typeof v.startCascade === 'function' &&
-          typeof v.deleteCascadeTrajectory === 'function'
-        ) {
-          hostLsWrapper = v;
+  function computeStoreStructuralSig(st, nextCid) {
+    const sums = st?.trajectorySummaries?.summaries;
+    const projs = st?.sidebarProjects?.projects;
+    const parts = [activeMode, nextCid || ''];
+    if (Array.isArray(projs)) {
+      for (let i = 0; i < projs.length; i++) {
+        const p = projs[i];
+        if (p) parts.push(`P:${p.id || ''}:${p.name || ''}`);
+      }
+    }
+    if (sums && typeof sums === 'object') {
+      const keys = Object.keys(sums);
+      for (let i = 0; i < keys.length; i++) {
+        const cid = keys[i];
+        const s = sums[cid];
+        if (!isTopLevelSummary(s)) continue;
+        const isStand = isStandaloneChatSummary(s);
+        const isArch = Boolean(s.archived || s.annotations?.archived);
+        if (activeMode === 'code') {
+          if (isStand) {
+            parts.push(`S:${cid}:${isArch ? 1 : 0}`);
+          } else if (isArch) {
+            const t = String(s.annotations?.title || s.summary || s.title || '');
+            const pin = s.annotations?.pinned ? 1 : 0;
+            const minBucket = Math.floor((parseTsMs(s.lastModifiedTime) || 0) / 60000);
+            parts.push(`A:${cid}:${pin}:${minBucket}:${t}`);
+          } else {
+            parts.push(`C:${cid}`);
+          }
+        } else if (isStand) {
+          const t = String(s.annotations?.title || s.summary || s.title || '');
+          const pin = s.annotations?.pinned ? 1 : 0;
+          const stKind = isArch ? 'idle' : computeStatus(s, cid, st);
+          const halfMin = Math.floor((parseTsMs(s.lastModifiedTime) || 0) / 30000);
+          parts.push(`M:${cid}:${isArch ? 1 : 0}:${pin}:${stKind}:${halfMin}:${t}`);
         }
       }
-      if (hostStore && hostRouter && hostServices && hostLsWrapper) break;
-      if (cur.child) q.push(cur.child);
-      if (cur.sibling) q.push(cur.sibling);
+    }
+    return parts.join('|');
+  }
+
+  function discoverHostContexts() {
+    const shared = (G.__agPrismWbHostRefs = G.__agPrismWbHostRefs || {});
+    if (!hostStore && shared.store) hostStore = shared.store;
+    if (!hostRouter && shared.router) hostRouter = shared.router;
+    if (!hostServices && shared.services) hostServices = shared.services;
+    if (!hostLsWrapper && shared.lsWrapper) hostLsWrapper = shared.lsWrapper;
+    const doc = getDoc();
+    if (!doc) return false;
+    if (!hostStore || !hostRouter || !hostServices || !hostLsWrapper) {
+      const rootEl = doc.getElementById('root') || (doc.body && doc.body.firstElementChild) || null;
+      const fk = rootEl ? Object.keys(rootEl).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$')) : '';
+      if (!fk) {
+        if (!hostStore || !hostRouter) return false;
+      } else {
+        const q = [rootEl[fk]];
+        let head = 0;
+        let visited = 0;
+        while (head < q.length && visited < 8000) {
+          const cur = q[head++];
+          if (!cur || typeof cur !== 'object') continue;
+          visited++;
+          if (cur.tag === 10 && cur.memoizedProps && cur.memoizedProps.value) {
+            const v = cur.memoizedProps.value;
+            if (!hostStore && v.store && typeof v.store.getState === 'function' && typeof v.store.subscribe === 'function') {
+              hostStore = v.store;
+            }
+            if (!hostRouter && typeof v.navigate === 'function' && v.state && v.state.location) {
+              hostRouter = v;
+            }
+            if (!hostServices && v.core && v.core.projectManagementService) {
+              hostServices = v;
+            }
+            if (
+              !hostLsWrapper &&
+              typeof v.sendUserCascadeMessage === 'function' &&
+              typeof v.startCascade === 'function' &&
+              typeof v.deleteCascadeTrajectory === 'function'
+            ) {
+              hostLsWrapper = v;
+            }
+          }
+          if (hostStore && hostRouter && hostServices && hostLsWrapper) break;
+          if (cur.child) q.push(cur.child);
+          if (cur.sibling) q.push(cur.sibling);
+        }
+      }
+      if (hostStore) shared.store = hostStore;
+      if (hostRouter) shared.router = hostRouter;
+      if (hostServices) {
+        shared.services = hostServices;
+        if (hostServices.core?.storageService) shared.storageService = hostServices.core.storageService;
+      }
+      if (hostLsWrapper) {
+        shared.lsWrapper = hostLsWrapper;
+        if (typeof hostLsWrapper.getMcpServerStates === 'function') shared.lsMcpClient = hostLsWrapper;
+      }
     }
 
     if (hostStore && !unsubStore) {
@@ -1038,6 +1098,7 @@
         lastStoreLastViewed = initSt?.conversation?.localLastViewedTimes || null;
         lastStoreProjects = initSt?.sidebarProjects?.projects || null;
         lastStoreActiveCid = getCurrentRouteCascadeId();
+        lastStoreStructSig = computeStoreStructuralSig(initSt, lastStoreActiveCid);
         unsubStore = hostStore.subscribe(() => {
           if (destroyed) return;
           try {
@@ -1058,6 +1119,9 @@
             lastStoreLastViewed = nextViews;
             lastStoreProjects = nextProjs;
             lastStoreActiveCid = nextCid;
+            const nextSig = computeStoreStructuralSig(st, nextCid);
+            if (nextSig === lastStoreStructSig) return;
+            lastStoreStructSig = nextSig;
           } catch {}
           scheduleRender();
         });
@@ -1425,6 +1489,7 @@
     const mode = nextMode === 'chat' ? 'chat' : 'code';
     if (mode === activeMode) return;
     activeMode = mode;
+    lastStoreStructSig = '';
     try { localStorage.setItem(STORAGE_MODE_KEY, mode); } catch {}
     const loc = getCurrentLocation();
     if (mode === 'chat') {
@@ -2304,10 +2369,12 @@
     if (destroyed || renderTimer) return;
     const doc = getDoc();
     if (doc && doc.hidden) return;
+    const bus = G.__agDomBus || G.__agPrismDomBus;
+    const delayMs = bus && typeof bus.isStreaming === 'function' && bus.isStreaming() ? 200 : 50;
     renderTimer = setTimeout(() => {
       renderTimer = null;
       if (!destroyed) renderAll();
-    }, 50);
+    }, delayMs);
   }
 
   function scheduleDiscovery() {

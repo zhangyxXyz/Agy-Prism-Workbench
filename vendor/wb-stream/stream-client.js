@@ -29,6 +29,7 @@
   let destroyed = false;
   let mo = null, busUnsub = null;
   let passTimer = null;
+  let passRaf = 0;
   let isMutating = false;
   let edgeLeft = null;
   let edgeRight = null;
@@ -54,6 +55,9 @@
   let lastOvPanelRef = null;
   let lastTogglePressed = '';
   let ovLayoutDirty = true;
+  let convPassDirty = true;
+  let edgePassDirty = true;
+  let themeSliceDirty = false;
   let fullInlinePass = true;
   let lastInlineConvCid = '';
   let ro = null;
@@ -90,6 +94,7 @@
     de.setAttribute('data-ag-wb-style', styleMode);
     G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, styleMode === 'craft');
     G.__agPrismWbStreamCss?.syncDockStyle?.(doc, styleMode);
+    try { ((typeof window !== 'undefined' && window.__agPrismRimSync) || G.__agPrismRimSync)?.(); } catch {}
     if (isOn(cfg, 'wbGridBg', false)) de.setAttribute('data-ag-cs-wb-grid', '1');
     else de.removeAttribute('data-ag-cs-wb-grid');
 
@@ -705,30 +710,51 @@
 
   function runPass() {
     passTimer = null;
+    passRaf = 0;
     if (destroyed || !activeCfg || isMutating) return;
     const doc = getDoc();
     if (!doc || doc.hidden) return;
     isMutating = true;
     try {
+      if (themeSliceDirty) {
+        themeSliceDirty = false;
+        G.__agPrismWbStreamCss?.ensureStyle?.(doc, activeCfg);
+      }
       if (pulseCraftDirty) {
         pulseCraftDirty = false;
         const sm = activeCfg?.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
         G.__agPrismWbStreamCss?.syncPulseCraftStyle?.(doc, sm === 'craft');
         G.__agPrismWbStreamCss?.syncDockStyle?.(doc, sm);
       }
-      updateOverviewAvoidance(doc, false);
-      syncStreamingBottomLock(doc);
-      ensureResizeEdges(doc);
-      syncStepUnfold(doc);
-      syncTurnEndFold(doc);
-      polishInlinePills(doc);
+      if (ovLayoutDirty || !lastOvTarget || (lastOvPanelRef && !lastOvPanelRef.isConnected)) {
+        updateOverviewAvoidance(doc, false);
+      }
+      if (edgePassDirty || (isOn(activeCfg, 'wbChatFreeResize', true) && (!edgeLeft || !edgeLeft.isConnected))) {
+        edgePassDirty = false;
+        ensureResizeEdges(doc);
+      }
+      if (convPassDirty) {
+        convPassDirty = false;
+        syncStreamingBottomLock(doc);
+        syncStepUnfold(doc);
+        syncTurnEndFold(doc);
+        polishInlinePills(doc);
+      }
     } finally {
       isMutating = false;
     }
   }
 
-  function schedulePass() {
-    if (destroyed || isMutating || passTimer) return;
+  function schedulePass(fromBus = false) {
+    if (destroyed || isMutating || passTimer || passRaf) return;
+    if (fromBus && busUnsub) {
+      if (typeof requestAnimationFrame === 'function') {
+        passRaf = requestAnimationFrame(runPass);
+      } else {
+        passTimer = setTimeout(runPass, 16);
+      }
+      return;
+    }
     passTimer = setTimeout(runPass, 180);
   }
 
@@ -741,9 +767,12 @@
     }
     const doc = getDoc();
     if (!doc) return false;
+    applyRootAttributes(doc, activeCfg);
     G.__agPrismWbStreamCss?.ensureStyle?.(doc, activeCfg);
     pulseCraftDirty = false;
-    applyRootAttributes(doc, activeCfg);
+    themeSliceDirty = false;
+    convPassDirty = true;
+    edgePassDirty = false;
     ensureResizeEdges(doc);
     ovLayoutDirty = true;
     updateOverviewAvoidance(doc, true);
@@ -770,28 +799,65 @@
     }
     const onMut = (muts) => {
       if (destroyed || isMutating) return;
+      let anyDirty = false;
+      const convSeen = new WeakMap();
       for (let i = 0; i < muts.length; i++) {
-        const t = muts[i].target;
+        const m = muts[i];
+        const rawT = m && m.target;
+        const t = rawT && rawT.nodeType === 1 ? rawT : rawT?.parentElement;
         if (!t || t.nodeType !== 1) continue;
+        if (t === doc.documentElement) {
+          if (!m.attributeName || m.attributeName === 'data-ag-cs-theme' || m.attributeName === 'data-ag-wb-style') {
+            G.__agPrismWbStreamCss?.ensureStyle?.(doc, activeCfg);
+            themeSliceDirty = false;
+          }
+          continue;
+        }
         const tid = t.getAttribute?.('data-testid') || '';
         if (t === doc.body || tid === 'overview-panel' || tid === 'overview-panel-host' || tid === 'overview-panel-host-gutter' || tid === 'toggle-overview-panel' || t.hasAttribute?.('data-main-content-body')) {
           if (tid === 'overview-panel' || tid === 'overview-panel-host' || tid === 'overview-panel-host-gutter' || tid === 'toggle-overview-panel') {
             scheduleOvSettle(doc);
           } else {
             ovLayoutDirty = true;
+            edgePassDirty = true;
           }
-          if (t === doc.body) pulseCraftDirty = true;
-          break;
+          if (t === doc.body) {
+            pulseCraftDirty = true;
+            convPassDirty = true;
+          }
+          anyDirty = true;
+          continue;
         }
         if (t.id === 'ag-prism-pulse-bar' || t.id === 'ag-pulse-status-bar' || t.id === 'ag-prism-overlay-portal' || tid === 'ag-prism-dock-host') {
           pulseCraftDirty = true;
+          anyDirty = true;
+          continue;
+        }
+        if (!convPassDirty) {
+          let inConv = convSeen.get(t);
+          if (inConv === undefined) {
+            inConv = Boolean(t.closest?.('[data-testid="conversation-view"], [data-markdown-root]'));
+            convSeen.set(t, inConv);
+          }
+          if (inConv) {
+            convPassDirty = true;
+            anyDirty = true;
+          }
+        } else {
+          anyDirty = true;
         }
       }
-      schedulePass();
+      if (anyDirty || ovLayoutDirty || convPassDirty || pulseCraftDirty || themeSliceDirty) {
+        schedulePass(true);
+      }
     };
     const bus = G.__agDomBus || G.__agPrismDomBus;
     if (!busUnsub && !mo && bus && typeof bus.subscribe === 'function') {
-      busUnsub = bus.subscribe(onMut, { priority: 'low', throttleMs: 180 });
+      busUnsub = bus.subscribe(onMut, {
+        priority: 'low',
+        throttleMs: 180,
+        observeOptions: { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ag-cs-theme', 'data-ag-wb-style', 'aria-pressed', 'aria-expanded'] },
+      });
     } else if (!busUnsub && !mo && typeof MutationObserver === 'function' && doc.body) {
       mo = new MutationObserver(onMut);
       mo.observe(doc.body, { childList: true, subtree: true });
@@ -806,6 +872,9 @@
     curOvExtra = -1;
     lastOvTarget = null;
     ovLayoutDirty = true;
+    convPassDirty = true;
+    edgePassDirty = true;
+    themeSliceDirty = false;
     fullInlinePass = true;
     lastInlineConvCid = '';
     cachedScroller = null;
@@ -830,6 +899,7 @@
       resizeBound = false;
     }
     if (passTimer) { clearTimeout(passTimer); passTimer = null; }
+    if (passRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(passRaf); passRaf = 0; }
     if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     hideFileTip();
@@ -866,6 +936,7 @@
         de.removeAttribute('data-ag-cs-wb-grid');
         de.removeAttribute('data-ag-cs-wb-width');
         de.style.removeProperty('--ag-chat-col-w');
+        try { ((typeof window !== 'undefined' && window.__agPrismRimSync) || G.__agPrismRimSync)?.(); } catch {}
       }
     }
   }
