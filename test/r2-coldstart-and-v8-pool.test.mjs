@@ -282,10 +282,15 @@ test('R2 Task 2: Ch8 periodicPicker <4KB stub prewarms/intercepts, upgrades via 
 
 test('R2 Task 3: compile cache hook, sharded .bundle-cache/ + legacy cleanup, fast stat hit (<15ms), and 1-byte same-mtime tamper fallback', async () => {
   const bootSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'boot.mjs'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'main.mjs'), 'utf8');
   const guardSrc = fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'compile-cache-guard.mjs'), 'utf8');
   const sidecarJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'sidecar.json'), 'utf8'));
-  assert.deepEqual(sidecarJson.args, ['boot.mjs'], 'sidecar.json must launch boot.mjs');
+  assert.deepEqual(sidecarJson.args, ['../daemon/main.mjs'], 'sidecar.json must pass ../daemon/main.mjs so legacy Watchers also yield');
   assert.ok(bootSrc.includes('tryEnableEarlyDaemonCompileCache'), 'sidecars/daemon/boot.mjs must invoke early compile cache');
+  assert.ok(
+    mainSrc.indexOf('tryEnableEarlyDaemonCompileCache') < mainSrc.indexOf("import('./daemon-runtime.mjs')"),
+    'sidecars/daemon/main.mjs must enable early compile cache before dynamically importing ./daemon-runtime.mjs'
+  );
   assert.ok(guardSrc.includes('module.enableCompileCache'), 'compile-cache-guard.mjs must enable Node 24 compile cache');
   assert.ok(guardSrc.includes('compile-cache'), 'Compile cache must live under sidecar_data/obsidian-prism/compile-cache');
 
@@ -673,8 +678,8 @@ test('R2 Task 6: C#/Swift Watchers lazy-load fallback scripts, wait 1.5s when sp
   const csSrc = fs.readFileSync(path.join(ROOT, 'installer', 'watcher', 'Program.cs'), 'utf8');
   const swiftSrc = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Watcher', 'main.swift'), 'utf8');
 
-  assert.ok(csSrc.includes('bool fallbackScriptsLoaded = false;'), 'Program.cs must lazy-load fallback scripts');
-  assert.ok(csSrc.includes('ensureFallbackScriptsLoaded'), 'Program.cs must expose ensureFallbackScriptsLoaded helper');
+  assert.ok(csSrc.includes('public bool FallbackScriptsLoaded;'), 'Program.cs must lazy-load fallback scripts');
+  assert.ok(csSrc.includes('EnsureFallbackScriptsLoaded'), 'Program.cs must expose EnsureFallbackScriptsLoaded helper');
   assert.ok(csSrc.includes('exitEvent.Wait(150)'), 'Program.cs must provide 1.5s yield window when spawning native daemon');
   assert.ok(csSrc.includes('skipStandbyReload'), 'Program.cs FileSystemWatcher must skip reload while in standby');
 

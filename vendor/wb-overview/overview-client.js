@@ -1166,7 +1166,7 @@
     const hasDiff = detTxt.length > 0 && !/^(?:0|\+0-0|\+0|-0)$/.test(detTxt);
     const hasDiffVal = hasDiff ? '1' : '0';
     if (reviewBtn.getAttribute('data-ag-has-diff') !== hasDiffVal) reviewBtn.setAttribute('data-ag-has-diff', hasDiffVal);
-    const compactLvl = hasDiff ? (detTxt.length >= 11 ? '2' : detTxt.length >= 8 ? '1' : '') : '';
+    const compactLvl = hasDiff ? (detTxt.length >= 12 ? '2' : detTxt.length >= 8 ? '1' : '') : '';
     if (compactLvl) {
       if (reviewBtn.getAttribute('data-ag-diff-compact') !== compactLvl) reviewBtn.setAttribute('data-ag-diff-compact', compactLvl);
     } else if (reviewBtn.hasAttribute('data-ag-diff-compact')) {

@@ -4,14 +4,14 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import zlib from 'node:zlib';
-import { cleanProfileInput, maskApiKey, redactProfileSecrets } from '../../src/daemon/llm-profiles-ops.mjs';
+import { applyProviderCompatHeaders, cleanProfileInput, maskApiKey, redactProfileSecrets } from '../../src/daemon/llm-profiles-ops.mjs';
 import { assertNoSymlink } from '../../src/security/net-guard.mjs';
 import { redactProxySecrets } from '../../sidecars/daemon/proxy-fetch.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
-import { buildEnhancementSystemPrompt as buildPresetSystemPrompt } from './enhancer-presets.mjs';
+import { DEFAULT_PRESET_ID, normalizePresetId, buildEnhancementSystemPrompt as buildPresetSystemPrompt } from './enhancer-presets.mjs';
 
 export const PROMPT_ENHANCER_ACTIONS = new Set(['get-config', 'save-config', 'fetch-models', 'test-connection', 'enhance', 'cancel']);
-export const DEFAULT_PROMPT_ENHANCER_CONFIG = Object.freeze({ version: 1, profileId: '', model: '', includeRecentContext: true, recentContextCount: 3 });
+export const DEFAULT_PROMPT_ENHANCER_CONFIG = Object.freeze({ version: 1, profileId: '', model: '', includeRecentContext: true, recentContextCount: 3, defaultPreset: DEFAULT_PRESET_ID });
 export const MAX_PROMPT_CHARS = 10000;
 export const MAX_ENHANCED_CHARS = 16000;
 export const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -174,7 +174,7 @@ export function sanitizePromptEnhancerConfig(raw = {}) {
   const s = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const pid = cleanProfileInput(typeof s.profileId === 'string' ? s.profileId : typeof s.activeProfileId === 'string' ? s.activeProfileId : '').slice(0, 80);
   const c = s.recentContextCount === undefined || s.recentContextCount === null || s.recentContextCount === '' ? NaN : Number(s.recentContextCount);
-  return { version: 1, profileId: pid && !BAD_KEYS.has(pid) ? pid : '', model: typeof s.model === 'string' ? cleanProfileInput(s.model).slice(0, 140) : '', includeRecentContext: s.includeRecentContext === undefined ? true : Boolean(s.includeRecentContext), recentContextCount: Number.isFinite(c) ? Math.max(1, Math.min(10, Math.round(c))) : 3 };
+  return { version: 1, profileId: pid && !BAD_KEYS.has(pid) ? pid : '', model: typeof s.model === 'string' ? cleanProfileInput(s.model).slice(0, 140) : '', includeRecentContext: s.includeRecentContext === undefined ? true : Boolean(s.includeRecentContext), recentContextCount: Number.isFinite(c) ? Math.max(1, Math.min(10, Math.round(c))) : 3, defaultPreset: normalizePresetId(s.defaultPreset ?? s.preset, DEFAULT_PRESET_ID) };
 }
 
 export function extractAssistantResult(body, protocol = '') {
@@ -361,7 +361,7 @@ export function detectOutputIssue(original, enhanced, meta = {}) {
 }
 
 export function buildModelsReq(p) {
-  const b = normUrl(p.baseUrl), proto = inferProto(p.protocol, b), h = { Accept: 'application/json' };
+  const b = normUrl(p.baseUrl), proto = inferProto(p.protocol, b), h = applyProviderCompatHeaders({ Accept: 'application/json' }, b);
   if (proto === 'gemini') { if (p.apiKey) h['x-goog-api-key'] = p.apiKey; return { protocol: proto, headers: h, url: /\/models$/i.test(b) ? b : /\/v\d+(?:alpha|beta)?$/i.test(b) ? `${b}/models` : `${b}/v1beta/models` }; }
   if (proto === 'anthropic') { h['anthropic-version'] = '2023-06-01'; if (p.apiKey) h['x-api-key'] = p.apiKey; return { protocol: proto, headers: h, url: /\/models$/i.test(b) ? b : /\/v\d+(?:alpha|beta)?$/i.test(b) ? `${b}/models` : `${b}/v1/models` }; }
   if (p.apiKey) h.Authorization = `Bearer ${p.apiKey}`;
@@ -437,7 +437,7 @@ export function stripRejectedParams(body, baseUrl, model) {
 }
 
 export function buildChatReq({ baseUrl, apiKey = '', protocol = 'openai-compat', model, systemPrompt = '', messages = [], temperature = 0.3, topP, maxTokens = 2048, extraBody = null }) {
-  const b = normUrl(baseUrl), proto = inferProto(protocol, b), reason = isReasoningModel(model), h = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  const b = normUrl(baseUrl), proto = inferProto(protocol, b), reason = isReasoningModel(model), h = applyProviderCompatHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, b);
   const msgs = (Array.isArray(messages) ? messages : []).filter((m) => m && typeof m.content === 'string' && m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
   if (proto === 'anthropic') {
     h['anthropic-version'] = '2023-06-01'; if (apiKey) h['x-api-key'] = apiKey;

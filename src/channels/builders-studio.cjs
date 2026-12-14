@@ -371,7 +371,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker');
         document.documentElement?.removeAttribute?.('data-ag-pp-open');
         document.documentElement?.removeAttribute?.('data-ag-pp-holding');
-        document.querySelectorAll?.(includeStub ? '#ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap' : '#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap').forEach((n) => n.remove());
+        document.querySelectorAll?.(includeStub ? '#ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap' : '#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring').forEach((n) => n.remove());
         for (const k of '${PERIODIC_PICKER_ALL_GLOBALS_STR}'.split(',')) {
           try { delete window[k]; } catch {}
           try { delete globalThis[k]; } catch {}
@@ -505,7 +505,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     return ucSrc
       .replace(/\r?\n\s*const L8_T = `[\s\S]*?`\.split\('\\n'\)\.map\(\(s\) => s\.split\('\|'\)\);/, (m) => {
         const inner = m.slice(m.indexOf('`') + 1, m.lastIndexOf('`')).split('\n');
-        const kept = inner.map((line, i) => (i === 0 || i === 3 || i === 4 ? line : ''));
+        const kept = inner.map((line, i) => (i === 0 || i === 3 || i === 4 || i === 9 ? line : ''));
         return `\n  const L8_T = \`${kept.join('\n')}\`.split('\\n').map((s) => s.split('|'));`;
       })
       .replace(/\r?\n\s*const durSec = [^\n]+\r?\n\s*const tsSec = [^\n]+\r?\n\s*const Q_IDX = [^\n]+;/, '')

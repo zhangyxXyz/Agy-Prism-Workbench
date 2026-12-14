@@ -25,7 +25,7 @@ import {
 } from './omni-path-security.mjs';
 
 export { isBlockedUncPath, isSensitiveFilePath, detectPreviewKind, lookupMimeType, parseRawPathInput };
-function readPackageVersion(fallback = '1.1.0-beta.2') {
+function readPackageVersion(fallback = '1.1.0-beta.4') {
   try {
     const pkgPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));

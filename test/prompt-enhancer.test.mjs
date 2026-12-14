@@ -28,7 +28,9 @@ import {
   preservesProtectedTokens,
 } from '../vendor/prompt-enhancer/enhancer-service.mjs';
 import { createLlmProfilesService } from '../src/daemon/llm-profiles-service.mjs';
-import { inferProto } from '../vendor/prompt-enhancer/enhancer-helpers.mjs';
+import { applyProviderCompatHeaders } from '../src/daemon/llm-profiles-ops.mjs';
+import { buildChatReq, buildModelsReq, inferProto } from '../vendor/prompt-enhancer/enhancer-helpers.mjs';
+import { ThoughtTranslatorService } from '../vendor/thought-translator/translator-service.mjs';
 
 function createMockDom({ initialText = '', cascadeId = 'cid-alpha', language = 'en' } = {}) {
   const listeners = [];
@@ -1424,6 +1426,114 @@ test('Ch23 P1 DOM extraction: aBuf merges consecutive assistant bubbles, cross-v
   rt.destroy();
 });
 
+test('Ch23 Batch 1: defaultPreset persistence, client savePreset/get-config refresh, enhance fallback & Dock prefs RPC validation', async (t) => {
+  const http = await import('node:http');
+  const { createLlmProfilesService } = await import('../src/daemon/llm-profiles-service.mjs');
+  const { handleDockActions } = await import('../src/daemon/prism-dock-actions.mjs');
+  const { PromptEnhancerService } = await import('../vendor/prompt-enhancer/enhancer-service.mjs');
+
+  let capturedSystemPrompt = '';
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}');
+      capturedSystemPrompt = String(body?.messages?.find((m) => m.role === 'system')?.content || '');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: 'Inspect auth middleware and verify token check.' } }] }));
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise((r) => server.close(r)));
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pe-prefs-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const llm = createLlmProfilesService({ configDir: dir, legacyConfigDir: dir });
+  llm.saveProfile({
+    id: 'p-1', name: 'Local', protocol: 'openai-compat',
+    baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'sk-test-key-1234',
+    defaultModel: 'gpt-4o-mini', useProxy: false, enabled: true,
+  });
+  llm.saveBindings({ promptEnhancer: { enabled: true, profileId: 'p-1', modelOverride: '' } });
+
+  const svc = new PromptEnhancerService({ configDir: dir, llmProfilesService: llm });
+  t.after(() => svc.dispose());
+
+  const env = { baseDir: dir, configDir: dir, readConfig: () => ({}), markConfig: () => {}, refresh: async () => true, ctx: { promptEnhancerService: svc } };
+  const get1 = await handleDockActions('prompt-enhancer-prefs-get', {}, env);
+  assert.equal(get1.ok, true);
+  assert.equal(get1.defaultPreset, 'concise');
+  assert.equal(get1.includeRecentContext, true);
+  assert.equal(get1.recentContextCount, 3);
+
+  for (const bad of [
+    { defaultPreset: 'invalid' },
+    { defaultPreset: 123 },
+    { includeRecentContext: 'true' },
+    { recentContextCount: '3' },
+    { recentContextCount: NaN },
+  ]) {
+    const rej = await handleDockActions('prompt-enhancer-prefs-save', bad, env);
+    assert.equal(rej.ok, false);
+    assert.equal(rej.code, 'invalid_config');
+  }
+
+  const saved = await handleDockActions('prompt-enhancer-prefs-save', {
+    defaultPreset: 'debug',
+    includeRecentContext: false,
+    recentContextCount: 99,
+  }, env);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.defaultPreset, 'debug');
+  assert.equal(saved.includeRecentContext, false);
+  assert.equal(saved.recentContextCount, 5);
+  assert.equal(saved.config.defaultPreset, 'debug');
+
+  const enhRes = await svc.enhance({ prompt: 'fix auth token bug', stream: false });
+  assert.equal(enhRes.ok, true);
+  assert.equal(enhRes.preset, 'debug');
+  assert.match(capturedSystemPrompt, /Preset \(debug\)/);
+
+  const { win, doc } = createMockDom({ initialText: 'hello', language: 'en' });
+  const lsMap = new Map();
+  win.localStorage = { getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null), setItem: (k, v) => { lsMap.set(k, String(v)); } };
+  const calls = [];
+  win.__agPrismPromptEnhancerCall = (jsonStr) => {
+    const req = JSON.parse(jsonStr);
+    calls.push(req);
+    queueMicrotask(() => {
+      if (req.action === 'get-config') {
+        win.__agPrismPromptEnhancerResolve(req.id, {
+          ok: true,
+          enabled: true,
+          config: { lang: 'en', defaultPreset: 'elaborate', includeRecentContext: false, recentContextCount: 4 },
+        });
+      } else if (req.action === 'save-config') {
+        win.__agPrismPromptEnhancerResolve(req.id, { ok: true });
+      }
+    });
+  };
+  const rt = peClient.createRuntime({ win, doc, config: { enabled: true, lang: 'en', defaultPreset: 'architecture' } });
+  assert.equal(rt.getDebugState().pePreset, 'architecture');
+  assert.equal(win.localStorage.getItem('agPrism.promptEnhancer.preset.v1'), 'architecture');
+  await rt.refresh();
+  assert.equal(rt.getDebugState().pePreset, 'elaborate');
+  assert.equal(rt.getDebugState().includeRecentContext, false);
+  assert.equal(win.localStorage.getItem('agPrism.promptEnhancer.preset.v1'), 'elaborate');
+
+  const suiteHost = doc.querySelector('[data-testid="prism-prompt-enhancer-suite"]');
+  const mountRoot = suiteHost?.shadowRoot || suiteHost || doc;
+  const btn = mountRoot.querySelector('[data-testid="prism-prompt-enhancer-btn"]');
+  mountRoot.dispatchEvent({ type: 'contextmenu', target: btn, preventDefault() {}, stopPropagation() {} });
+  const debugOpt = [...mountRoot.querySelectorAll('button')].find((b) => b.getAttribute('data-pe-act') === 'preset' && b.getAttribute('data-pe-arg') === 'debug');
+  assert.ok(debugOpt, 'preset menu must render debug option');
+  mountRoot.dispatchEvent({ type: 'click', target: debugOpt, preventDefault() {}, stopPropagation() {} });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(rt.getDebugState().pePreset, 'debug');
+  assert.ok(calls.some((c) => c.action === 'save-config' && c.payload?.defaultPreset === 'debug'));
+  rt.destroy();
+});
+
 test('Wave 4-B: positionSuite batches all layout reads BEFORE any DOM/style writes (including when un-hiding)', () => {
   const { win, doc } = createMockDom({ language: 'en' });
   const suite = pePanel.createSuite({ doc, win, onAction() {} });
@@ -1493,4 +1603,61 @@ test('Wave 4-B: positionSuite batches all layout reads BEFORE any DOM/style writ
   assert.equal(suite.dockMode, 'top', 'Narrow right gap must dock to top');
   assert.equal(earLeft, '108px', 'Top tab must clear holiday-frost-dismiss-button accurately');
   suite.unmount();
+});
+
+test('opencode.ai endpoints automatically attach stable x-opencode-session header without leaking elsewhere', async () => {
+  const ocUrl = 'https://opencode.ai/zen/go/v1';
+  const chatReq1 = buildChatReq({ baseUrl: ocUrl, apiKey: 'oc_test', model: 'deepseek-v4.1-flash', messages: [{ role: 'user', content: 'hi' }] });
+  const chatReq2 = buildChatReq({ baseUrl: 'https://api.opencode.ai/zen/go/v1', apiKey: 'oc_test', model: 'deepseek-v4.1-flash', messages: [{ role: 'user', content: 'hi' }] });
+  const chatReqTrailingDot = buildChatReq({ baseUrl: 'https://OPENCODE.AI./zen/go/v1', apiKey: 'oc_test', model: 'deepseek-v4.1-flash', messages: [{ role: 'user', content: 'hi' }] });
+  const modelsReq = buildModelsReq({ baseUrl: ocUrl, apiKey: 'oc_test', protocol: 'openai-compat' });
+  assert.match(chatReq1.headers['x-opencode-session'] || '', /^ses_[0-9a-f]{26}$/);
+  assert.equal(chatReq1.headers['x-opencode-session'], chatReq2.headers['x-opencode-session']);
+  assert.equal(chatReq1.headers['x-opencode-session'], chatReqTrailingDot.headers['x-opencode-session']);
+  assert.equal(modelsReq.headers['x-opencode-session'], chatReq1.headers['x-opencode-session']);
+
+  // Existing x-opencode-session header (case-insensitive) must not be overwritten
+  const preserved = applyProviderCompatHeaders({ 'X-OpenCode-Session': 'ses_custom_keep' }, ocUrl);
+  assert.equal(preserved['X-OpenCode-Session'], 'ses_custom_keep');
+  assert.equal(preserved['x-opencode-session'], undefined);
+
+  for (const otherUrl of [
+    'https://api.openai.com/v1',
+    'https://evil-opencode.ai/v1',
+    'https://opencode.ai.evil.com/v1',
+    'https://opencode.ai@evil.com/v1',
+  ]) {
+    const otherReq = buildChatReq({ baseUrl: otherUrl, apiKey: 'sk_test', model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] });
+    assert.equal(otherReq.headers['x-opencode-session'], undefined, `Must not attach header for ${otherUrl}`);
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-opencode-hdr-'));
+  try {
+    const tt = new ThoughtTranslatorService({ configDir: tmpDir });
+    const ttChat = tt._buildChatRequest({ baseUrl: ocUrl, apiKey: 'oc_test', model: 'deepseek-v4.1-flash', messages: [{ role: 'user', content: 'hi' }] });
+    const ttModels = tt._buildModelsRequest(ocUrl, 'oc_test', 'openai-compat');
+    assert.equal(ttChat.headers['x-opencode-session'], chatReq1.headers['x-opencode-session']);
+    assert.equal(ttModels.headers['x-opencode-session'], chatReq1.headers['x-opencode-session']);
+    assert.equal(tt._buildChatRequest({ baseUrl: 'https://evil-opencode.ai/v1', apiKey: 'sk', model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] }).headers['x-opencode-session'], undefined);
+
+    let probedHeaders = null;
+    const svc = createLlmProfilesService({
+      configDir: tmpDir,
+      skipDnsLookup: true,
+      fetchImpl: async (_url, init) => {
+        probedHeaders = init?.headers || null;
+        return { ok: true, status: 200, text: async () => JSON.stringify({ data: [{ id: 'deepseek-v4.1-flash' }] }) };
+      },
+    });
+    const probeRes = await svc.testProfile({ baseUrl: ocUrl, apiKey: 'oc_test', protocol: 'openai-compat' }, { skipDnsLookup: true });
+    assert.equal(probeRes.ok, true);
+    assert.equal(probedHeaders?.['x-opencode-session'], chatReq1.headers['x-opencode-session']);
+
+    probedHeaders = null;
+    const otherProbeRes = await svc.testProfile({ baseUrl: 'https://evil-opencode.ai/v1', apiKey: 'sk', protocol: 'openai-compat' }, { skipDnsLookup: true });
+    assert.equal(otherProbeRes.ok, true);
+    assert.equal(probedHeaders?.['x-opencode-session'], undefined);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

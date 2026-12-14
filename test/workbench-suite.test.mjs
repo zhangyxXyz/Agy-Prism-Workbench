@@ -617,13 +617,25 @@ test('Chat storage roots RPC validates paths, persists atomically, resets to def
 
 test('Overview review shortcut hides empty diff detail badge so tile icon stays vertically centered', () => {
   const ovCss = require('../vendor/wb-overview/overview-css.js');
+  const ovClientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wb-overview', 'overview-client.js'), 'utf8');
   assert.match(
     ovCss.CSS_TEXT,
     /:not\(\[data-ag-has-diff="1"\]\) \[data-testid="overview-panel-row-review-detail"\],.*\[data-testid="overview-panel-row-review-detail"\]:empty\{display:none!important;\}/
   );
   assert.match(
     ovCss.CSS_TEXT,
-    /\[data-testid="overview-panel-row-review"\]\[data-ag-has-diff="1"\] \[data-testid="overview-panel-row-review-detail"\]\{/
+    /\[data-testid="overview-panel-row-review"\]\[data-ag-has-diff="1"\] \[data-testid="overview-panel-row-review-detail"\]\{[^}]*width:100%!important;[^}]*overflow:visible!important;text-overflow:clip!important;\}/,
+    'Review detail badge must use width:100% + overflow:visible so custom monospace glyph overhang (e.g. +14759) is never clipped'
+  );
+  assert.match(
+    ovCss.CSS_TEXT,
+    /\[data-ag-diff-compact="2"\] \[data-testid="overview-panel-row-review-diff-stats"\]\{flex-direction:column!important;align-items:center!important;/,
+    'Stacked mega-diff stats must center-align both rows with generous line-height'
+  );
+  assert.match(
+    ovClientSrc,
+    /detTxt\.length >= 12 \? '2' : detTxt\.length >= 8 \? '1' : ''/,
+    '11-char diffs like +14759-5293 must stay single-line compact=1 while >=12-char diffs stack cleanly as compact=2'
   );
   assert.equal(ovCss.formatServiceName('company-mcp_devops-prod-pipeline'), 'Devops prod pipeline');
   assert.equal(ovCss.formatServiceName('tapd-mcp-http'), 'Tapd mcp http');
