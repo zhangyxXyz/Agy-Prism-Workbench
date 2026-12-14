@@ -542,6 +542,16 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     cfgSig: (cfg) => (cfg?.sideStage === 'off' || cfg?.sideStage === false ? 'off' : `on:${cfg?.sideStageMiniPod === 'on' || cfg?.sideStageMiniPod === true ? 1 : 0}:${resolveChannelLocaleSig(cfg)}:${String(cfg?.motionLevel || 'ultra')}`),
   }),
   defineSpec({
+    id: 'nativeSkin', channelNumber: 29, order: 290, tier: 'runtime', topLevelPack: true,
+    label: 'Native Zone Theme Skin', configKeys: ['nativeSkin', 'palette', 'themeOverride', 'lightPreset', 'accentTone', 'cornerStyle'],
+    files: ['vendor/native-skin/native-skin-styles.js', 'vendor/native-skin/native-skin-client.js'],
+    mountGlobal: '__agPrismNativeSkin', respectSkippedByLiveCfg: true, tracksSkippedNonHost: true, budgetBytes: 48 * 1024,
+    probeLines: stdProbe('hasNativeSkin', 'nativeSkinCodeHash', '__agPrismNativeSkin', "!$g.getDebugState?.()?.destroyed && $g.getStatus?.()?.status !== 'destroyed'"),
+    fieldOverrides: { skippedField: 'nativeSkinSkipped', cdpShouldFn: 'shouldEnableNativeSkin', cdpBuildFn: 'buildNativeSkinChannel', cdpRemoveConst: 'NATIVE_SKIN_REMOVE_EXPRESSION' },
+    defaultShouldEnable: (cfg) => cfg?.nativeSkin !== 'off' && cfg?.nativeSkin !== false,
+    cfgSig: (cfg) => (cfg?.nativeSkin === 'off' || cfg?.nativeSkin === false ? 'off' : `on:${String(cfg?.palette || 'obsidian')}:${String(cfg?.themeOverride || 'auto')}:${String(cfg?.lightPreset || 'crystal')}:${String(cfg?.accentTone || 'follow')}:${String(cfg?.cornerStyle || 'balanced')}`),
+  }),
+  defineSpec({
     id: 'wbStream', cacheFormat: 'minCode', channelNumber: 100, order: 1000, tier: 'addon', topLevelPack: true,
     label: 'Workbench Text & Process Stream',
     configKeys: [],
@@ -606,19 +616,6 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     defaultShouldEnable: (cfg) => cfg?.wbChatMode === 'on' || cfg?.wbChatMode === true,
     cfgSig: (cfg) => (cfg?.wbChatMode === 'on' || cfg?.wbChatMode === true ? 'on' : 'off'),
   }),
-  // Deferred to post-beta M6 polish: Ch29 nativeSkin temporarily withdrawn from CHANNEL_STATIC_SPECS (source preserved in vendor/native-skin/* & builders-ch28-ch29.cjs)
-  /*
-  defineSpec({
-    id: 'nativeSkin', channelNumber: 29, order: 290, tier: 'runtime', topLevelPack: true,
-    label: 'Native Zone Theme Skin', configKeys: ['nativeSkin', 'palette', 'themeOverride', 'lightPreset', 'accentTone', 'cornerStyle'],
-    files: ['vendor/native-skin/native-skin-styles.js', 'vendor/native-skin/native-skin-client.js'],
-    mountGlobal: '__agPrismNativeSkin', respectSkippedByLiveCfg: true, tracksSkippedNonHost: true, budgetBytes: 48 * 1024,
-    probeLines: stdProbe('hasNativeSkin', 'nativeSkinCodeHash', '__agPrismNativeSkin', "!$g.getDebugState?.()?.destroyed && $g.getStatus?.()?.status !== 'destroyed'"),
-    fieldOverrides: { skippedField: 'nativeSkinSkipped', cdpShouldFn: 'shouldEnableNativeSkin', cdpBuildFn: 'buildNativeSkinChannel', cdpRemoveConst: 'NATIVE_SKIN_REMOVE_EXPRESSION' },
-    defaultShouldEnable: (cfg) => cfg?.nativeSkin !== 'off' && cfg?.nativeSkin !== false,
-    cfgSig: (cfg) => (cfg?.nativeSkin === 'off' || cfg?.nativeSkin === false ? 'off' : `on:${String(cfg?.palette || 'obsidian')}:${String(cfg?.themeOverride || 'auto')}:${String(cfg?.lightPreset || 'crystal')}`),
-  }),
-  */
 ]);
 
 // 从唯一真相源自动派生：磁盘缓存键清单、缓存格式映射、Runtime 下沉通道 ID 清单
