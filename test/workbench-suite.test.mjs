@@ -943,6 +943,7 @@ test('Ch35 wbChat: standalone Chat mode removes Beta pill, opens outside-of-proj
 
   const { doc } = createSettingsMiniDom();
   doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.createTextNode = (s) => { const n = doc.createElement('span'); n.textContent = String(s ?? ''); return n; };
   doc.addEventListener = () => {};
   doc.removeEventListener = () => {};
   const origCreate = doc.createElement.bind(doc);
@@ -1277,8 +1278,8 @@ test('Prism Dock integration: Craft/Cyber Shadow DOM skin and Workbench settings
   styleEl = sr.querySelector(`#${craftTheme.DOCK_STYLE_ID}`);
   assert.ok(styleEl.textContent.includes('--prism-blade:linear-gradient(180deg,#93C5FD'), 'Cyber spectral blade token must apply');
   assert.equal(/[^\x00-\x7f]/.test(styleEl.textContent), false, 'Dock Cyber CSS must remain pure ASCII');
-  assert.ok(craftTheme.CRAFT_LIGHT_CSS.includes('#ag-prism-periodic-picker-root:not(#_){--p2-float-bg:rgba(38,38,36,.97)!important;--p2-glass-bg:rgba(40,40,38,.88)!important;'), '2D periodic picker must adapt to Craft dark warm-graphite glass');
-  assert.ok(craftTheme.CRAFT_LIGHT_CSS.includes('#ag-prism-periodic-picker-root:not(#_){--p2-float-bg:rgba(245,243,238,.97)!important;--p2-glass-bg:rgba(245,243,238,.88)!important;'), '2D periodic picker must adapt to Craft light warm-stone glass');
+  assert.ok(craftTheme.CRAFT_LIGHT_CSS.includes('#ag-prism-periodic-picker-root:not(#_){--p2-float-bg:rgba(38,38,36,.985)!important;--p2-glass-bg:rgba(38,38,36,.96)!important;'), '2D periodic picker must adapt to Craft dark warm-graphite glass');
+  assert.ok(craftTheme.CRAFT_LIGHT_CSS.includes('#ag-prism-periodic-picker-root:not(#_){--p2-float-bg:rgba(245,243,238,.985)!important;--p2-glass-bg:rgba(245,243,238,.965)!important;'), '2D periodic picker must adapt to Craft light warm-stone glass');
 
   streamCss.removeStyle(doc);
   assert.equal(host.getAttribute('data-wb-style'), null, 'removeStyle must clear data-wb-style');
@@ -1674,6 +1675,7 @@ test('Ch103 wbProjects drag-and-drop sorting: direct sidebar project reorder, Pr
   let hitEl = null;
   doc.elementFromPoint = () => hitEl;
   doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.createTextNode = (s) => { const n = doc.createElement('span'); n.textContent = String(s ?? ''); return n; };
   const origCreate = doc.createElement.bind(doc);
   doc.createElement = (tag) => {
     const el = origCreate(tag);
@@ -1730,6 +1732,7 @@ test('Ch103 wbProjects drag-and-drop sorting: direct sidebar project reorder, Pr
 
   const nav = doc.createElement('nav');
   nav.setAttribute('role', 'navigation');
+  nav.getBoundingClientRect = () => ({ left: 0, top: 0, right: 260, bottom: 720, width: 260, height: 720 });
   const autoBtn = doc.createElement('button');
   autoBtn.setAttribute('data-testid', 'automations-button');
   nav.appendChild(autoBtn);
@@ -2096,6 +2099,7 @@ test('Ch32 wbOverview: right-click Reveal in Folder delegates file items to elec
   const ovCssMod = require('../vendor/wb-overview/overview-css.js');
   const { doc } = createSettingsMiniDom();
   doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.createTextNode = (s) => { const n = doc.createElement('span'); n.textContent = String(s ?? ''); return n; };
   doc.createTextNode = (txt) => {
     const sp = doc.createElement('span');
     sp.textContent = String(txt ?? '');
@@ -2279,5 +2283,303 @@ test('Ch32 wbOverview: right-click Reveal in Folder delegates file items to elec
     });
   } finally {
     sandbox.__agPrismWbOverview?.destroy?.();
+  }
+});
+
+test('installPlugin auto-populates standalone watcher static support files when watcher binary exists without touching existing configs or binaries', async (t) => {
+  const installer = require(path.join(ROOT, 'tools', 'install-plugin.cjs'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-wb-watcher-sync-'));
+  t.after(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} });
+
+  const pluginDir = path.join(tmp, 'plugins', 'obsidian-prism');
+  const watcherDir = path.join(tmp, 'local', 'obsidian-prism');
+  fs.mkdirSync(pluginDir, { recursive: true });
+  fs.mkdirSync(watcherDir, { recursive: true });
+
+  // 1) Without watcher binary -> strict no-op (writes 0 files)
+  const noBin = installer.syncStandaloneWatcherSupportFiles({
+    sourceDir: ROOT,
+    watcherDir,
+    platformOverride: 'win32',
+    pluginConfigPath: path.join(pluginDir, 'config.json'),
+  });
+  assert.equal(noBin.synced, false);
+  assert.equal(noBin.writtenFiles, 0);
+  assert.equal(fs.existsSync(path.join(watcherDir, 'manifest.json')), false);
+
+  // 2) With watcher binary present but missing manifest.json -> installPlugin auto-populates manifest, style.css, parts & copies plugin config.json once
+  const fakeExe = path.join(watcherDir, 'obsidian-prism-watcher.exe');
+  const fakeExeContent = Buffer.from('FAKE-WATCHER-BINARY');
+  fs.writeFileSync(fakeExe, fakeExeContent);
+  const pluginCfg = path.join(pluginDir, 'config.json');
+  fs.writeFileSync(pluginCfg, JSON.stringify({ palette: 'obsidian', workbenchStyleMode: 'craft' }, null, 2));
+
+  const res1 = await installer.installPlugin({
+    sourceDir: ROOT,
+    targetDir: pluginDir,
+    watcherDir,
+    platformOverride: 'win32',
+    startDaemon: false,
+    syncRegistry: false,
+    syncShortcuts: false,
+    createLauncher: false,
+    deferRelaunchPrompt: false,
+  });
+  assert.equal(res1.ok, true);
+  assert.equal(res1.watcherSupport.synced, true);
+  assert.ok(res1.watcherSupport.writtenFiles >= 20, 'Must populate manifest.json, style.css, runtime parts & channel files');
+  assert.equal(res1.watcherSupport.preservedConfig, false);
+  assert.equal(fs.existsSync(path.join(watcherDir, 'manifest.json')), true);
+  assert.equal(fs.existsSync(path.join(watcherDir, 'style.css')), true);
+  assert.equal(fs.existsSync(path.join(watcherDir, 'ui-runtime.js')), true);
+  assert.equal(fs.existsSync(path.join(watcherDir, 'config.json')), true);
+  const manifest = JSON.parse(fs.readFileSync(path.join(watcherDir, 'manifest.json'), 'utf8'));
+  assert.ok(Array.isArray(manifest.parts) && manifest.parts.length > 0 && manifest.version);
+  assert.deepEqual(fs.readFileSync(fakeExe), fakeExeContent, 'Must never overwrite existing watcher binary');
+
+  // 3) Re-running preserves existing watcher config.json verbatim
+  const customWatcherCfg = '{"palette":"warm","customFlag":true}\n';
+  fs.writeFileSync(path.join(watcherDir, 'config.json'), customWatcherCfg);
+  const res2 = installer.syncStandaloneWatcherSupportFiles({
+    sourceDir: ROOT,
+    watcherDir,
+    platformOverride: 'win32',
+    pluginConfigPath: pluginCfg,
+  });
+  assert.equal(res2.synced, true);
+  assert.equal(res2.preservedConfig, true);
+  assert.equal(fs.readFileSync(path.join(watcherDir, 'config.json'), 'utf8'), customWatcherCfg);
+});
+
+test('Ch101 wbSidebarFooter subscribes to host Redux modelQuotaApi for instant quota sync & 2D periodic picker prevents grid bleed-through', async () => {
+  const { createSettingsMiniDom } = await import('./helpers/mini-dom.mjs');
+  const footerSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wb-sidebar-footer', 'footer-client.js'), 'utf8');
+  const p2dStyle = require(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-2d-style.js'));
+
+  // 1) 2D periodic picker prevents background grid bleed-through: higher opacity frosted glass & neutralizes prism-reflect ::before mask/clip/opacity hijack
+  const css2d = p2dStyle.buildPicker2dCss();
+  assert.ok(css2d.includes('rgba(17,19,27,0.93)'), 'Obsidian 2D periodic picker glass must be >= 0.93 opacity');
+  assert.ok(css2d.includes('rgba(250,252,255,0.94)'), 'Crystal light 2D periodic picker glass must be >= 0.94 opacity');
+  assert.ok(css2d.includes('.ag-pp2d-shell::before{content:"";position:absolute;inset:0;z-index:-1;padding:0;opacity:1;clip-path:none;mask:none;-webkit-mask:none;'), '2D shell::before must neutralize prism-reflect mask/clip-path/opacity hijack');
+  assert.equal(/[^\x09\x0a\x0d\x20-\x7e]/.test(css2d), false, '2D periodic style CSS must remain 100% ASCII');
+  const sync2dSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-2d-sync.js'), 'utf8');
+  assert.ok(sync2dSrc.includes('.ag-pp2d-aux-btn[data-aux-vendor="claude"]{--p2-v-clr:#D97757;'), '2D aux rail must style Claude vendor brand accent');
+  assert.ok(sync2dSrc.includes('CLAUDE_OFFICIAL_PATH') && sync2dSrc.includes('mkGeminiColorSvg'), '2D aux rail must embed official Claude path and 4-color Gemini star');
+  assert.ok(sync2dSrc.includes('function mkVendorSvg(') && sync2dSrc.includes("btn.setAttribute('data-aux-vendor', vendor)"), '2D aux buttons must render vector vendor icons and data-aux-vendor attribute');
+  const view2dSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-2d-view.js'), 'utf8');
+  assert.ok(view2dSrc.includes("orchShort:'Orchestrator'"), '2D aux rail must label Orchestrator without #0 prefix');
+  assert.equal(view2dSrc.includes("auxCode(slot, fn) + ' · '"), false, '2D aux hero title & button must not prepend OP/SN abbreviations');
+
+  // 2) wbSidebarFooter direct Redux modelQuotaApi subscription & freshest-wins merge with telemetry snapshot
+  const { doc } = createSettingsMiniDom();
+  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.createTextNode = (s) => { const n = doc.createElement('span'); n.textContent = String(s ?? ''); return n; };
+  const origCreate = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = origCreate(tag);
+    el.replaceChildren = (...nodes) => {
+      el.children.length = 0;
+      for (const n of nodes) el.appendChild(n);
+    };
+    return el;
+  };
+  doc.addEventListener = () => {};
+  doc.removeEventListener = () => {};
+
+  const nav = doc.createElement('nav');
+  nav.setAttribute('role', 'navigation');
+  nav.getBoundingClientRect = () => ({ left: 0, top: 0, right: 260, bottom: 720, width: 260, height: 720 });
+  const hostBox = doc.createElement('div');
+  nav.appendChild(hostBox);
+  nav.lastElementChild = hostBox;
+  doc.body.appendChild(nav);
+
+  let telemetrySnap = {
+    quotaUpdatedAt: new Date(1_000_000).toISOString(),
+    groups: [
+      { id: 'gemini', name: 'Gemini Models', windows: { '5h': { available: true, remaining: 0.90 } } },
+      { id: '3p', name: 'Claude and GPT models', windows: { '5h': { available: true, remaining: 0.70 } } },
+    ],
+  };
+
+  let reduxState = {
+    modelQuotaApi: {
+      queries: {
+        all: {
+          endpointName: 'getModelQuota',
+          status: 'fulfilled',
+          fulfilledTimeStamp: 900_000, // older than telemetrySnap -> telemetrySnap wins
+          data: {
+            groups: [
+              { displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.95 } }] },
+              { displayName: 'Claude and GPT models', buckets: [{ bucketId: '3p-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.80 } }] },
+            ],
+          },
+        },
+      },
+    },
+  };
+
+  const subscribers = new Set();
+  const fakeStore = {
+    getState: () => reduxState,
+    dispatch: () => {},
+    subscribe: (fn) => {
+      subscribers.add(fn);
+      return () => subscribers.delete(fn);
+    },
+  };
+
+  const cloudCalls = [];
+  const fakeCloudSvc = {
+    async retrieveUserQuotaSummary(forceRefresh) {
+      cloudCalls.push(forceRefresh);
+      return {
+        response: {
+          groups: [
+            { displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.81 } }] },
+            { displayName: 'Claude and GPT models', buckets: [{ bucketId: '3p-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.40 } }] },
+          ],
+        },
+      };
+    },
+  };
+
+  const sandbox = {
+    document: doc,
+    window: null,
+    globalThis: null,
+    navigator: { language: 'zh-CN' },
+    location: { pathname: '/' },
+    Node: function Node() {},
+    Window: function Window() {},
+    __agPrismWbHostRefs: { store: fakeStore, cloudCodeService: fakeCloudSvc },
+    __agPrismTelemetry: { getLatestSnapshot: () => telemetrySnap },
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    Date, Math, Number, String, Boolean, Array, Object, Set, Map, WeakMap, RegExp, JSON, Promise, console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(footerSrc, sandbox);
+
+  const collectText = (node) => {
+    if (!node) return '';
+    if (typeof node === 'string') return node;
+    return String(node.textContent || '') + (Array.isArray(node.children) ? node.children.map(collectText).join(' ') : '');
+  };
+
+  try {
+    sandbox.__agPrismWbSidebarFooter.sync({ wbSidebarFooter: 'on', wbFolderStatus: 'off' });
+    assert.equal(subscribers.size, 1, 'Footer must subscribe once to host Redux store');
+    assert.equal(cloudCalls.length, 0, 'Idle mount must make 0 cloudCodeService calls');
+    let ftText = collectText(doc.getElementById('ag-prism-wb-sidebar-footer'));
+    assert.ok(ftText.includes('10%') && ftText.includes('30%'), `Expected fresher telemetrySnap (10% / 30%), got: ${ftText}`);
+
+    // Host Redux receives a newer modelQuotaApi response -> immediately overrides stale telemetrySnap without waiting 60s TTL
+    reduxState = {
+      modelQuotaApi: {
+        queries: {
+          all: {
+            endpointName: 'getModelQuota',
+            status: 'fulfilled',
+            fulfilledTimeStamp: 1_500_000,
+            data: {
+              groups: [
+                { displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.88 } }] },
+                { displayName: 'Claude and GPT models', buckets: [{ bucketId: '3p-5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.58 } }] },
+              ],
+            },
+          },
+        },
+      },
+    };
+    for (const fn of subscribers) fn();
+    await new Promise((r) => setTimeout(r, 110));
+    ftText = collectText(doc.getElementById('ag-prism-wb-sidebar-footer'));
+    assert.ok(ftText.includes('12%') && ftText.includes('42%'), `Expected instant Redux quota update (12% / 42%), got: ${ftText}`);
+
+    // Clicking sidebar quota bars opens popover and triggers passive cloudCodeService.retrieveUserQuotaSummary(false)
+    const barsWrap = doc.getElementById('ag-prism-wb-sidebar-footer')?.querySelector('.ag-sb-bars-wrap');
+    assert.ok(barsWrap, 'Sidebar quota bars wrap must exist');
+    barsWrap.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 90));
+    assert.deepEqual(cloudCalls, [false], 'Popover open must call retrieveUserQuotaSummary(false) strictly non-force');
+    ftText = collectText(doc.getElementById('ag-prism-wb-sidebar-footer'));
+    assert.ok(ftText.includes('19%') && ftText.includes('60%'), `Expected passive cloud refresh update (19% / 60%), got: ${ftText}`);
+  } finally {
+    sandbox.__agPrismWbSidebarFooter.destroy();
+    assert.equal(subscribers.size, 0, 'destroy() must unsubscribe cleanly from host Redux store');
+  }
+});
+
+test('MetricsStore merges 3p summaryQuota with claude GetUserStatus by canonical family without duplicating Claude or overwriting real consumption with 1.0 placeholder', async (t) => {
+  const { MetricsStore } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
+  const nowTs = Date.parse('2026-12-14T03:12:00.000Z');
+  const future5hGem = '2026-12-14T07:12:03.000Z';
+  const future5h3p = '2026-12-14T07:29:15.000Z';
+  const future5hDummy = '2026-12-14T08:09:20.000Z';
+  const futureWeek = '2026-12-21T02:29:15.000Z';
+
+  const makePayload = (gemLiveFrac) => ({
+    userStatus: {
+      email: 'dev@example.test',
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', quotaInfo: { remainingFraction: gemLiveFrac, resetTime: future5hGem } },
+          { label: 'Claude Opus 5.5 (High)', modelId: 'claude-opus-5-5-high', quotaInfo: { remainingFraction: 1, resetTime: future5hDummy } },
+          { label: 'Claude Sonnet 5.5 (High)', modelId: 'claude-sonnet-5-5-high', quotaInfo: { remainingFraction: 1, resetTime: future5hDummy } },
+        ],
+      },
+    },
+    quotaSummaryAt: nowTs - 90_000,
+    quotaSummary: {
+      groups: [
+        {
+          displayName: 'Gemini Models',
+          buckets: [
+            { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.978, resetTime: future5hGem, disabled: false },
+            { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.944, resetTime: futureWeek, disabled: false },
+          ],
+        },
+        {
+          displayName: 'Claude and GPT models',
+          buckets: [
+            { bucketId: '3p-5h', window: '5h', remainingFraction: 0.248, resetTime: future5h3p, disabled: false },
+            { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.624, resetTime: futureWeek, disabled: false },
+          ],
+        },
+      ],
+    },
+  });
+
+  let currentPayload = makePayload(0.983); // staler Gemini + fake 1.0 Claude
+  const store = new MetricsStore({
+    async discover() { return { pid: 1, mode: 'renderer-proxy' }; },
+    async call(method) { return method === 'GetUserStatus' ? currentPayload : {}; },
+  }, { background: null, transcripts: null });
+  t.after(() => store.dispose());
+
+  const origNow = Date.now;
+  Date.now = () => nowTs;
+  try {
+    await store.refreshQuota(true);
+    assert.equal(store.quota.length, 2, 'Must merge 3p and claude into single Claude/GPT pool (0 duplicate groups)');
+    const gem = store.quota.find((g) => g.id === 'gemini');
+    const cl = store.quota.find((g) => g.id === '3p' || g.id === 'claude');
+    assert.equal(gem?.windows?.['5h']?.remaining, 0.978, 'Must not regress Gemini 5h to staler higher GetUserStatus remaining');
+    assert.equal(cl?.windows?.['5h']?.remaining, 0.248, 'Must not overwrite real 3p 5h consumption with GetUserStatus 1.0 placeholder');
+    assert.equal(cl?.windows?.weekly?.remaining, 0.624);
+
+    // Real fresh consumption in GetUserStatus (0.65 < 0.978) still updates Gemini 5h immediately
+    currentPayload = makePayload(0.65);
+    await store.refreshQuota(true);
+    assert.equal(store.quota.length, 2);
+    assert.equal(store.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.65);
+    assert.equal(store.quota.find((g) => g.id === '3p' || g.id === 'claude')?.windows?.['5h']?.remaining, 0.248);
+  } finally {
+    Date.now = origNow;
   }
 });

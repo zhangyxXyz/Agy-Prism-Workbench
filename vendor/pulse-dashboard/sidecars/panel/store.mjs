@@ -383,16 +383,41 @@ export class MetricsStore {
       const isCachedSummary = summaryAt > 0 && summaryAt < nowTs - 2000;
       let fbQuota = !hasValidSummary ? liveUsQuota : (!isCachedSummary || !liveUsQuota.length) ? summaryQuota : null;
       if (!fbQuota) {
-        const liveById = new Map(liveUsQuota.map((g) => [g.id, g]));
+        const poolFamilyKey = (g) => {
+          const id = String(g?.id || '').toLowerCase();
+          const name = String(g?.name || '').toLowerCase();
+          if (id === '3p' || id === 'claude' || /claude|anthropic|gpt|openai/.test(name)) return 'claude';
+          if (id === 'gemini' || /gemini|google|neon|carbon|hydrogen|orchestrator/.test(name)) return 'gemini';
+          return id || name;
+        };
+        const liveByFamily = new Map();
+        for (const lg of liveUsQuota) {
+          const fk = poolFamilyKey(lg);
+          if (fk && !liveByFamily.has(fk)) liveByFamily.set(fk, lg);
+        }
+        const pick5h = (sgW, lgW) => {
+          if (!isUsableWin(lgW)) return sgW;
+          if (!isUsableWin(sgW)) return lgW;
+          const sgReset = sgW.resetAt ? Date.parse(sgW.resetAt) : NaN;
+          const sgUnexpired = Number.isFinite(sgReset) && sgReset > nowTs;
+          const sgRem = Number(sgW.remaining);
+          const lgRem = Number(lgW.remaining);
+          // Within an unexpired 5h window, reject GetUserStatus placeholder 1.0 or higher (staler) remaining over real quotaSummary consumption
+          if (sgUnexpired && Number.isFinite(sgRem) && Number.isFinite(lgRem) && lgRem > sgRem + 1e-6) {
+            return sgW;
+          }
+          return lgW;
+        };
         fbQuota = summaryQuota.map((sg) => {
-          const lg = liveById.get(sg.id);
+          const fk = poolFamilyKey(sg);
+          const lg = fk ? liveByFamily.get(fk) : null;
           if (!lg) return sg;
-          liveById.delete(sg.id);
-          const w5h = isUsableWin(lg.windows?.['5h']) ? lg.windows['5h'] : sg.windows?.['5h'];
+          liveByFamily.delete(fk);
+          const w5h = pick5h(sg.windows?.['5h'], lg.windows?.['5h']);
           const wWeek = isUsableWin(sg.windows?.weekly) ? sg.windows.weekly : (isUsableWin(lg.windows?.weekly) ? lg.windows.weekly : sg.windows?.weekly);
           return { ...sg, windows: { ...sg.windows, ...(w5h ? { '5h': w5h } : {}), ...(wWeek ? { weekly: wWeek } : {}) } };
         });
-        for (const lg of liveById.values()) fbQuota.push(lg);
+        for (const lg of liveByFamily.values()) fbQuota.push(lg);
       }
       if (fbQuota.length >= 1) {
         this.quota = fbQuota;

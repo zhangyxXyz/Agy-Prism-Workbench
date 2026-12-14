@@ -86,6 +86,7 @@
   let syncTimer = null;
   let isMutating = false;
   let lastFooterSig = '';
+  let lastPopSig = '';
   let popOpen = false;
   let docListenersBound = false;
   let cachedProfile = { name: '', email: '', avatarUrl: '', tier: '' };
@@ -93,6 +94,16 @@
   let fiberScanCount = 0;
   let rootBfsAttempts = 0;
   let cachedReduxStore = null;
+  let cachedCloudSvc = null;
+  let reduxSubStore = null;
+  let reduxUnsub = null;
+  let lastReduxQuotaQueries = null;
+  let lastReduxSummaries = null;
+  let lastRunningCount = 0;
+  let cachedCloudQuota = { at: 0, rawGroups: null };
+  let lastCloudRefreshAt = 0;
+  let cloudRefreshPending = false;
+  let turnEndQuotaTimer = null;
   let lastSpinSummaries = null;
   let lastSpinViews = null;
   let lastSpinActiveId = '';
@@ -159,6 +170,9 @@
       if (!obj || typeof obj !== 'object') return;
       if (!cachedReduxStore && typeof obj.getState === 'function' && typeof obj.dispatch === 'function') {
         cachedReduxStore = obj;
+      }
+      if (!cachedCloudSvc && typeof obj.retrieveUserQuotaSummary === 'function') {
+        cachedCloudSvc = obj;
       }
       if (!out.tier && obj.userTier && typeof obj.userTier === 'object' && typeof obj.userTier.name === 'string' && obj.userTier.name.trim()) {
         out.tier = normalizeTierBadge(obj.userTier.name);
@@ -350,22 +364,210 @@
     return track;
   }
 
+  function parseProtoResetMs(raw) {
+    if (!raw) return NaN;
+    if (typeof raw === 'number' || typeof raw === 'bigint') {
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0 ? (n > 1e11 ? n : n * 1000) : NaN;
+    }
+    if (typeof raw === 'string') return Date.parse(raw);
+    if (typeof raw === 'object' && raw.seconds !== undefined) {
+      const s = Number(raw.seconds);
+      const ns = Number(raw.nanos || 0);
+      return Number.isFinite(s) && s > 0 ? s * 1000 + Math.floor((Number.isFinite(ns) ? ns : 0) / 1e6) : NaN;
+    }
+    return NaN;
+  }
+
+  function classifyQuotaGroup(idRaw, nameRaw) {
+    const id = String(idRaw || '').toLowerCase();
+    const rawName = String(nameRaw || '').toLowerCase();
+    const label =
+      (id === 'claude' || /claude|anthropic|gpt|openai/.test(rawName)) ? 'Claude/GPT'
+      : (id === 'gemini-argon' || /argon/.test(rawName)) ? 'Gemini (Argon)'
+      : (id === 'gemini' || /gemini|google|neon|orchestrator|carbon|hydrogen/.test(rawName)) ? 'Gemini'
+      : (String(nameRaw || idRaw || '').trim() || 'Quota');
+    const kind = label === 'Claude/GPT' ? 'claude' : label === 'Gemini' ? 'gemini' : (id || label.toLowerCase());
+    return { id, kind, label };
+  }
+
+  function normalizeRawQuotaGroups(rawList, zh) {
+    const H5 = 5 * 3600 * 1000;
+    const W7 = 7 * 24 * 3600 * 1000;
+    if (!Array.isArray(rawList) || !rawList.length) return [];
+    const now = Date.now();
+    const groupsOut = [];
+    for (const rawG of rawList) {
+      if (!rawG || typeof rawG !== 'object') continue;
+      const { id, kind, label } = classifyQuotaGroup(rawG.id || rawG.groupId || '', rawG.displayName || rawG.name || '');
+      const rawBuckets = Array.isArray(rawG.buckets) ? rawG.buckets : [];
+      let b5 = null;
+      let bw = null;
+      for (const b of rawBuckets) {
+        if (!b || typeof b !== 'object') continue;
+        const remObj = b.remaining && typeof b.remaining === 'object' ? b.remaining : null;
+        const rawFrac = b.remainingFraction !== undefined
+          ? b.remainingFraction
+          : (remObj?.case === 'remainingFraction' ? remObj.value : remObj?.remainingFraction ?? (typeof b.remaining === 'number' ? b.remaining : undefined));
+        const frac = rawFrac !== undefined && rawFrac !== null && rawFrac !== '' ? Number(rawFrac) : NaN;
+        if (!Number.isFinite(frac) || frac < 0 || frac > 1) continue;
+        const resetMs = parseProtoResetMs(b.resetTime ?? b.resetAt);
+        const winHint = `${b.window || ''} ${b.bucketId || ''} ${b.displayName || ''}`.toLowerCase();
+        const isWeekly = /week|7d|7_days/.test(winHint) || (!/5\s*h|five_?hour/.test(winHint) && Number.isFinite(resetMs) && resetMs - now > 12 * 3600 * 1000);
+        const spanMs = isWeekly ? W7 : H5;
+        const usedRaw = Math.max(0, Math.min(100, (1 - frac) * 100));
+        const resetVal = Number.isFinite(resetMs) ? resetMs : null;
+        const entry = {
+          winKey: isWeekly ? 'weekly' : '5h',
+          winTag: isWeekly ? (zh ? '\u6bcf\u5468' : 'Weekly') : '5h',
+          usedRaw,
+          usedStr: fmtUsedPct(usedRaw),
+          disabled: b.disabled === true,
+          elapsedPct: computeElapsedPct(resetVal, spanMs),
+          resetTxt: formatResetLabel(resetVal, zh),
+        };
+        if (isWeekly) { if (!bw || (bw.disabled && !entry.disabled)) bw = entry; }
+        else { if (!b5 || (b5.disabled && !entry.disabled)) b5 = entry; }
+      }
+      const buckets = [b5, bw].filter(Boolean);
+      if (buckets.length) groupsOut.push({ id, kind, label, buckets });
+    }
+    return groupsOut;
+  }
+
+  function readReduxQuotaModel(zh) {
+    const empty = { at: 0, groups: [] };
+    try {
+      const store = cachedReduxStore || G.__agPrismWbHostRefs?.store || null;
+      const queries = store && typeof store.getState === 'function' ? store.getState()?.modelQuotaApi?.queries : null;
+      if (!queries || typeof queries !== 'object') return empty;
+      let best = null;
+      let bestScore = -1;
+      let bestAt = 0;
+      for (const k of Object.keys(queries)) {
+        const q = queries[k];
+        if (!q || typeof q !== 'object' || q.status !== 'fulfilled' || !Array.isArray(q.data?.groups) || !q.data.groups.length) continue;
+        const isExact = q.endpointName === 'getModelQuota' || /getModelQuota/i.test(k);
+        const ft = Number(q.fulfilledTimeStamp || 0);
+        const safeFt = Number.isFinite(ft) && ft > 0 ? ft : 0;
+        const score = (isExact ? 1e15 : 0) + safeFt;
+        if (score > bestScore) { bestScore = score; best = q.data.groups; bestAt = safeFt; }
+      }
+      if (!best) return empty;
+      return { at: bestAt, groups: normalizeRawQuotaGroups(best, zh) };
+    } catch {
+      return empty;
+    }
+  }
+
+  function findCloudSvc(doc) {
+    if (cachedCloudSvc && typeof cachedCloudSvc.retrieveUserQuotaSummary === 'function') return cachedCloudSvc;
+    const shared = G.__agPrismWbHostRefs;
+    if (shared?.cloudCodeService && typeof shared.cloudCodeService.retrieveUserQuotaSummary === 'function') {
+      cachedCloudSvc = shared.cloudCodeService;
+      return cachedCloudSvc;
+    }
+    try {
+      const refBox = G.__agPrismCloudSvcRef;
+      const deref = refBox && (typeof refBox.r?.deref === 'function' ? refBox.r.deref() : refBox.r || refBox);
+      if (deref && typeof deref.retrieveUserQuotaSummary === 'function') {
+        cachedCloudSvc = deref;
+        if (shared) shared.cloudCodeService = deref;
+        return cachedCloudSvc;
+      }
+    } catch {}
+    try {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+      const seeds = doc.querySelectorAll('[data-testid="agent-input-box"], [data-testid="new-conversation-button"], [role="navigation"]');
+      for (let i = 0; i < seeds.length; i++) {
+        const el = seeds[i];
+        const fk = el && Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+        for (let f = fk && el[fk], d = 0; f && d < 60; f = f.return, d++) {
+          const mp = f.memoizedProps;
+          const cand = mp?.cloudCodeService || mp?.core?.cloudCodeService || mp?.value?.cloudCodeService || mp?.value?.core?.cloudCodeService;
+          if (cand && typeof cand.retrieveUserQuotaSummary === 'function') {
+            cachedCloudSvc = cand;
+            if (shared) shared.cloudCodeService = cand;
+            return cachedCloudSvc;
+          }
+          for (let dep = f.dependencies && f.dependencies.firstContext; dep; dep = dep.next) {
+            const mv = dep.memoizedValue;
+            const c2 = mv?.cloudCodeService || mv?.core?.cloudCodeService || mv?.value?.cloudCodeService || mv?.value?.core?.cloudCodeService;
+            if (c2 && typeof c2.retrieveUserQuotaSummary === 'function') {
+              cachedCloudSvc = c2;
+              if (shared) shared.cloudCodeService = c2;
+              return cachedCloudSvc;
+            }
+          }
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  function triggerPassiveQuotaRefresh(cooldownMs = 60000) {
+    const doc = getDoc();
+    if (destroyed || cloudRefreshPending || !doc || doc.hidden) return false;
+    const now = Date.now();
+    if (now - lastCloudRefreshAt < cooldownMs) return false;
+    const cloud = findCloudSvc(doc);
+    if (!cloud) return false;
+    cloudRefreshPending = true;
+    lastCloudRefreshAt = now;
+    Promise.resolve()
+      .then(() => cloud.retrieveUserQuotaSummary(false))
+      .then((rawQs) => {
+        if (destroyed) return;
+        const rawGroups = (rawQs && Array.isArray(rawQs.groups) && rawQs.groups) || (rawQs && rawQs.response && Array.isArray(rawQs.response.groups) && rawQs.response.groups) || null;
+        if (!rawGroups || !rawGroups.length) return;
+        const ts = Date.now();
+        cachedCloudQuota = { at: ts, rawGroups };
+        try {
+          const prevLazy = G.__agPrismLazyQuota;
+          const nextLazy = {
+            at: ts,
+            attemptAt: ts,
+            email: cachedProfile.email || prevLazy?.email || '',
+            summary: { groups: rawGroups },
+            sig: prevLazy?.sig,
+            traj: prevLazy?.traj,
+          };
+          Object.defineProperty(G, '__agPrismLazyQuota', { value: nextLazy, configurable: true, writable: true, enumerable: false });
+        } catch {}
+        scheduleSync(30);
+      })
+      .catch(() => {})
+      .finally(() => { cloudRefreshPending = false; });
+    return true;
+  }
+
+  function countRunningSummaries(summaries) {
+    if (!summaries || typeof summaries !== 'object') return 0;
+    let running = 0;
+    for (const cid of Object.keys(summaries)) {
+      const s = summaries[cid];
+      if (!s || s.killed || s.archived) continue;
+      const stNum = typeof s.status === 'number' ? s.status : -1;
+      const stStr = String(s.status || s.runStatus || s.cascadeStatus || '').toUpperCase();
+      if (stNum === 2 || stNum === 3 || stNum === 4 || Boolean(s.hasRunningSubagents) || stStr.includes('RUNNING') || s.isRunning === true) {
+        running += 1;
+      }
+    }
+    return running;
+  }
+
   function readLiveQuotaModel(zh) {
     const H5 = 5 * 3600 * 1000;
     const W7 = 7 * 24 * 3600 * 1000;
-    const groupsOut = [];
+    const snapGroups = [];
+    let snapAt = 0;
     try {
       const snap = G.__agPrismTelemetry?.getLatestSnapshot?.() || null;
+      const parsedAt = snap?.quotaUpdatedAt ? Date.parse(String(snap.quotaUpdatedAt)) : NaN;
+      if (Number.isFinite(parsedAt) && parsedAt > 0) snapAt = parsedAt;
       const groups = Array.isArray(snap?.groups) ? snap.groups : [];
       for (const g of groups) {
-        const id = String(g?.id || '').toLowerCase();
-        const rawName = String(g?.name || '').toLowerCase();
-        const label =
-          (id === 'claude' || /claude|anthropic|gpt|openai/.test(rawName)) ? 'Claude/GPT'
-          : (id === 'gemini-argon' || /argon/.test(rawName)) ? 'Gemini (Argon)'
-          : (id === 'gemini' || /gemini|google|neon|orchestrator|carbon|hydrogen/.test(rawName)) ? 'Gemini'
-          : (String(g?.name || g?.id || '').trim() || 'Quota');
-        const kind = label === 'Claude/GPT' ? 'claude' : label === 'Gemini' ? 'gemini' : (id || label.toLowerCase());
+        const { id, kind, label } = classifyQuotaGroup(g?.id, g?.name);
         const wins = g?.windows || {};
         const w5 = wins['5h'] || wins.fiveHour || null;
         const ww = wins.weekly || wins.week || null;
@@ -376,10 +578,65 @@
         };
         pushWin('5h', '5h', w5, H5);
         pushWin('weekly', zh ? '\u6bcf\u5468' : 'Weekly', ww, W7);
-        if (buckets.length) groupsOut.push({ id, kind, label, buckets });
+        if (buckets.length) snapGroups.push({ id, kind, label, buckets });
       }
     } catch {}
-    return groupsOut;
+    const rx = readReduxQuotaModel(zh);
+    const cloudGroups = cachedCloudQuota.rawGroups ? normalizeRawQuotaGroups(cachedCloudQuota.rawGroups, zh) : [];
+    const candidates = [
+      { at: cachedCloudQuota.at, groups: cloudGroups },
+      { at: rx.at, groups: rx.groups },
+      { at: snapAt, groups: snapGroups },
+    ].filter((c) => c.groups.length > 0);
+    if (!candidates.length) return [];
+    candidates.sort((a, b) => b.at - a.at);
+    return candidates[0].groups;
+  }
+
+  function ensureReduxQuotaSub() {
+    const store = cachedReduxStore || G.__agPrismWbHostRefs?.store || null;
+    if (!store || typeof store.subscribe !== 'function' || store === reduxSubStore) return;
+    if (reduxUnsub) { try { reduxUnsub(); } catch {} reduxUnsub = null; }
+    reduxSubStore = store;
+    try {
+      const st = store.getState?.();
+      lastReduxQuotaQueries = st?.modelQuotaApi?.queries || null;
+      lastReduxSummaries = st?.trajectorySummaries?.summaries || null;
+      lastRunningCount = countRunningSummaries(lastReduxSummaries);
+    } catch {
+      lastReduxQuotaQueries = null;
+      lastReduxSummaries = null;
+      lastRunningCount = 0;
+    }
+    try {
+      reduxUnsub = store.subscribe(() => {
+        if (destroyed) return;
+        try {
+          const st = store.getState?.();
+          const q = st?.modelQuotaApi?.queries || null;
+          if (q !== lastReduxQuotaQueries) {
+            lastReduxQuotaQueries = q;
+            if (!getDoc()?.hidden) scheduleSync(60);
+          }
+          const sums = st?.trajectorySummaries?.summaries || null;
+          if (sums !== lastReduxSummaries) {
+            lastReduxSummaries = sums;
+            const nowRun = countRunningSummaries(sums);
+            const finished = lastRunningCount > 0 && nowRun < lastRunningCount;
+            lastRunningCount = nowRun;
+            if (finished && !getDoc()?.hidden) {
+              if (turnEndQuotaTimer) clearTimeout(turnEndQuotaTimer);
+              turnEndQuotaTimer = setTimeout(() => {
+                turnEndQuotaTimer = null;
+                triggerPassiveQuotaRefresh(60000);
+              }, 1800);
+            }
+          }
+        } catch {}
+      });
+    } catch {
+      reduxUnsub = null;
+    }
   }
 
   function pickCompactRows(groups) {
@@ -521,8 +778,13 @@
     } catch {}
   }
 
+  function quotaPopSig(groups) {
+    return groups.map((g) => `${g.label}:${g.buckets.map((b) => `${b.winTag}=${b.usedStr}:${b.disabled ? 1 : 0}:${b.elapsedPct}`).join(',')}`).join('|');
+  }
+
   function closePopover(doc) {
     popOpen = false;
+    lastPopSig = '';
     try { doc?.getElementById?.(POPOVER_ID)?.remove?.(); } catch {}
   }
 
@@ -532,6 +794,7 @@
     const zh = isZhDoc(doc);
     const profile = extractUserProfile(doc);
     const groups = readLiveQuotaModel(zh);
+    lastPopSig = quotaPopSig(groups);
     const pop = mk(doc, 'div');
     pop.id = POPOVER_ID;
     pop.setAttribute('data-ag-prism-owned', '1');
@@ -606,8 +869,14 @@
 
     const zh = isZhDoc(doc);
     const profile = extractUserProfile(doc);
+    ensureReduxQuotaSub();
     const groups = readLiveQuotaModel(zh);
     const rows = pickCompactRows(groups);
+    const popSig = quotaPopSig(groups);
+    if (popOpen && popSig !== lastPopSig) {
+      lastPopSig = popSig;
+      renderQuotaPopover(doc);
+    }
     const avSig = profile.avatarUrl ? `${profile.avatarUrl.length}:${profile.avatarUrl.slice(0, 32)}` : '';
     const sig = [
       profile.name, profile.email, avSig, profile.tier,
@@ -635,7 +904,7 @@
     profLeft.addEventListener('click', (e) => {
       e.stopPropagation();
       if (popOpen) closePopover(doc);
-      else renderQuotaPopover(doc);
+      else { renderQuotaPopover(doc); triggerPassiveQuotaRefresh(30000); }
     });
 
     const av = mk(doc, 'div', 'ag-sb-avatar');
@@ -680,7 +949,7 @@
     barsWrap.addEventListener('click', (e) => {
       e.stopPropagation();
       if (popOpen) closePopover(doc);
-      else renderQuotaPopover(doc);
+      else { renderQuotaPopover(doc); triggerPassiveQuotaRefresh(30000); }
     });
 
     for (const r of rows) {
@@ -781,6 +1050,7 @@
     if (!doc || doc.hidden) return;
     const shared = G.__agPrismWbHostRefs;
     if (!cachedReduxStore && shared?.store) cachedReduxStore = shared.store;
+    ensureReduxQuotaSub();
     isMutating = true;
     try {
       syncSidebarFooter(doc);
@@ -794,9 +1064,14 @@
     }
   }
 
-  function scheduleSync() {
-    if (destroyed || isMutating || syncTimer) return;
-    syncTimer = setTimeout(() => runSync(false), 350);
+  function scheduleSync(delayMs = 350) {
+    if (destroyed || isMutating) return;
+    if (syncTimer) {
+      if (delayMs >= 350) return;
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    syncTimer = setTimeout(() => runSync(false), delayMs);
   }
 
   function sync(cfg) {
@@ -842,11 +1117,19 @@
   function destroy() {
     destroyed = true;
     lastFooterSig = '';
+    lastPopSig = '';
     fiberScanCount = 0;
     rootBfsAttempts = 0;
     lastSpinSummaries = null;
     lastSpinViews = null;
     lastSpinCounts = null;
+    if (reduxUnsub) { try { reduxUnsub(); } catch {} reduxUnsub = null; }
+    if (turnEndQuotaTimer) { clearTimeout(turnEndQuotaTimer); turnEndQuotaTimer = null; }
+    reduxSubStore = null;
+    lastReduxQuotaQueries = null;
+    lastReduxSummaries = null;
+    lastRunningCount = 0;
+    cloudRefreshPending = false;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (timerId) { clearInterval(timerId); timerId = null; }
     if (busUnsub) { try { busUnsub(); } catch {} busUnsub = null; }

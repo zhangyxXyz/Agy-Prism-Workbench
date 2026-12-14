@@ -1806,6 +1806,36 @@ async function installPlugin(opts = {}) {
       deferredRelaunchHost && deferredRelaunchHost.pid ? true : undefined,
   });
 
+  let watcherSupport = { synced: false, watcherDir: null, writtenFiles: 0, preservedConfig: false };
+  const shouldSyncWatcherSupport =
+    opts.syncWatcherSupport !== false &&
+    (Boolean(opts.watcherDir) || (isDefaultTarget && !isAutomatedTestRuntime()));
+  if (shouldSyncWatcherSupport) {
+    try {
+      watcherSupport = syncStandaloneWatcherSupportFiles({
+        sourceDir,
+        pluginConfigPath: path.join(targetDir, "config.json"),
+        watcherDir: opts.watcherDir,
+        platformOverride: effectivePlatform,
+        homeDir: opts.homeDir,
+        env: opts.env,
+      });
+    } catch (err) {
+      watcherSupport = {
+        synced: false,
+        watcherDir: resolveStandaloneWatcherDir({
+          watcherDir: opts.watcherDir,
+          platformOverride: effectivePlatform,
+          homeDir: opts.homeDir,
+          env: opts.env,
+        }),
+        writtenFiles: 0,
+        preservedConfig: false,
+        error: err && err.message ? err.message : String(err),
+      };
+    }
+  }
+
   const selfCheck = {
     hasThoughtTranslator: statusSnap.hasThoughtTranslator,
     hasWallpaperChannel: statusSnap.hasWallpaperChannel,
@@ -1831,6 +1861,7 @@ async function installPlugin(opts = {}) {
     registrySynced,
     shortcuts,
     launcher,
+    watcherSupport,
     deferredRelaunchHost,
     sidebarStudio,
     selfCheck,
@@ -2081,6 +2112,108 @@ async function uninstallPlugin(opts = {}) {
     backedUpConfig,
     purgedPaths,
   };
+}
+
+function resolveStandaloneWatcherDir(opts = {}) {
+  const plat = opts.platformOverride || process.platform;
+  const customDir = typeof opts.watcherDir === "string" && opts.watcherDir.trim() ? path.resolve(opts.watcherDir.trim()) : null;
+  if (customDir) return customDir;
+  const home = opts.homeDir ? path.resolve(opts.homeDir) : os.homedir();
+  const env = opts.env || process.env;
+  if (plat === "win32") {
+    const localAppData = (env && env.LOCALAPPDATA) || path.join(home, "AppData", "Local");
+    return path.join(localAppData, "obsidian-prism");
+  }
+  if (plat === "darwin") {
+    return path.join(home, "Library", "Application Support", "obsidian-prism");
+  }
+  if (plat === "linux") {
+    const hasCustomHome = Boolean(opts.homeDir && path.resolve(opts.homeDir) !== path.resolve(os.homedir()));
+    const xdgData =
+      !hasCustomHome && env && typeof env.XDG_DATA_HOME === "string" && env.XDG_DATA_HOME.trim()
+        ? path.resolve(env.XDG_DATA_HOME.trim())
+        : path.join(home, ".local", "share");
+    return path.join(xdgData, "obsidian-prism");
+  }
+  return null;
+}
+
+function getStandaloneWatcherBinName(platform = process.platform) {
+  return platform === "win32" ? "obsidian-prism-watcher.exe" : "obsidian-prism-watcher";
+}
+
+function syncStandaloneWatcherSupportFiles(opts = {}) {
+  const plat = opts.platformOverride || process.platform;
+  const watcherDir = resolveStandaloneWatcherDir(opts);
+  if (!watcherDir) return { synced: false, watcherDir: null, writtenFiles: 0, preservedConfig: false };
+  const binPath = path.join(watcherDir, getStandaloneWatcherBinName(plat));
+  if (!fs.existsSync(binPath)) {
+    return { synced: false, watcherDir, writtenFiles: 0, preservedConfig: false };
+  }
+  assertNotSymbolicLink(watcherDir, "standalone watcher directory");
+  const sourceDir = path.resolve(opts.sourceDir || ROOT_DIR);
+  const srcCdp = require(path.join(sourceDir, "cdp.js"));
+  const manifest = {
+    version: resolveDefaultPluginVersion(sourceDir),
+    styleId: srcCdp.STYLE_ID,
+    settingBinding: srcCdp.SETTING_BINDING,
+    sidebarBinding: srcCdp.SIDEBAR_BINDING,
+    inlineDiffBinding: srcCdp.INLINE_DIFF_BINDING,
+    wallpaperBinding: srcCdp.WALLPAPER_BINDING,
+    suggesterBinding: srcCdp.SUGGESTER_BINDING,
+    partitionsBinding: srcCdp.PARTITIONS_BINDING,
+    parts: [...(srcCdp.RUNTIME_PARTS || [])],
+    defaultConfig: srcCdp.DEFAULT_CONFIG,
+    validators: { ...(srcCdp.VALIDATORS || {}) },
+    removeExpression: srcCdp.REMOVE_EXPRESSION,
+    swarmI18nRemoveExpression: srcCdp.SWARM_I18N_REMOVE_EXPRESSION,
+  };
+  let writtenFiles = 0;
+  const writeSafe = (relPath, content) => {
+    const abs = path.join(watcherDir, ...String(relPath).split("/"));
+    const dir = path.dirname(abs);
+    fs.mkdirSync(dir, { recursive: true });
+    assertNotSymbolicLink(abs, `watcher support file ${relPath}`);
+    atomicWriteFileSync(abs, content);
+    writtenFiles += 1;
+  };
+  writeSafe("manifest.json", Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8"));
+  writeSafe("style.css", Buffer.from(srcCdp.readCss(), "utf8"));
+  const cfgExSrc = path.join(sourceDir, "config.example.json");
+  if (fs.existsSync(cfgExSrc)) {
+    writeSafe("config.example.json", fs.readFileSync(cfgExSrc));
+  }
+  for (const part of manifest.parts) {
+    const partSrc = path.join(sourceDir, ...part.split("/"));
+    if (!fs.existsSync(partSrc)) continue;
+    const prepared = srcCdp.prepareRuntimePart(part, fs.readFileSync(partSrc, "utf8"));
+    writeSafe(part, Buffer.from(prepared, "utf8"));
+  }
+  const seenRel = new Set(manifest.parts);
+  for (const ch of srcCdp.CHANNEL_REGISTRY || []) {
+    if (!ch || (!ch.topLevelPack && !ch.staticRuntimePack) || !Array.isArray(ch.files)) continue;
+    for (const rel of ch.files) {
+      if (!rel || seenRel.has(rel) || im.shouldExcludeSyncRelPath(rel)) continue;
+      seenRel.add(rel);
+      const srcAbs = path.join(sourceDir, ...rel.split("/"));
+      if (!fs.existsSync(srcAbs)) continue;
+      try {
+        const raw = fs.readFileSync(srcAbs, "utf8");
+        const out = typeof srcCdp.minifyJs === "function" ? srcCdp.minifyJs(raw) : raw;
+        writeSafe(rel, Buffer.from(out, "utf8"));
+      } catch {}
+    }
+  }
+  const watcherCfg = path.join(watcherDir, "config.json");
+  const preservedConfig = fs.existsSync(watcherCfg);
+  if (!preservedConfig && opts.pluginConfigPath && fs.existsSync(opts.pluginConfigPath)) {
+    try {
+      assertNotSymbolicLink(watcherCfg, "watcher config.json");
+      atomicWriteFileSync(watcherCfg, fs.readFileSync(opts.pluginConfigPath));
+      writtenFiles += 1;
+    } catch {}
+  }
+  return { synced: true, watcherDir, writtenFiles, preservedConfig };
 }
 
 function isStandaloneWatcherInstalled(opts = {}) {
@@ -2347,6 +2480,8 @@ module.exports = {
   uninstallPlugin,
   verifyLiveWindowAttach,
   getPluginInstallStatus,
+  resolveStandaloneWatcherDir,
+  syncStandaloneWatcherSupportFiles,
   isStandaloneWatcherInstalled,
   detectBareAntigravityRunningSync,
   formatInstallSelfCheckSummary,

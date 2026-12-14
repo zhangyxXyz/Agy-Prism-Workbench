@@ -1511,7 +1511,7 @@ const NO_TH_RE = new RegExp('table\\.md-table-el:not\\(' + HAS_T.replace('(', '\
 const TR_STAR_RE = /tr:first-child\s*>\s*\*/g;
 let savedAlertCss = '', alCssRtl = false;
 const isRtlEl = (e) => (e?.dir === 'rtl' || ga(e, 'dir') === 'rtl') && !clHas(e, 'truncate') && tidOf(e) !== 'menu-option-description' && !cl(e, '[data-testid="changed-file-row"],[data-mention-menu]');
-const hasRtlIn = (r) => isRtlEl(r) || Array.from(qa(r, '[dir="rtl"]')).some(isRtlEl);
+const hasRtlIn = (r) => isRtlEl(r) || AF(qa(r, '[dir="rtl"]')).some(isRtlEl);
 const hasRtlDoc = () => isRtlEl(de()) || hasRtlIn(D.body);
 const sanitizeAlertCss = (c, keepRtl) => {
 if (!c) return c;
@@ -2328,7 +2328,7 @@ const node = list[j];
 if (!isElementLike(node) || isSkipNode(node, selfOnly)) continue;
 const nt = tidOf(node);
 if (inEditor && !nt && !isTkOrQHit(node)) { const t = tagU(node); if (t !== 'BUTTON' && t !== 'STYLE' && t !== 'IMG') continue; }
-if (!inComposerBox && !isSibHost && !nt && FAST_PRUNE_LEAF_TAGS.has(tagU(node)) && !(fe(node) !== undefined ? fe(node) : chOf(node)?.length > 0) && !ga(node, 'role') && !node.id && !ha(node, 'dir')) {
+if (!inComposerBox && !isSibHost && !nt && FAST_PRUNE_LEAF_TAGS.has(tagU(node)) && !(fe(node) || chOf(node)?.length) && !ga(node, 'role') && !node.id && !ha(node, 'dir')) {
 const lc = clsOf(node);
 if (!incS(lc, 'agy-') && !incS(lc, 'surface-')) continue;
 }

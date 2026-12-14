@@ -382,15 +382,13 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
       const list = isA(groups) ? groups.filter(isObj) : [];
       if (!list.length) return null;
       if (sid) { const hit = list.find((g) => g.id === sid || g.name === sid); if (hit) return hit; }
-      const byK = (k) => list.find((g) => quotaGroupKind(g) === k);
+      const byK = (k) => (k ? list.find((g) => quotaGroupKind(g) === k) : null);
       const matchM = (raw) => {
-        const ms = S(raw || '').toLowerCase();
-        if (!ms) return null;
-        return /claude|anthropic|sonnet|opus|haiku|gpt|openai|\bo[134]\b/.test(ms) ? byK('claude')
-          : /gemini|carbon|hydrogen|neon|argon|orchestrator|pro|flash/.test(ms) ? byK('gemini') : null;
+        const ms = S(raw || '');
+        return ms ? byK(qKindOf(ms) || (/sonnet|opus|haiku|\bo[134]\b/i.test(ms) ? 'claude' : /pro|flash/i.test(ms) ? 'gemini' : '')) : null;
       };
-      const uiTxt = anchorEl?.querySelector?.('[data-testid="model-selector-trigger"]')?.textContent || '';
-      return (uiTxt && matchM(uiTxt)) || matchM(isA(models) ? models.join(' ') : models) || list.find((g) => quotaWindows(g).length > 0) || list[0];
+      const uiTxt = anchorEl?.querySelector?.('[data-testid="model-selector-trigger"]')?.textContent;
+      return matchM(uiTxt) || matchM(isA(models) ? models.join(' ') : models) || list.find((g) => quotaWindows(g).length > 0) || list[0];
     },
     groupQuotaPace: (group, langOrZh, nowMs = Date.now()) => {
       const l = resolveLang(langOrZh), forecasts = quotaWindows(group).map(([wk, b]) => quotaForecast(b, wk, nowMs)).filter(Boolean), rank = { exhaust: 3, tight: 2, ok: 1, idle: 0 };

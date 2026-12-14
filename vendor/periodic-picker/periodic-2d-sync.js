@@ -333,11 +333,142 @@
     return out;
   }
 
+  var AUX_VENDOR_STYLE_ID = 'ag-prism-pp2d-aux-vendor-css';
+  var AUX_VENDOR_CSS = [
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-list{gap:6px;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn{height:24px;padding:0 9px 0 7px;border-radius:6px;gap:0;background:var(--p2-idle-bg);border:1px solid var(--p2-hairline);transition:color var(--p2-cell-dur) ease,background-color var(--p2-cell-dur) ease,border-color var(--p2-cell-dur) ease;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-ico{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-right:5.5px;flex:0 0 auto;color:var(--p2-v-clr,var(--p2-aux-accent));opacity:0.94;transition:opacity var(--p2-cell-dur) ease,transform var(--p2-cell-dur) ease;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-ico svg{display:block;width:100%;height:100%;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-code{font-family:var(--ag-cs-mono-stack,"JetBrains Mono",Consolas,ui-monospace,monospace);font-size:9.5px;font-weight:650;opacity:0.78;margin-right:4px;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-name{font-weight:540;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn[data-aux-vendor="claude"]{--p2-v-clr:#D97757;--p2-v-rgb:217,119,87;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn[data-aux-vendor="openai"]{--p2-v-clr:#4FD1C5;--p2-v-rgb:79,209,197;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn[data-aux-vendor="gemini"]{--p2-v-clr:#4285F4;--p2-v-rgb:66,133,244;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn[data-aux-vendor="orchestrator"]{--p2-v-clr:#4285F4;--p2-v-rgb:168,142,248;}',
+    '#ag-prism-periodic-picker-root[data-theme="light"] .ag-pp2d-aux-btn[data-aux-vendor="claude"]{--p2-v-clr:#C25934;--p2-v-rgb:194,89,52;}',
+    '#ag-prism-periodic-picker-root[data-theme="light"] .ag-pp2d-aux-btn[data-aux-vendor="openai"]{--p2-v-clr:#0F766E;--p2-v-rgb:15,118,110;}',
+    '#ag-prism-periodic-picker-root[data-theme="light"] .ag-pp2d-aux-btn[data-aux-vendor="gemini"]{--p2-v-clr:#2563EB;--p2-v-rgb:37,99,235;}',
+    '#ag-prism-periodic-picker-root[data-theme="light"] .ag-pp2d-aux-btn[data-aux-vendor="orchestrator"]{--p2-v-clr:#7C3AED;--p2-v-rgb:124,58,237;}',
+    '#ag-prism-periodic-picker-root[data-accent="mono"] .ag-pp2d-aux-btn{--p2-v-clr:currentColor;--p2-v-rgb:148,163,184;}',
+    '#ag-prism-periodic-picker-root[data-accent="mono"] .ag-pp2d-aux-ico{filter:grayscale(1) contrast(1.05);}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn:hover:not(.is-orch-locked){color:var(--p2-fg);background:rgba(var(--p2-v-rgb,218,232,255),0.10);border-color:rgba(var(--p2-v-rgb,218,232,255),0.32);}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn:hover:not(.is-orch-locked) .ag-pp2d-aux-ico{opacity:1;transform:scale(1.06);}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn.is-selected{color:var(--p2-fg);font-weight:620;background:rgba(var(--p2-v-rgb,217,119,87),0.14);border-color:rgba(var(--p2-v-rgb,217,119,87),0.44);}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn.is-selected::before{background:var(--p2-v-clr,var(--p2-aux-accent));}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn.is-orch-latched{color:var(--p2-orch-fg);font-weight:620;background:linear-gradient(135deg,rgba(155,125,247,0.16),rgba(223,169,75,0.14));border-color:rgba(223,169,75,0.42);}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn.is-orch-latched .ag-pp2d-aux-code{opacity:1;color:var(--p2-orch-fg);}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn:is(.is-selected,.is-orch-latched) .ag-pp2d-aux-ico{opacity:1;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn.is-orch-locked{background:transparent;border:1px dashed var(--p2-lock-dash);border-radius:6px;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn.is-orch-locked::before{display:none;}',
+    '#ag-prism-periodic-picker-root .ag-pp2d-aux-btn.is-orch-locked .ag-pp2d-aux-ico{opacity:0.46;}',
+    '#ag-prism-periodic-picker-root[data-compact="xs"] .ag-pp2d-aux-list{gap:4px;}',
+    '#ag-prism-periodic-picker-root[data-compact="xs"] .ag-pp2d-aux-btn{height:21px;padding:0 7px 0 5px;}',
+    '#ag-prism-periodic-picker-root[data-compact="xs"] .ag-pp2d-aux-ico{width:12px;height:12px;margin-right:4px;}',
+  ].join('\n');
+
+  var CLAUDE_OFFICIAL_PATH = 'M19.6 66.5l19.7-11 .3-1-.3-.5h-1l-3.3-.2-11.2-.3L14 53l-9.5-.5-2.4-.5L0 49l.2-1.5 2-1.3 2.9.2 6.3.5 9.5.6 6.9.4L38 49.1h1.6l.2-.7-.5-.4-.4-.4L29 41l-10.6-7-5.6-4.1-3-2-1.5-2-.6-4.2 2.7-3 3.7.3.9.2 3.7 2.9 8 6.1L37 36l1.5 1.2.6-.4.1-.3-.7-1.1L33 25l-6-10.4-2.7-4.3-.7-2.6c-.3-1-.4-2-.4-3l3-4.2L28 0l4.2.6L33.8 2l2.6 6 4.1 9.3L47 29.9l2 3.8 1 3.4.3 1h.7v-.5l.5-7.2 1-8.7 1-11.2.3-3.2 1.6-3.8 3-2L61 2.6l2 2.9-.3 1.8-1.1 7.7L59 27.1l-1.5 8.2h.9l1-1.1 4.1-5.4 6.9-8.6 3-3.5L77 13l2.3-1.8h4.3l3.1 4.7-1.4 4.9-4.4 5.6-3.7 4.7-5.3 7.1-3.2 5.7.3.4h.7l12-2.6 6.4-1.1 7.6-1.3 3.5 1.6.4 1.6-1.4 3.4-8.2 2-9.6 2-14.3 3.3-.2.1.2.3 6.4.6 2.8.2h6.8l12.6 1 3.3 2 1.9 2.7-.3 2-5.1 2.6-6.8-1.6-16-3.8-5.4-1.3h-.8v.4l4.6 4.5 8.3 7.5L89 80.1l.5 2.4-1.3 2-1.4-.2-9.2-7-3.6-3-8-6.8h-.5v.7l1.8 2.7 9.8 14.7.5 4.5-.7 1.4-2.6 1-2.7-.6-5.8-8-6-9-4.7-8.2-.5.4-2.9 30.2-1.3 1.5-3 1.2-2.5-2-1.4-3 1.4-6.2 1.6-8 1.3-6.4 1.2-7.9.7-2.6v-.2H49L43 72l-9 12.3-7.2 7.6-1.7.7-3-1.5.3-2.8L24 86l10-12.8 6-7.9 4-4.6-.1-.5h-.3L17.2 77.4l-4.7.6-2-2 .2-3 1-1 8-5.5z';
+  var GEMINI_STAR_PATH = 'M12 1.6C12.75 7.55 16.45 11.25 22.4 12C16.45 12.75 12.75 16.45 12 22.4C11.25 16.45 7.55 12.75 1.6 12C7.55 11.25 11.25 7.55 12 1.6Z';
+  var gemSvgSeq = 0;
+
+  function auxVendorOf(slot) {
+    var hay = String((slot && (slot.oledAuxId || slot.miniKey || '')) || '') + ' ' + String((slot && (slot.id || '')) || '') + ' ' + String((slot && (slot.title || slot.shortLabel || '')) || '');
+    var low = hay.toLowerCase();
+    if ((slot && slot.id === 'orchestrator') || /orchestrator/.test(low)) return 'orchestrator';
+    if (/claude|anthropic|opus|sonnet|haiku/.test(low)) return 'claude';
+    if (/gpt|openai|codex|\bo[134]\b/.test(low)) return 'openai';
+    if (/gemini|flash|google/.test(low)) return 'gemini';
+    return 'generic';
+  }
+
+  function mkGeminiColorSvg(doc, mkSvg) {
+    var uid = 'agp2g' + (++gemSvgSeq);
+    var svg = mkSvg(doc, 'svg', { width: '14', height: '14', viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true' });
+    var defs = mkSvg(doc, 'defs');
+    var cp = mkSvg(doc, 'clipPath', { id: uid + 'c' });
+    cp.appendChild(mkSvg(doc, 'path', { d: GEMINI_STAR_PATH }));
+    defs.appendChild(cp);
+    var grads = [
+      ['r', '50%', '4%', '68%', '#EA4335'],
+      ['y', '4%', '50%', '68%', '#FBBC04'],
+      ['g', '50%', '96%', '68%', '#34A853'],
+      ['b', '96%', '50%', '74%', '#4285F4'],
+    ];
+    for (var i = 0; i < grads.length; i += 1) {
+      var gr = grads[i];
+      var rg = mkSvg(doc, 'radialGradient', { id: uid + gr[0], cx: gr[1], cy: gr[2], r: gr[3] });
+      rg.appendChild(mkSvg(doc, 'stop', { offset: '0%', 'stop-color': gr[4], 'stop-opacity': '1' }));
+      rg.appendChild(mkSvg(doc, 'stop', { offset: '100%', 'stop-color': gr[4], 'stop-opacity': '0' }));
+      defs.appendChild(rg);
+    }
+    svg.appendChild(defs);
+    var grp = mkSvg(doc, 'g', { 'clip-path': 'url(#' + uid + 'c)' });
+    grp.appendChild(mkSvg(doc, 'rect', { width: '24', height: '24', fill: '#4285F4' }));
+    for (var j = 0; j < grads.length; j += 1) {
+      grp.appendChild(mkSvg(doc, 'rect', { width: '24', height: '24', fill: 'url(#' + uid + grads[j][0] + ')' }));
+    }
+    svg.appendChild(grp);
+    return svg;
+  }
+
+  function mkVendorSvg(doc, mkSvg, vendor) {
+    if (vendor === 'claude') {
+      var cSvg = mkSvg(doc, 'svg', { width: '14', height: '14', viewBox: '0 0 100 100', fill: 'currentColor', 'aria-hidden': 'true' });
+      cSvg.appendChild(mkSvg(doc, 'path', { d: CLAUDE_OFFICIAL_PATH }));
+      return cSvg;
+    }
+    if (vendor === 'orchestrator' || vendor === 'gemini') {
+      return mkGeminiColorSvg(doc, mkSvg);
+    }
+    var svg = mkSvg(doc, 'svg', { width: '14', height: '14', viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true' });
+    if (vendor === 'openai') {
+      svg.appendChild(mkSvg(doc, 'path', { d: 'M12 3.2a4.4 4.4 0 0 1 3.82 2.2l2.9 5a4.4 4.4 0 0 1 0 4.4l-2.9 5a4.4 4.4 0 0 1-3.82 2.2 4.4 4.4 0 0 1-3.82-2.2l-2.9-5a4.4 4.4 0 0 1 0-4.4l2.9-5A4.4 4.4 0 0 1 12 3.2Z', stroke: 'currentColor', 'stroke-width': '1.85', 'stroke-linejoin': 'round' }));
+      svg.appendChild(mkSvg(doc, 'path', { d: 'M12 7.4v9.2M8 9.7l8 4.6M16 9.7l-8 4.6', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round' }));
+      return svg;
+    }
+    svg.appendChild(mkSvg(doc, 'path', { d: 'M12 3.5l7.2 8.5L12 20.5 4.8 12 12 3.5Z', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linejoin': 'round' }));
+    svg.appendChild(mkSvg(doc, 'circle', { cx: '12', cy: '12', r: '2.2', fill: 'currentColor' }));
+    return svg;
+  }
+
+  function ensureAuxVendorStyle(doc) {
+    if (!doc || typeof doc.createElement !== 'function') return;
+    var ex = typeof doc.getElementById === 'function' ? doc.getElementById(AUX_VENDOR_STYLE_ID) : null;
+    if (ex) { if (ex.textContent !== AUX_VENDOR_CSS) ex.textContent = AUX_VENDOR_CSS; return; }
+    var st = doc.createElement('style');
+    st.id = AUX_VENDOR_STYLE_ID; st.setAttribute('id', AUX_VENDOR_STYLE_ID); st.setAttribute('data-ag-owned', '1'); st.textContent = AUX_VENDOR_CSS;
+    var host = doc.head || doc.documentElement;
+    if (host && typeof host.appendChild === 'function') host.appendChild(st);
+  }
+
+  function removeAuxVendorStyle(doc, safeRemove) {
+    if (!doc || typeof doc.getElementById !== 'function') return;
+    var el = doc.getElementById(AUX_VENDOR_STYLE_ID);
+    if (el && typeof safeRemove === 'function') safeRemove(el);
+    else if (el && typeof el.remove === 'function') el.remove();
+  }
+
+  function populateAuxButton(doc, sty, btn, sl, isO, orch, pk) {
+    var vendor = auxVendorOf(sl);
+    btn.setAttribute('data-aux-vendor', vendor);
+    var icoWrap = sty.mkEl(doc, 'span', 'ag-pp2d-aux-ico');
+    icoWrap.setAttribute('aria-hidden', 'true');
+    icoWrap.appendChild(mkVendorSvg(doc, sty.mkSvg, vendor));
+    btn.appendChild(icoWrap);
+    if (isO) {
+      btn.appendChild(sty.mkEl(doc, 'span', 'ag-pp2d-aux-name', orch ? pk.orchActive : pk.orchShort));
+      return;
+    }
+    btn.appendChild(sty.mkEl(doc, 'span', 'ag-pp2d-aux-name', sl.shortLabel || sl.title || 'Aux'));
+  }
+
   return {
     isFn: isFn, normTarget: normTarget, stopEv: stopEv, isConn: isConn, isIn: isIn,
     isEditable: isEditable, mkSynthEvent: mkSynthEvent, isNativeMenuOpen: isNativeMenuOpen,
     resolveHost: resolveHost, resolveHoldRingStops: resolveHoldRingStops, spawnHoldRing: spawnHoldRing,
     inferOrchBadge: inferOrchBadge, resolveBadge: resolveBadge, syncMiniKeycapOnButton: syncMiniKeycapOnButton,
     buildOrchestratorRegistry: buildOrchestratorRegistry, mergeOrderedLevels: mergeOrderedLevels,
+    AUX_VENDOR_STYLE_ID: AUX_VENDOR_STYLE_ID, AUX_VENDOR_CSS: AUX_VENDOR_CSS,
+    auxVendorOf: auxVendorOf, mkVendorSvg: mkVendorSvg, ensureAuxVendorStyle: ensureAuxVendorStyle,
+    removeAuxVendorStyle: removeAuxVendorStyle, populateAuxButton: populateAuxButton,
   };
 });

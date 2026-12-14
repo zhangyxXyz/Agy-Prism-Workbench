@@ -55,7 +55,7 @@
   }
 
   var OBSIDIAN_KIT = kitVars([
-    'rgba(16,18,25,0.96)', 'rgba(17,19,27,0.78)', G + '180deg,rgba(214,228,255,0.085) 0%,' + W + '0.015) 28%,rgba(0,0,0,0) 58%)',
+    'rgba(16,18,25,0.98)', 'rgba(17,19,27,0.93)', G + '180deg,rgba(214,228,255,0.085) 0%,' + W + '0.015) 28%,rgba(0,0,0,0) 58%)',
     'rgba(218,228,255,0.14)', 'inset 0 1px 0 rgba(235,243,255,0.13),0 22px 48px -16px rgba(0,0,0,0.76),0 4px 14px -4px rgba(0,0,0,0.5)', '186,214,255', 'rgba(218,228,255,0.12)', '0 22px 48px -14px rgba(0,0,0,0.78),0 4px 14px -4px rgba(0,0,0,0.52)',
     '#F1F2F6', '#B4B9C9', '#A6AEBF', '#9CA4B8', '#667088', '#4A5368', 'rgba(210,224,255,0.075)', 'rgba(218,228,255,0.16)', '#DCE6F7',
     'rgba(196,218,255,0.022)', '#9AA9C2', '#7686A1', TR, '#738099', '#566278',
@@ -63,7 +63,7 @@
     'rgba(218,232,255,0.075)', W + '0.042)', W + '0.09)', W + '0.085)'
   ]);
   var WARM_KIT = kitVars([
-    'rgba(24,22,19,0.96)', 'rgba(26,24,21,0.80)', G + '180deg,rgba(252,236,214,0.08) 0%,rgba(255,244,228,0.015) 28%,rgba(0,0,0,0) 58%)',
+    'rgba(24,22,19,0.98)', 'rgba(26,24,21,0.93)', G + '180deg,rgba(252,236,214,0.08) 0%,rgba(255,244,228,0.015) 28%,rgba(0,0,0,0) 58%)',
     'rgba(245,232,212,0.145)', 'inset 0 1px 0 rgba(255,244,228,0.12),0 22px 48px -16px rgba(0,0,0,0.78),0 4px 14px -4px rgba(0,0,0,0.52)', '246,222,196', 'rgba(245,232,212,0.13)', '0 22px 48px -14px rgba(0,0,0,0.80),0 4px 14px -4px rgba(0,0,0,0.54)',
     '#F2EFE9', '#C2BBB0', '#B4ACA0', '#A59D90', '#756B60', '#585046', 'rgba(245,230,210,0.075)', 'rgba(245,232,212,0.16)', '#EFE4D8',
     'rgba(245,228,205,0.022)', '#B0A394', '#897C6E', TR, '#82766A', '#665C52',
@@ -71,7 +71,7 @@
     'rgba(245,232,212,0.072)', 'rgba(245,230,210,0.042)', 'rgba(245,230,210,0.09)', 'rgba(255,244,228,0.085)'
   ]);
   var CRYSTAL_KIT = kitVars([
-    'rgba(248,251,255,0.97)', 'rgba(250,252,255,0.80)', G + '180deg,' + W + '0.88) 0%,rgba(244,248,255,0.32) 32%,' + W + '0) 64%)',
+    'rgba(248,251,255,0.98)', 'rgba(250,252,255,0.94)', G + '180deg,' + W + '0.88) 0%,rgba(244,248,255,0.32) 32%,' + W + '0) 64%)',
     'rgba(15,23,42,0.125)', 'inset 0 1px 0 ' + W + '0.94),0 18px 40px -14px rgba(15,23,42,0.16),0 2px 8px -2px rgba(15,23,42,0.06)', '37,99,235', 'rgba(15,23,42,0.11)', '0 18px 42px -12px rgba(15,23,42,0.20),0 2px 8px -2px rgba(15,23,42,0.08)',
     '#0F172A', '#45556C', '#4D5C73', '#53637A', '#7A889E', '#98A5B9', 'rgba(15,23,42,0.055)', 'rgba(15,23,42,0.13)', '#1E293B',
     'rgba(37,99,235,0.022)', '#4E5D75', '#708097', TR, '#707E95', '#919DB1',
@@ -79,7 +79,7 @@
     'rgba(15,23,42,0.052)', W + '0.72)', W + '0.96)', W + '0.85)'
   ]);
   var ALABASTER_KIT = kitVars([
-    'rgba(250,248,242,0.97)', 'rgba(252,250,244,0.82)', G + '180deg,rgba(255,254,250,0.88) 0%,rgba(248,244,234,0.34) 32%,' + W + '0) 64%)',
+    'rgba(250,248,242,0.98)', 'rgba(252,250,244,0.95)', G + '180deg,rgba(255,254,250,0.88) 0%,rgba(248,244,234,0.34) 32%,' + W + '0) 64%)',
     'rgba(52,40,26,0.13)', 'inset 0 1px 0 rgba(255,254,250,0.94),0 18px 40px -14px rgba(42,32,20,0.16),0 2px 8px -2px rgba(42,32,20,0.06)', '180,104,52', 'rgba(52,40,26,0.12)', '0 18px 42px -12px rgba(42,32,20,0.20),0 2px 8px -2px rgba(42,32,20,0.08)',
     '#1C1814', '#4E463D', '#564D43', '#5C5349', '#857B6F', '#A59B8E', 'rgba(42,32,20,0.058)', 'rgba(42,32,20,0.14)', '#2A241E',
     'rgba(180,104,52,0.022)', '#5D5246', '#807465', TR, '#7E7468', '#9B9285',
@@ -141,7 +141,7 @@ R + '[data-accent="mono"][data-theme="dark"] ' + K + 'cell.is-avail{--p2-el-fg:#
 R + '[data-accent="mono"][data-theme="light"]{--p2-cursor:#1E293B;--p2-cur-glow:0.12;--p2-focus:#334155;--p2-aux-accent:#1E293B;--p2-orch-fg:#0F172A;--p2-orch-line:' + G + '90deg,#475569 0%,#0F172A 100%);--p2-sel-ink:#F8FAFC;--p2-active-rgb:30,41,59;}',
 R + '[data-accent="mono"][data-theme="light"] ' + K + 'cell.is-avail{--p2-el-fg:#1E293B;--p2-el-prism:#334155;--p2-el-sel:' + G + '158deg,#475569 0%,#1E293B 100%);--p2-el-sel-bd:#0F172A;--p2-el-glow:rgba(15,23,42,0.18);--p2-el-rgb:30,41,59;}',
 P + 'shell{position:relative;isolation:isolate;width:var(--p2-shell-w,min(100%,760px));min-height:248px;max-height:296px;margin:0;box-sizing:border-box;display:flex;flex-direction:column;gap:9px;padding:12px 12px 9px;background:' + TR + ';border:1px solid ' + V + 'glass-bd);border-radius:' + V + 'radius);box-shadow:' + V + 'glass-shadow);color:' + V + 'fg);overflow:visible;opacity:0;transform:translate3d(0,8px,0);transition:opacity ' + V + 'open-dur) ' + V + 'open-ease),transform ' + V + 'open-dur) ' + V + 'open-ease);}',
-P + 'shell::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;' + PN + ';transform:translateZ(0);contain:layout style paint;background-color:' + V + 'glass-bg);background-image:' + V + 'glass-sheen);backdrop-filter:blur(20px) saturate(145%);-webkit-backdrop-filter:blur(20px) saturate(145%);}',
+P + 'shell::before{content:"";position:absolute;inset:0;z-index:-1;padding:0;opacity:1;clip-path:none;mask:none;-webkit-mask:none;border-radius:inherit;' + PN + ';transform:translateZ(0);contain:layout style paint;background-color:' + V + 'glass-bg);background-image:' + V + 'glass-sheen);backdrop-filter:blur(20px) saturate(145%);-webkit-backdrop-filter:blur(20px) saturate(145%);}',
 'html[data-ag-cs-perf-mode="performance"] ' + P + 'shell::before,html[data-ag-cs-perf-mode="eco"] ' + P + 'shell::before,html[data-ag-cs-motion="off"] ' + P + 'shell::before,' + M('off', ' ' + K + 'shell::before') + '{backdrop-filter:none' + IM + ';-webkit-backdrop-filter:none' + IM + ';background-color:' + V + 'float-bg);}',
 R + '[data-open="1"] ' + K + 'shell{opacity:1;transform:translate3d(0,0,0);}',
 R + '[data-closing="1"] ' + K + 'shell{opacity:0;transform:translate3d(0,6px,0);transition-duration:' + V + 'close-dur);transition-timing-function:' + V + 'close-ease);}',
@@ -299,7 +299,7 @@ WP + ' ' + K + 'cell.is-avail:not(.is-selected):hover::before{background:' + V +
     if (!doc) return null;
     var ex = typeof doc.getElementById === 'function' ? doc.getElementById(STYLE_ID) : null;
     if (ex) {
-      if (ex.getAttribute && ex.getAttribute('data-p2d') !== '6') { ex.textContent = PICKER_2D_CSS; ex.setAttribute('data-p2d', '6'); }
+      if (ex.textContent !== PICKER_2D_CSS || (ex.getAttribute && ex.getAttribute('data-p2d') !== '6')) { ex.textContent = PICKER_2D_CSS; ex.setAttribute('data-p2d', '6'); }
       return ex;
     }
     var st = doc.createElement('style');
