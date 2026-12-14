@@ -777,6 +777,45 @@ test('Overview mergeCapabilities scopes project MCPs to active workspace, hides 
   // On macOS / Linux POSIX paths: project-scoped MCP matches strictly inside workspace
   const macRes = ovCss.mergeCapabilities(liveCaps, { mcpServers: [], skills: [], agents: [] }, '/Users/alice/work/app');
   assert.deepEqual(macRes.mcps.map((m) => m.name), ['company-mcp_iwiki', 'company-mcp_tapd_mcp_http', 'mac-proj_tool']);
+
+  // Antigravity v2.40 Protobuf v3 McpServerSpec defaults (isGlobal: false, scopePath: '') must preserve live status=2 green dots & infer global/project scope from inventory paths
+  const protoV3Res = ovCss.mergeCapabilities(
+    {
+      loaded: true,
+      mcps: [
+        { name: 'CocoIndex', origName: '', isGlobal: false, disabled: false, scopePath: '', status: 2, toolCount: 1 },
+        { name: 'CodeGraph', origName: '', isGlobal: false, disabled: false, scopePath: '', status: 2, toolCount: 1 },
+        { name: 'REA', origName: '', isGlobal: false, disabled: false, scopePath: '', status: 2, toolCount: 285 },
+        { name: 'ProjLocalMcp', origName: '', isGlobal: false, disabled: false, scopePath: '', status: 2, toolCount: 4 },
+      ],
+    },
+    {
+      mcpServers: ['CocoIndex', 'CodeGraph', 'REA', 'ProjLocalMcp'],
+      skills: [],
+      agents: [],
+      rules: [],
+      paths: {
+        mcpServers: {
+          CocoIndex: 'C:/Users/seiun/.gemini/config/mcp_config.json',
+          CodeGraph: 'C:/Users/seiun/.gemini/config/mcp_config.json',
+          REA: 'C:/Users/seiun/.gemini/config/mcp_config.json',
+          ProjLocalMcp: 'E:/Craft/AIInfra/Agy-Prism-Workbench/.mcp.json',
+        },
+      },
+    },
+    'E:/Craft/AIInfra/Agy-Prism-Workbench'
+  );
+  assert.equal(protoV3Res.hasLive, true);
+  assert.equal(protoV3Res.onlineCount, 4);
+  assert.deepEqual(
+    protoV3Res.mcps.map((m) => [m.name, m.status, m.isGlobal, m.toolCount]),
+    [
+      ['CocoIndex', 2, true, 1],
+      ['CodeGraph', 2, true, 1],
+      ['ProjLocalMcp', 2, false, 4],
+      ['REA', 2, true, 285],
+    ]
+  );
 });
 
 test('Overview inventory paths, safe reveal/open validation, unified hover tip card, and integrated context menu contracts', async () => {

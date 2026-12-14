@@ -273,7 +273,8 @@
             else if (mv && mv.store && typeof mv.store.getState === 'function') store = mv.store;
           }
           if (!ls) {
-            for (const c of [p?.languageServerClient, p?.lsClient, mv?.languageServerClient, mv?.lsClient, mv]) {
+            for (const rawC of [p?.agentService, mv?.agentService, p?.languageServerClient, p?.lsClient, mv?.languageServerClient, mv?.lsClient, mv]) {
+              const c = typeof rawC === 'function' ? (() => { try { return rawC(false) || rawC(); } catch { return null; } })() : rawC;
               if (c && typeof c.getMcpServerStates === 'function') { ls = c; break; }
             }
           }
@@ -379,12 +380,17 @@
           if (!name || mSeen.has(name.toLowerCase())) continue;
           mSeen.add(name.toLowerCase());
           const toolCount = Array.isArray(s?.tools) ? s.tools.length : (Number(s?.toolCount) || 0);
+          const scopePath = decodeFileUriToPath(String(sp?.configPath || sp?.pluginRoot || sp?.cwd || '')).trim();
+          const normScope = scopePath.replace(/\\/g, '/');
+          const cScope = sp?.customizationScope;
+          const isExplicitWsScope = cScope === 2 || (typeof cScope === 'string' && /WORKSPACE|PROJECT|REPO/i.test(cScope));
+          const isGlobalPath = Boolean(normScope && /\/\.gemini\/(?:config|antigravity)(?:\/|$)/i.test(normScope));
           mcps.push({
             name,
             origName: String(sp?.originalServerName || '').trim(),
-            isGlobal: sp?.isGlobal !== false,
+            isGlobal: sp?.isGlobal === true || isGlobalPath || (!normScope && !isExplicitWsScope),
             disabled: Boolean(sp?.disabled),
-            scopePath: String(sp?.configPath || sp?.pluginRoot || sp?.cwd || '').trim(),
+            scopePath,
             status: normalizeMcpStatus(s?.status, toolCount),
             toolCount,
           });

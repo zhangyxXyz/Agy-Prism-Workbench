@@ -284,9 +284,17 @@
     const liveMcps = Array.isArray(liveCaps?.mcps) ? liveCaps.mcps : [];
     for (const m of liveMcps) {
       if (!m || !m.name) continue;
-      if (m.isGlobal === false && !isPathInWorkspace(m.scopePath, wsDir)) continue;
       const ck = canonMcpKey(m.name, m.origName) || normMcpToken(m.name);
       const fk = normMcpToken(m.name);
+      const cleanScope = cleanDisplayPath(m.scopePath);
+      const resolvedPath = cleanScope || paths.mcpServers[m.name] || (ck && mcpPathByCanon.get(ck)) || '';
+      const effIsGlobal =
+        m.isGlobal === true ||
+        (!cleanScope
+          ? (!resolvedPath || !isPathInWorkspace(resolvedPath, wsDir))
+          : Boolean(/\/\.gemini\/(?:config|antigravity)(?:\/|$)/i.test(cleanScope)));
+      const checkPath = cleanScope || resolvedPath;
+      if (!effIsGlobal && checkPath && !isPathInWorkspace(checkPath, wsDir)) continue;
       if (m.disabled) {
         if (ck) disabledKeys.add(ck);
         if (fk) disabledKeys.add(fk);
@@ -295,12 +303,11 @@
       scopedLiveCount += 1;
       if (ck) knownKeys.add(ck);
       if (fk) knownKeys.add(fk);
-      const resolvedPath = cleanDisplayPath(m.scopePath) || paths.mcpServers[m.name] || (ck && mcpPathByCanon.get(ck)) || '';
       if (resolvedPath) {
         paths.mcpServers[m.name] = resolvedPath;
         if (ck) mcpPathByCanon.set(ck, resolvedPath);
       }
-      const nextM = resolvedPath ? Object.assign({}, m, { path: resolvedPath }) : m;
+      const nextM = Object.assign({}, m, { isGlobal: effIsGlobal }, resolvedPath ? { path: resolvedPath } : null);
       const prev = mMap.get(ck);
       if (!prev || rank(nextM.status) < rank(prev.status)) mMap.set(ck, nextM);
     }
