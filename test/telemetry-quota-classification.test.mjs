@@ -755,7 +755,8 @@ test('v2.40.0 consumption-driven quota sync: 0 idle calls, 300s cooldown, timest
   const futureWeek = '2026-12-17T00:00:00.000Z';
   let fakeNow = Date.parse('2026-12-12T04:00:00.000Z');
   let queriesState = {};
-  let trajSummariesState = {};
+  let summaryReads = 0;
+  const trajSummariesState = new Proxy({}, { ownKeys() { summaryReads++; return []; } });
   let currentEmail = 'cold@example.test';
   let live5hFrac = 0.89;
   let nextCloudWeeklyFrac = 0.52;
@@ -834,6 +835,7 @@ test('v2.40.0 consumption-driven quota sync: 0 idle calls, 300s cooldown, timest
   // 0) Opt-in passive mode (passiveQuotaOnly: true): strictly 0 retrieveUserQuotaSummary calls even on cold start
   const r0 = await vm.runInContext(buildRendererRpcExpression('GetUserStatus', { passiveQuotaOnly: true }), sandbox);
   assert.equal(r0.ok, true);
+  assert.equal(summaryReads, 0, 'passive quota must not scan conversations');
   assert.deepEqual(cloudCalls, [], 'Opt-in passive GetUserStatus (passiveQuotaOnly: true) must emit 0 retrieveUserQuotaSummary calls');
   assert.equal(r0.data.quotaSummary, undefined);
 
@@ -931,6 +933,16 @@ test('v2.40.0 consumption-driven quota sync: 0 idle calls, 300s cooldown, timest
   currentEmail = 'other@example.test';
   nextCloudWeeklyFrac = 0.77;
   fakeNow += 400_000;
+  const passive = () => vm.runInContext(buildRendererRpcExpression('GetUserStatus', { passiveQuotaOnly: true }), sandbox);
+  assert.equal(sandbox.__agPrismLazyQuota, undefined, 'account cache must stay private');
+  assert.equal((await passive()).data.quotaSummary, undefined, 'ignore previous account Redux snapshot');
+  delete queriesState['getModelQuota(undefined)'].fulfilledTimeStamp;
+  assert.equal((await passive()).data.quotaSummary, undefined, 'do not reuse an undated snapshot on subsequent reads');
+  queriesState['getModelQuota(undefined)'].fulfilledTimeStamp = fakeNow;
+  assert.equal((await passive()).data.quotaSummary?.groups?.[0]?.buckets?.[1]?.remainingFraction, 0.91,
+    'accept a snapshot refreshed in the exact millisecond of the switch');
+  currentEmail = 'next@example.test';
+  fakeNow++;
   queriesState = {};
   const r7 = await vm.runInContext(buildRendererRpcExpression('GetUserStatus', { passiveQuotaOnly: false }), sandbox);
   assert.deepEqual(cloudCalls, [false, false, false, false]);
@@ -1267,4 +1279,49 @@ test('A1+A2+P2: remote summaries error propagation, heavy rollup live metadata f
   assert.equal(gmRes.data.numTotalSteps, 10);
   assert.equal(gmRes.data.generatorMetadata[0].chatModel.usage.inputTokens, '120');
   assert.equal(gmRes.data.generatorMetadata[0].chatModel.usage.secretText, undefined);
+});
+
+test('Issue #443: GetUserStatus resetTime fallback classifies >6h (e.g. 8h) as weekly and <=6h (e.g. 4h) as 5h', async (t) => {
+  const { MetricsStore } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
+  const realNow = Date.now;
+  const baseNow = Date.parse('2026-12-15T00:00:00.000Z');
+  Date.now = () => baseNow;
+  t.after(() => { Date.now = realNow; });
+
+  const store = new MetricsStore({
+    async discover() { return { pid: 1, mode: 'renderer-proxy' }; },
+    async call(method) {
+      if (method === 'GetUserStatus') {
+        return {
+          userStatus: {
+            email: 'issue-443@example.test',
+            cascadeModelConfigData: {
+              clientModelConfigs: [
+                {
+                  label: 'Gemini 4 Neon',
+                  modelOrAlias: { model: 'MODEL_GEMINI_4_NEON' },
+                  quotaInfo: { remainingFraction: 0.62, resetTime: new Date(baseNow + 8 * 3600 * 1000).toISOString() },
+                },
+                {
+                  label: 'Claude Opus 4.6',
+                  modelOrAlias: { model: 'MODEL_CLAUDE_4_6_OPUS' },
+                  quotaInfo: { remainingFraction: 0.45, resetTime: new Date(baseNow + 4 * 3600 * 1000).toISOString() },
+                },
+              ],
+            },
+          },
+        };
+      }
+      return {};
+    },
+  }, { background: null, transcripts: null });
+  t.after(() => store.dispose());
+
+  await store.refreshQuota(true);
+  const gem = store.quota.find((g) => g.id === 'gemini');
+  const claude = store.quota.find((g) => g.id === 'claude');
+  assert.equal(gem?.windows?.weekly?.remaining, 0.62, '8h resetTime (>6h) must classify as weekly');
+  assert.equal(gem?.windows?.['5h']?.available, false);
+  assert.equal(claude?.windows?.['5h']?.remaining, 0.45, '4h resetTime (<=6h) must classify as 5h');
+  assert.equal(claude?.windows?.weekly?.available, false);
 });

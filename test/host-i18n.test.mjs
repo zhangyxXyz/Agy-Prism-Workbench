@@ -407,6 +407,7 @@ test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4902 exact + 472 patte
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
   assert.equal(exactKeys.length, 4902);
+  assert.equal(dict.exact['Instructions and tools'], '指令与工具');
   assert.equal((dict.patterns || []).length, 472);
   assert.equal(dict.exact.Auto, undefined, 'Effort tier "Auto" must stay excluded from host-i18n exact dictionary');
   assert.equal(dict.exact.Uninstall, '卸载');
@@ -6415,6 +6416,7 @@ test('Issue #429: zh-TW on-demand Ch4/Ch4.5 routing, dictionary hygiene, liveCfg
   assert.equal(twDict.locale, 'zh-TW');
   assert.equal(swTwDict.locale, 'zh-TW');
   assert.equal(Object.keys(twDict.exact).length, 4902);
+  assert.equal(twDict.exact['Instructions and tools'], '指令與工具');
   assert.equal(twDict.patterns.length, 472);
   assert.equal(Object.keys(swTwDict.exact).length, 201);
   assert.equal(swTwDict.patterns.length, 56);

@@ -5,6 +5,148 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.1.0-beta.6] - 2026-12-17
+
+> **Obsidian Prism `v1.1.0-beta.6` (Preview)** delivers **Hot-Heal Circuit Breaking & Atomic Dual-Manifest Sync (`#448`, [PR #461](https://github.com/RMvdesi/obsidian-prism/pull/461))**, **Hardened Windows One-Shot Archive & Safe Relaunch Reliability (`#453`, [PR #454](https://github.com/RMvdesi/obsidian-prism/pull/454))**, **Opt-In Plaintext HTTP LAN Model Endpoints (`#437`) & Account-Switch Quota Scope Isolation (`#406`)**, **`telemetryVialMode` Persistence & Telemetry Passive Reset Polish ([PR #449](https://github.com/RMvdesi/obsidian-prism/pull/449))**, **Prism Dock & Host Compatibility Fixes ([PR #450](https://github.com/RMvdesi/obsidian-prism/pull/450), [PR #451](https://github.com/RMvdesi/obsidian-prism/pull/451), [PR #452](https://github.com/RMvdesi/obsidian-prism/pull/452), [PR #456](https://github.com/RMvdesi/obsidian-prism/pull/456), [PR #457](https://github.com/RMvdesi/obsidian-prism/pull/457), [PR #459](https://github.com/RMvdesi/obsidian-prism/pull/459), `#455`, `#460`)**, **Standalone Context-Menu Composer Paste/Clear & Visible Quick-Action Labels (`#463`)**, **`0·10Ne` / `0·18Ar` Orchestrator Badges (`#464`)**, **Duotone Permission Icon Auto-Heal (`#465`)**, and **Core Bundle Slimming, Sharded Compile-Cache Recovery & Contributor Credits**.
+>
+> **Obsidian Prism `v1.1.0-beta.6`（预览版）**带来：**热自愈版本失配熔断与双目录独立清单原子同步（`#448`、[PR #461](https://github.com/RMvdesi/obsidian-prism/pull/461)）**、**Windows 归档两段式过滤与嵌套进程组下一次性归档/安全重启可靠性提升（`#453`、[PR #454](https://github.com/RMvdesi/obsidian-prism/pull/454)）**、**显式允许局域网明文 HTTP 与 80 端口模型直连（`#437`）及切号配额作用域严格隔离（`#406`）**、**`telemetryVialMode` 跨端口持久化与被动配额重置圆点对齐（[PR #449](https://github.com/RMvdesi/obsidian-prism/pull/449)）**、**Prism Dock / 分区 / 滚动条 / `2.41.1` `/btw` / 桌宠多项兼容性修复（[PR #450](https://github.com/RMvdesi/obsidian-prism/pull/450)、[PR #451](https://github.com/RMvdesi/obsidian-prism/pull/451)、[PR #452](https://github.com/RMvdesi/obsidian-prism/pull/452)、[PR #456](https://github.com/RMvdesi/obsidian-prism/pull/456)、[PR #457](https://github.com/RMvdesi/obsidian-prism/pull/457)、[PR #459](https://github.com/RMvdesi/obsidian-prism/pull/459)、`#455`、`#460`）**、**关闭草稿箱时输入框右键粘贴/清空/贴图与快捷轨可见短标（`#463`）**、**编排器 `0·10Ne` / `0·18Ar` 统一徽章（`#464`）**、**切入历史会话双色调权限图标自动恢复（`#465`）**，以及 **`Ch1` 瘦身、分片编译缓存恢复与社区贡献者名录补录**。
+>
+> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
+
+### Upgrade & Installation Notes / 升级与安装温馨提示
+
+- **Beta Upgrade Safety**: Upgrading from `v1.0.9` or `v1.1.0-beta.1–beta.5` preserves `config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, DLC packs, and telemetry ledgers losslessly. Modules still under active iteration (`Interaction & Workflow Suite`, `Context Guard`, and `Mascot`) carry **`Beta`** badges in Prism Dock.
+  - **Beta 升级保护**：从 `v1.0.9` 或 `v1.1.0-beta.1–beta.5` 覆盖升级时，配置、样式、壁纸、分区、草稿、DLC 与遥测账本 100% 无损保留；三大持续打磨模块均已标识 **`Beta`**。
+- **Git Source / CLI**: Run `git pull --ff-only` (or **Prism Dock → System → Sync**) and restart Antigravity once, or deploy binary-free via `npm run install:plugin` (Node.js >= 22).
+  - **Git 源码 / CLI 安装**：执行 `git pull --ff-only`（或在 **Prism Dock → 系统 → 同步**）后重启一次 Antigravity，或使用 `npm run install:plugin` 免二进制部署（需 Node.js >= 22）。
+
+---
+
+### English Summary
+
+#### Stability, Sync Integrity, Archive Reliability & Security Isolation
+- **Hot-Heal Circuit Breaking & Dual-Manifest Atomic Commit (`#448`, [PR #461](https://github.com/RMvdesi/obsidian-prism/pull/461))**:
+  - Deferred `install-manifest.json` alongside `plugin.json` and `package.json` during atomic upgrades so partial sync never bumps versions prematurely, and added a repeated version-mismatch circuit breaker in session healing (`>3` retries stop reinjection until repaired or navigated).
+- **Windows Archive Filtering & Nested Process Group Reliability (`#453`, [PR #454](https://github.com/RMvdesi/obsidian-prism/pull/454))**:
+  - Applied two-stage Windows process filtering in archive rescue loops (eliminating verbose `/V` stalls and preserving loop throttling) and improved one-shot archive and safe-relaunch reliability under nested Windows process groups with strict parent verification.
+- **LAN HTTP Opt-In (`#437`) & Account-Switch Quota Isolation (`#406`)**:
+  - Allowed explicit opt-in plaintext HTTP endpoints on private IPv4 LAN hosts—including port `80` and non-privileged ports—with automatic proxy bypass for local/LAN LLM models while keeping public/remote endpoints strictly HTTPS.
+  - Isolated quota caches by `quotaEpoch` and `quotaSince` across account switches so stale snapshots from a previous account or degraded local-API-key checks never overwrite the active account, and clarified passive-mode & telemetry disclaimers in documentation.
+
+#### Host Compatibility, Prism Dock & Interaction Fixes
+- **`telemetryVialMode` Persistence & Dock Polish ([PR #449](https://github.com/RMvdesi/obsidian-prism/pull/449), [PR #450](https://github.com/RMvdesi/obsidian-prism/pull/450), [PR #451](https://github.com/RMvdesi/obsidian-prism/pull/451))**:
+  - Persisted `telemetryVialMode` (`vial` / `bar`) cleanly across restarts and ports in `config.json`, added `telemetryPassiveQuotaOnly: false` to Dock default tables so its reset indicator activates accurately, scaled Dock reset indicators proportionally via `em`, and guarded theme-switch transitions against dismissing Prism Dock.
+- **Project Partitions, Overlay Scrollbar, `/btw` & Mascot Fixes ([PR #452](https://github.com/RMvdesi/obsidian-prism/pull/452), [PR #456](https://github.com/RMvdesi/obsidian-prism/pull/456), [PR #457](https://github.com/RMvdesi/obsidian-prism/pull/457), [PR #459](https://github.com/RMvdesi/obsidian-prism/pull/459), `#455`, `#460`)**:
+  - Prioritized `projectId` matching cleanly in `Ch17` project partitions ([PR #452](https://github.com/RMvdesi/obsidian-prism/pull/452)).
+  - Allowed smooth dragging on the floating overlay scrollbar even while the reading position lock is active (`#455`, [PR #456](https://github.com/RMvdesi/obsidian-prism/pull/456)).
+  - Excluded `[data-testid="model-selector-trigger"]` from the `Antigravity 2.41.1` `/btw` side-question button fallback selector to prevent false clicks ([PR #457](https://github.com/RMvdesi/obsidian-prism/pull/457)).
+  - Restored mascot mid-air grab motion recovery and reclaimed unfocused starlight canvas overhead (`#460`, [PR #459](https://github.com/RMvdesi/obsidian-prism/pull/459)).
+- **Independent Context-Menu Composer Actions, Unified Orchestrator Badges & Permission Icon Auto-Heal (`#463`, `#464`, `#465`)**:
+  - Made Lexical and `<textarea>` right-click **Paste**, **Clear**, and clipboard **Image Paste** work independently even when `composerDrafts` is disabled, and exposed compact visible labels on quick-action rail buttons across all 11 locales (`#463`).
+  - Unified compact orchestrator badges to `0·10Ne` and `0·18Ar` across the 2D picker, stub, and host bridge (`#464`).
+  - Automatically healed duotone permission icons when switching into historical conversations or after React icon unmounts (`#465`).
+
+#### Core Slimming, Sharded Cache Recovery & Contributors
+- Reduced `Ch1` core payload overhead, restored per-shard `bundle-cache` write confirmation (`markChannelWritten`) with cache integrity checks, and backfilled historical and new contributors in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md).
+
+---
+
+### 中文更新摘要
+
+#### 稳定性、同步一致性、归档可靠性与安全隔离
+- **热自愈版本失配熔断与双目录独立清单原子提交（`#448`、[PR #461](https://github.com/RMvdesi/obsidian-prism/pull/461)）**：
+  - 在原子升级排序中将 `install-manifest.json` 与 `plugin.json`、`package.json` 一并延后提交，防止半途同步提前改写版本号；并在会话自愈中加入版本失配熔断（连续失配 3 次即停用重注入，直到修复或切换页面后恢复）。
+- **Windows 归档两段式过滤与嵌套进程组可靠性提升（`#453`、[PR #454](https://github.com/RMvdesi/obsidian-prism/pull/454)）**：
+  - 为 Windows 归档守护循环接入两段式进程过滤（消除全量 `/V` 超时卡顿并保持循环节流），同时提升嵌套 Windows 进程组下一次性归档与安全重启的可靠性，并补充严格的父进程与作业校验。
+- **局域网 HTTP 显式放行（`#437`）与切号配额严格隔离（`#406`）**：
+  - 在用户显式开启明文 HTTP 后，支持私有 IPv4 局域网端点（含 `80` 端口及非特权端口）直连并自动绕过系统代理，公网地址仍保持严格 HTTPS 约束。
+  - 按 `quotaEpoch` 与 `quotaSince` 对切号时的配额缓存做严格隔离，杜绝旧账号延迟回包或本地 API Key 降级检测污染当前账号视图，并在说明文档中澄清被动模式与账号隔离边界。
+
+#### 宿主兼容性、Prism Dock 与交互体验修复
+- **`telemetryVialMode` 持久化与 Prism Dock 细节打磨（[PR #449](https://github.com/RMvdesi/obsidian-prism/pull/449)、[PR #450](https://github.com/RMvdesi/obsidian-prism/pull/450)、[PR #451](https://github.com/RMvdesi/obsidian-prism/pull/451)）**：
+  - 补全底栏上下文遥测显示模式（试管 / 细条）的 `config.json` 跨端口/跨重启持久化，并在 Dock 默认表中补入 `telemetryPassiveQuotaOnly: false` 使恢复默认小圆点正常点亮；修复标题缩放时重置按钮尺寸随 `em` 等比同步，以及切主题过渡期间误关闭 Dock 的问题。
+- **项目分区、悬浮滚动条、`/btw` 防误中与桌宠恢复（[PR #452](https://github.com/RMvdesi/obsidian-prism/pull/452)、[PR #456](https://github.com/RMvdesi/obsidian-prism/pull/456)、[PR #457](https://github.com/RMvdesi/obsidian-prism/pull/457)、[PR #459](https://github.com/RMvdesi/obsidian-prism/pull/459)、`#455`、`#460`）**：
+  - 优化 `Ch17` 项目分区按 `projectId` 优先匹配的准确性（[PR #452](https://github.com/RMvdesi/obsidian-prism/pull/452)）。
+  - 修复开启阅读位置锁定后拖动悬浮滚动条被意外弹回的问题（`#455`、[PR #456](https://github.com/RMvdesi/obsidian-prism/pull/456)）。
+  - 从 `Antigravity 2.41.1` `/btw` 按钮兜底选择器中排除 `[data-testid="model-selector-trigger"]`，避免误触模型选择器（[PR #457](https://github.com/RMvdesi/obsidian-prism/pull/457)）。
+  - 修复桌宠空中抓取后的动作恢复，并在窗口失焦时及时回收星屑画布占用的绘制资源（`#460`、[PR #459](https://github.com/RMvdesi/obsidian-prism/pull/459)）。
+- **草稿箱关闭时右键独立粘贴清空、统一编排器徽章与权限图标自愈（`#463`、`#464`、`#465`）**：
+  - 关闭 `composerDrafts` 时，右键菜单依然独立支持 Lexical 与标准输入框的**粘贴**、**清空**及剪贴板**图片粘贴**，并为 11 语快操作按钮增加紧凑可见短标（`#463`）。
+  - 统一 2D 周期表、懒加载 stub 与宿主桥中的编排器精简徽章为 `0·10Ne` 与 `0·18Ar`（`#464`）。
+  - 修复切换进入历史会话或宿主重绘后双色调权限图标退回原生样式的问题（`#465`）。
+
+#### 核心包瘦身、分片编译缓存恢复与贡献者名录
+- 进一步精简 `Ch1` 首屏注入体积，恢复按分片逐项确认写入的 `bundle-cache`（`markChannelWritten`）并补全异常回滚测试，同时在 [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md) 中系统补录历史及本批新增社区贡献者。
+
+---
+
+### Acknowledgements / 社区致谢（Community Credits）
+
+- Heartfelt thanks to every community contributor and feedback reporter advancing **Obsidian Prism `v1.1.0-beta.6`** (merged PRs carry `Co-authored-by` attribution and permanent credits in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md)):
+  - **Code Contributors (PRs)**: **[@CNjpg-lgtm](https://github.com/CNjpg-lgtm)** ([PR #461](https://github.com/RMvdesi/obsidian-prism/pull/461)), **[@Fl4tsnark](https://github.com/Fl4tsnark)** ([PR #449](https://github.com/RMvdesi/obsidian-prism/pull/449)), **[@beihuNF](https://github.com/beihuNF)** ([PR #450](https://github.com/RMvdesi/obsidian-prism/pull/450), [PR #451](https://github.com/RMvdesi/obsidian-prism/pull/451)), **[@Riverstrive](https://github.com/Riverstrive)** ([PR #452](https://github.com/RMvdesi/obsidian-prism/pull/452)), **[@shyboy](https://github.com/shyboy)** ([PR #454](https://github.com/RMvdesi/obsidian-prism/pull/454)), **[@Gruu6y](https://github.com/Gruu6y)** ([PR #456](https://github.com/RMvdesi/obsidian-prism/pull/456), [PR #459](https://github.com/RMvdesi/obsidian-prism/pull/459)), and **[@linmeng862-byte](https://github.com/linmeng862-byte)** ([PR #457](https://github.com/RMvdesi/obsidian-prism/pull/457)).
+  - **Issue Reports & Community Feedback**: **[@lris-xxx](https://github.com/lris-xxx)** (`#465`), **[@Wenzi1911](https://github.com/Wenzi1911)** (`#464`), **[@peco331](https://github.com/peco331)** (`#463`), **[@laaaj6](https://github.com/laaaj6)** (`#448`), **[@lanayalouisforever](https://github.com/lanayalouisforever)** (`#437`), and **[@hukun01](https://github.com/hukun01)** (`#406`).
+
+## [1.1.0-beta.5] - 2026-12-15
+
+> **Obsidian Prism `v1.1.0-beta.5` (Preview)** delivers **Redesigned Native-Feel Silent Context Guard & `Antigravity 2.40.1` Compatibility (`Beta`, `#93`, `#141`)**, **Wallpaper Studio Docked-Browser Cutout Anti-Flicker & Clear Home Top Bar ([PR #441](https://github.com/RMvdesi/obsidian-prism/pull/441))**, and **Target Fixes for `2.40.1` Sidebar Automation Badge Hover Readability (`#446`), `"Instructions and tools"` Localization, `6h` Weekly Quota Reset Classification (`#443`), Prism Dock Card Badge Wrapping ([PR #445](https://github.com/RMvdesi/obsidian-prism/pull/445)), and Two-Stage Serial CI Test Scheduling (`#444`)**.
+>
+> **Obsidian Prism `v1.1.0-beta.5`（预览版）**带来：**原生风格静默上下文守卫重塑与 `Antigravity 2.40.1` 适配（`Beta`，`#93`、`#141`）**、**壁纸工坊右侧内置浏览器几何挖空防闪烁与 Home 首页顶栏通透去硬边毛玻璃挡板（[PR #441](https://github.com/RMvdesi/obsidian-prism/pull/441)）**，以及 **`2.40.1` 侧栏自动化角标悬停防透底（`#446`）与上下文明细词条、周配额重置 `6h` 分窗修正（`#443`）、Prism Dock 卡片徽章自动换行（[PR #445](https://github.com/RMvdesi/obsidian-prism/pull/445)）与两阶段防抖 CI 测试调度（`#444`）**。
+>
+> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
+
+### Upgrade & Installation Notes / 升级与安装温馨提示
+
+- **Beta Upgrade Safety**: Upgrading from `v1.0.9` or `v1.1.0-beta.1/2/3/4` preserves `config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, DLC packs, and telemetry ledgers losslessly. Modules still under active iteration (`Interaction & Workflow Suite`, `Context Guard`, and `Mascot`) carry **`Beta`** badges in Prism Dock.
+  - **Beta 升级保护**：从 `v1.0.9` 或 `v1.1.0-beta.1/2/3/4` 覆盖升级时，配置、样式、壁纸、分区、草稿、DLC 与遥测账本 100% 无损保留；三大持续打磨模块均已标识 **`Beta`**。
+- **Git Source / CLI**: Run `git pull --ff-only` (or **Prism Dock → System → Sync**) and restart Antigravity once, or deploy binary-free via `npm run install:plugin` (Node.js >= 22).
+  - **Git 源码 / CLI 安装**：执行 `git pull --ff-only`（或在 **Prism Dock → 系统 → 同步**）后重启一次 Antigravity，或使用 `npm run install:plugin` 免二进制部署（需 Node.js >= 22）。
+
+---
+
+### English Summary
+
+#### Silent Context Guard Redesign & Antigravity 2.40.1 Compatibility
+- **Redesigned Native-Feel Silent Context Guard (`Beta`, `#93`, `#141`)**:
+  - Rebuilt Context Guard into a compact, monochrome native-style card inside the status bar (`75% / 80% / 85% / 90% / Off` thresholds plus a one-click **Compact now** action) that executes `/compact` silently in the background without stealing focus, altering unsent drafts, or showing intrusive overlays.
+  - Added strict per-session isolation (separating main conversations from `/btw` side-panel tabs and subagent tabs while keeping the maximized floating main composer supported), live pre-send snapshot re-verification, offline/history fallback filtering, native compaction detection to prevent duplicate triggers, background subagent queue awareness, `Antigravity 2.40.1` model-selection compatibility, and full 11-locale status hints.
+
+#### Wallpaper Studio Cutout, Clear Home Top Bar & 2.40.1 Fixes
+- **Wallpaper Docked-Browser Cutout & Clear Home Top Bar ([PR #441](https://github.com/RMvdesi/obsidian-prism/pull/441))**:
+  - Preserves live wallpaper visibility outside docked side-panel browsers via clean geometric cutouts while keeping non-browser panes transparent and debouncing Mica split-drag image pre-decoding (`200ms`).
+  - Removed the hard-edged frosted top-bar slab on the Home screen across dark, light, Mica, and Eco modes so custom wallpapers blend cleanly edge-to-edge while keeping active chat top bars untouched.
+- **2.40.1 UI Readability, Telemetry Quota & Dock Polish (`#446`, `#443`, [PR #445](https://github.com/RMvdesi/obsidian-prism/pull/445), `#444`)**:
+  - Added an opaque hover mask behind `Antigravity 2.40.1` sidebar automation badge icons (`#446`) and localized the new `"Instructions and tools"` context breakdown entry across supported locales.
+  - Corrected weekly vs. 5-hour quota window classification in `GetUserStatus` by lowering the reset-horizon boundary from `>12h` to `>6h` (`#443`).
+  - Wrapped long stacked status badges inside Prism Dock cards to prevent horizontal clipping ([PR #445](https://github.com/RMvdesi/obsidian-prism/pull/445)).
+  - Split timing-sensitive and heavy test suites into a serial Stage 2 pass in the CI runner to eliminate multi-core contention flakes (`#444`).
+
+---
+
+### 中文更新摘要
+
+#### 原生风静默上下文守卫重塑与 Antigravity 2.40.1 适配
+- **静默上下文守卫全面重塑（`Beta`，`#93`、`#141`）**：
+  - 将上下文守卫精简重塑为内嵌状态栏的极简原生风格卡片（提供 `75% / 80% / 85% / 90% / 关闭` 阈值与「立即压缩」按钮），在后台静默发起 `/compact`，零焦点抢占、零覆盖未发送草稿、零多余浮层打扰。
+  - 新增严格单会话隔离（精准区分主会话与标签页 `/btw` / 子代理侧栏，同时完整支持最大化浮动主输入框）、发包前实时重采快照复核、离线/历史缓存过滤、宿主原生自压防重入识别、子代理后台排队感知、`Antigravity 2.40.1` 模型选择兼容以及 11 语状态说明对齐。
+
+#### 壁纸工坊挖空防闪烁、Home 顶栏通透化与 2.40.1 专项修复
+- **右侧内置浏览器几何挖空与 Home 首页顶栏通透化（[PR #441](https://github.com/RMvdesi/obsidian-prism/pull/441)）**：
+  - 为右侧停靠的内置浏览器区域自动生成几何挖空蒙版，避免切换或隐藏浏览器时壁纸闪烁丢失，同时清理中间遮挡层并为 Mica 拖拽缩放加入 `200ms` 防抖预解码。
+  - 移除 Home 首页顶栏在深色、浅色、Mica 与节能四态下的硬边毛玻璃挡板，让壁纸完整通透铺满顶部区域，同时保持会话页顶栏效果不变。
+- **`2.40.1` 界面细节、周配额分窗与 Dock / CI 稳定性修复（`#446`、`#443`、[PR #445](https://github.com/RMvdesi/obsidian-prism/pull/445)、`#444`）**：
+  - 修复 `Antigravity 2.40.1` 侧栏自动化角标悬停时的背景透底问题（`#446`），并补齐新增的 `"Instructions and tools"` 上下文明细词条多语汉化。
+  - 将 `GetUserStatus` 配额重置时间的周配额判定阈值由 `>12h` 修正为 `>6h`（`#443`），解决周重置窗口偏短时被误归类的问题。
+  - 修复 Prism Dock 卡片内较长状态徽章不换行导致的横向溢出裁切（[PR #445](https://github.com/RMvdesi/obsidian-prism/pull/445)）。
+  - 将 CI 测试运行器拆分为「Stage 1 并发快测 + Stage 2 串行重测」两阶段调度，消除多核争抢引发的定时测试抖动（`#444`）。
+
+---
+
+### Acknowledgements / 社区致谢（Community Credits）
+
+- Heartfelt thanks to every community contributor and feedback reporter advancing **Obsidian Prism `v1.1.0-beta.5`** (merged PRs carry `Co-authored-by` attribution and permanent credits in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md)):
+  - **Code Contributors (PRs)**: **[@Lookatm3ovo](https://github.com/Lookatm3ovo)** ([PR #441](https://github.com/RMvdesi/obsidian-prism/pull/441)), and **[@beihuNF](https://github.com/beihuNF)** ([PR #445](https://github.com/RMvdesi/obsidian-prism/pull/445)).
+  - **Issue Reports & Community Feedback**: **[@wysxxx](https://github.com/wysxxx)** (`#446`), **[@EdmundDHu](https://github.com/EdmundDHu)** (`#443`), and **[@Gruu6y](https://github.com/Gruu6y)** (`#444`).
+
 ## [1.1.0-beta.4] - 2026-12-14
 
 > **Obsidian Prism `v1.1.0-beta.4` (Preview)** delivers **Complete Windows `watcher.exe` De-Residency & On-Demand Zero-Resident Windows Helper Architecture (`0` background watcher process, one-shot independent archive/relaunch execution, and 24h-cooled bare-host relaunch prompt)**, **Coalesced Live Usage Telemetry Writeback & Home Studio Total/Billable Toggle (`#438`, `#422`)**, **Complete `zh-TW` Localization Packs, Live Slash Popup Fix & `Extra High` Descender Fix (`#429`)**, **`updateChannel` Beta Self-Update Propagation, Accurate Manual-Update Notice & Hardened Linux `.tar.gz` Updater (`PR #354`)**, and **OpenCode Session Header Forwarding (`#439`, `PR #440`)**.

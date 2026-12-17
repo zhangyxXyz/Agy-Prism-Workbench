@@ -115,7 +115,7 @@ export function fallbackQuotaFromUserStatus(user, now = Date.now()) {
       winKey = /week|7d|7_days/i.test(qi.window) ? 'weekly' : '5h';
     } else if (resetTime) {
       const resetMs = Date.parse(resetTime);
-      if (Number.isFinite(resetMs) && resetMs - now > 12 * 3600 * 1000) {
+      if (Number.isFinite(resetMs) && resetMs - now > 6 * 3600 * 1000) {
         winKey = 'weekly';
       }
     }
@@ -248,12 +248,33 @@ export class MetricsStore {
   epoch = 0;
   disposed = false;
 
+  _resetAccount(clearUser) {
+    this.epoch++;
+    this.knownModelEnums = null;
+    this.knownModelLabels = null;
+    this.background?.reset();
+    this.delegated.reset();
+    this.transcripts?.reset();
+    this.client.resetTrajectories?.();
+    this.quota = null;
+    this.quotaAt = 0;
+    this.lastResetRefreshAttemptAt = 0;
+    this._resetQuotaState(clearUser);
+    this.identity = null;
+    this.sessions.clear();
+    this.summaries = [];
+    this.summariesAt = 0;
+    this.summariesPending = null;
+    this.clearUsagePersistenceErrors();
+  }
+
   _resetQuotaState(clearUser = false) {
     if (clearUser) {
       this.userStatus = null;
       this.userStatusAt = 0;
       this.isUsingLocalGeminiApiKey = false;
       this._identityEmail = null;
+      this.quotaPending = null;
     }
     this.quotaDegraded = false;
     this.quotaDegradedCount = 0;
@@ -362,14 +383,18 @@ export class MetricsStore {
     }
     if (this.quotaPending) return this.quotaPending;
     if (resetDue) this.lastResetRefreshAttemptAt = now;
-    let epoch = this.epoch;
-    this.quotaPending = (async () => {
+    const epoch = this.epoch;
+    const pending = (async () => {
       let userStatus;
       const backoffs = [5000, 15000, 30000, 60000];
       try {
         userStatus = await this.client.call('GetUserStatus', {});
       } catch (err) {
         if (!this.owned() || epoch !== this.epoch) throw new Error('后台已重新连接，请等待刷新');
+        if (err?.message === 'Account changed during quota refresh') {
+          this._resetAccount(true);
+          throw err;
+        }
         this.quotaFailureCount = Math.min((this.quotaFailureCount || 0) + 1, 4);
         const cooldownMs = backoffs[this.quotaFailureCount - 1] ?? 60000;
         this.quotaRetryAfter = Date.now() + cooldownMs;
@@ -389,22 +414,7 @@ export class MetricsStore {
       const nextEmail = userStatus?.userStatus?.email || null;
       const identity = quotaAccountHash(nextEmail);
       if (identity !== this.identity || (prevEmail && nextEmail && prevEmail !== nextEmail)) {
-        epoch = ++this.epoch;
-        this.knownModelEnums = null;
-        this.knownModelLabels = null;
-        this.background?.reset();
-        this.delegated.reset();
-        this.transcripts?.reset();
-        this.client.resetTrajectories?.();
-        this.quota = null;
-        this.quotaAt = 0;
-        this.lastResetRefreshAttemptAt = 0;
-        this._resetQuotaState(false);
-        this.sessions.clear();
-        this.summaries = [];
-        this.summariesAt = 0;
-        this.summariesPending = null;
-        this.clearUsagePersistenceErrors();
+        this._resetAccount(false);
       }
       this.identity = identity;
       this._identityEmail = nextEmail;
@@ -458,8 +468,9 @@ export class MetricsStore {
         this.quota = [];
         this.quotaAt = 0;
       }
-    })().finally(() => { this.quotaPending = null; });
-    return this.quotaPending;
+    })().finally(() => { if (this.quotaPending === pending) this.quotaPending = null; });
+    this.quotaPending = pending;
+    return pending;
   }
 
   _isRemoteScope() {
@@ -716,20 +727,8 @@ export class MetricsStore {
       const server = await this.client.discover();
       if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
       if (server.pid !== this.serverPid) {
-        this.epoch++;
-        this.background?.reset();
-        this.delegated.reset();
-        this.transcripts?.reset();
-        this.quota = null;
-        this.quotaAt = 0;
-        this._resetQuotaState(true);
-        this.sessions.clear();
-        this.identity = null;
-        this.summaries = [];
-        this.summariesAt = 0;
-        this.summariesPending = null;
+        this._resetAccount(true);
         this.serverPid = server.pid;
-        this.clearUsagePersistenceErrors();
       }
       try {
         await this.refreshQuota(force || quotaRefresh);
