@@ -34,7 +34,10 @@ const DEFAULT_WORKBENCH_SUITE_CONFIG = Object.freeze({
   wbProjects: 'on',
   wbCustomizations: 'on',
   wbChatMode: 'on',
+  wbRemoteAccent: 'cyan',
 });
+
+const REMOTE_ACCENT_VALUES = new Set(['cyan', 'accent', 'violet', 'amber', 'emerald', 'muted']);
 
 const ON_OFF_KEYS = new Set([
   'wbAgentsRule',
@@ -85,6 +88,9 @@ function normalizeSuiteConfig(raw) {
   }
   if (typeof src.wbChatWidth === 'number' && Number.isInteger(src.wbChatWidth)) {
     out.wbChatWidth = Math.max(0, Math.min(1440, src.wbChatWidth));
+  }
+  if (typeof src.wbRemoteAccent === 'string' && REMOTE_ACCENT_VALUES.has(src.wbRemoteAccent)) {
+    out.wbRemoteAccent = src.wbRemoteAccent;
   }
   for (const k of ON_OFF_KEYS) {
     if (src[k] === 'on' || src[k] === true) out[k] = 'on';

@@ -736,19 +736,19 @@ test('Overview mergeCapabilities scopes project MCPs to active workspace, hides 
       { name: 'company-mcp_iwiki', origName: 'iwiki', isGlobal: true, disabled: false, scopePath: 'C:\\Users\\a\\.gemini\\config\\plugins\\company-mcp\\mcp_config.json', status: 2, toolCount: 20 },
       { name: 'company-mcp_tapd_mcp_http', origName: 'tapd_mcp_http', isGlobal: true, disabled: false, scopePath: 'C:\\Users\\a\\.gemini\\config\\plugins\\company-mcp\\mcp_config.json', status: 2, toolCount: 4 },
       { name: 'company-mcp_gongfeng', origName: 'gongfeng', isGlobal: true, disabled: true, scopePath: 'C:\\Users\\a\\.gemini\\config\\plugins\\company-mcp\\mcp_config.json', status: 2, toolCount: 0 },
-      { name: 'soul-mcp_ue-editor-python', origName: 'ue-editor-python', isGlobal: false, disabled: false, scopePath: 'e:\\Company\\Soul\\SoulClient\\.agents\\plugins\\soul-mcp\\mcp_config.json', status: 2, toolCount: 7 },
-      { name: 'soul-mcp_jetbrains', origName: 'jetbrains', isGlobal: false, disabled: true, scopePath: 'e:\\Company\\Soul\\SoulClient\\.agents\\plugins\\soul-mcp\\mcp_config.json', status: 3, toolCount: 0 },
+      { name: 'soul-mcp_ue-editor-python', origName: 'ue-editor-python', isGlobal: false, disabled: false, scopePath: 'e:\\Company\\Soul\\RemoteApp\\.agents\\plugins\\soul-mcp\\mcp_config.json', status: 2, toolCount: 7 },
+      { name: 'soul-mcp_jetbrains', origName: 'jetbrains', isGlobal: false, disabled: true, scopePath: 'e:\\Company\\Soul\\RemoteApp\\.agents\\plugins\\soul-mcp\\mcp_config.json', status: 3, toolCount: 0 },
       { name: 'mac-proj_tool', origName: 'tool', isGlobal: false, disabled: false, scopePath: '/Users/alice/work/app/.agents/plugins/mac-proj/mcp_config.json', status: 2, toolCount: 3 },
     ],
     pluginCaps: [
       { isGlobal: true, scopePath: 'C:/Users/a/.gemini/config/plugins/cospan', skills: ['cospan-codex'], agents: [], rules: [] },
-      { isGlobal: false, scopePath: 'e:/Company/Soul/SoulClient/.agents/plugins/soul-mcp', skills: ['soul-only-skill'], agents: ['soul-only-agent'], rules: ['soul-rule'] },
+      { isGlobal: false, scopePath: 'e:/Company/Soul/RemoteApp/.agents/plugins/soul-mcp', skills: ['soul-only-skill'], agents: ['soul-only-agent'], rules: ['soul-rule'] },
     ],
     skills: ['cospan-codex'],
     agents: [],
   };
 
-  // In Agy-Prism-Workbench: SoulClient & mac project MCPs/skills/agents must NOT leak; underscored origName dedupes cleanly; disabled gongfeng must NOT reappear
+  // In Agy-Prism-Workbench: RemoteApp & mac project MCPs/skills/agents must NOT leak; underscored origName dedupes cleanly; disabled gongfeng must NOT reappear
   const wbRes = ovCss.mergeCapabilities(
     liveCaps,
     { mcpServers: ['company-mcp_iwiki', 'IWiki', 'company-mcp_tapd_mcp_http', 'tapd_mcp_http', 'company-mcp_gongfeng'], skills: [], agents: [], rules: ['AGENTS.md'] },
@@ -761,11 +761,11 @@ test('Overview mergeCapabilities scopes project MCPs to active workspace, hides 
   assert.deepEqual(wbRes.rules, ['AGENTS.md (\u9879\u76ee)', 'AGENTS.md']);
   assert.equal(wbRes.onlineCount, 2);
 
-  // In SoulClient: project plugin skills/agents/rules appear and sort ahead of global items; ue-editor-python appears ONCE
+  // In RemoteApp: project plugin skills/agents/rules appear and sort ahead of global items; ue-editor-python appears ONCE
   const soulRes = ovCss.mergeCapabilities(
     liveCaps,
     { mcpServers: ['IWiki', 'ue-editor-python', 'jetbrains'], skills: [], agents: [], rules: ['AGENTS.md'] },
-    'E:\\Company\\Soul\\SoulClient',
+    'E:\\Company\\Soul\\RemoteApp',
     false
   );
   assert.deepEqual(soulRes.mcps.map((m) => m.name), ['company-mcp_iwiki', 'company-mcp_tapd_mcp_http', 'soul-mcp_ue-editor-python']);
@@ -1144,6 +1144,12 @@ test('Ch35 wbChat: standalone Chat mode removes Beta pill, opens outside-of-proj
   // Top mode dock: Work | Chat with NO Beta pill
   const dock = nav.querySelector('[data-testid="prism-wb-chat-mode-dock"]');
   assert.ok(dock, 'Work/Chat mode dock must mount');
+  const singleDevBar = dock.querySelector('[data-testid="prism-wb-device-bar"]');
+  assert.equal(singleDevBar?.hidden, true, 'Single-device workspace must hide top device bar');
+  assert.equal(dock.querySelector('[data-testid="prism-wb-device-select"]'), null, 'Single-device workspace must not render top device switcher');
+  sandbox.__agPrismWbChat.setSelectedDevices(['rc~stale-offline-ghost']);
+  assert.equal(singleDevBar?.hidden, true, 'Stale offline remote ID must not synthesize a fake 2nd machine or reveal top device bar on single-device PC');
+  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.__agPrismWbChat.getSelectedDevices())), ['local']);
   const workTabBtn = dock.querySelector('button[data-mode-btn="code"]');
   const chatTabBtn = dock.querySelector('button[data-mode-btn="chat"]');
   assert.ok(workTabBtn && chatTabBtn, 'Work & Chat tab buttons must exist');
@@ -1913,6 +1919,7 @@ test('Ch103 wbProjects drag-and-drop sorting: direct sidebar project reorder, Pr
   assert.ok(drawer, 'Projects drawer must open');
   let cards = drawer.querySelectorAll('.ag-cs-pd-card');
   assert.deepEqual(cards.map((c) => c.getAttribute('data-project-id')), ['pid-3', 'pid-1', 'pid-2']);
+  assert.equal(drawer.querySelector('[data-testid="prism-wb-pd-device-select"]'), null, 'Single-device Projects drawer must not render device switcher');
 
   // Geometrically mock 2-column grid & drag card pid-2 before card pid-3
   const grid = drawer.querySelector('.ag-cs-pd-grid');
@@ -2632,5 +2639,521 @@ test('MetricsStore merges 3p summaryQuota with claude GetUserStatus by canonical
     assert.equal(store.quota.find((g) => g.id === '3p' || g.id === 'claude')?.windows?.['5h']?.remaining, 0.248);
   } finally {
     Date.now = origNow;
+  }
+});
+
+test('Antigravity v2.42 multi-device projects: wbProjects separates same-path remote machines, renders remote device badges & device filter pills, and focuses matching sidebar drop row', async () => {
+  const collectText = (n) => {
+    if (!n) return '';
+    if (n.nodeType === 3) return String(n.textContent ?? n.data ?? '');
+    const kids = Array.isArray(n.childNodes) && n.childNodes.length ? n.childNodes : (Array.isArray(n.children) ? n.children : []);
+    return kids.length ? kids.map(collectText).join('') : String(n.textContent || '');
+  };
+  const makeTestDoc = () => {
+    const { doc: d } = createSettingsMiniDom();
+    d.addEventListener = () => {};
+    d.removeEventListener = () => {};
+    d.createElementNS = (_ns, tag) => d.createElement(tag);
+    const origCreate = d.createElement.bind(d);
+    d.createElement = (tag) => {
+      const el = origCreate(tag);
+      el.ownerDocument = d;
+      Object.defineProperty(el, 'isConnected', {
+        configurable: true,
+        get() {
+          let cur = el;
+          while (cur) { if (cur === d.documentElement || cur === d.body) return true; cur = cur.parentElement; }
+          return false;
+        },
+      });
+      el.replaceChildren = (...nodes) => {
+        el.children.length = 0;
+        if (el.childNodes) el.childNodes.length = 0;
+        for (const n of nodes) el.appendChild(n);
+      };
+      el.insertAdjacentElement = (pos, node) => {
+        if (!el.parentElement) return null;
+        if (node.parentElement) {
+          const pi = node.parentElement.children.indexOf(node);
+          if (pi >= 0) node.parentElement.children.splice(pi, 1);
+        }
+        node.parentElement = el.parentElement;
+        node.parentNode = el.parentElement;
+        const idx = el.parentElement.children.indexOf(el);
+        if (pos === 'afterend' && idx >= 0) el.parentElement.children.splice(idx + 1, 0, node);
+        else el.parentElement.children.push(node);
+        return node;
+      };
+      return el;
+    };
+    return d;
+  };
+
+  const doc = makeTestDoc();
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+  const rootEl = doc.createElement('div');
+  rootEl.id = 'root';
+  doc.body.appendChild(rootEl);
+
+  const nav = doc.createElement('nav');
+  nav.setAttribute('role', 'navigation');
+  const autoBtn = doc.createElement('button');
+  autoBtn.setAttribute('data-testid', 'automations-button');
+  nav.appendChild(autoBtn);
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  nav.appendChild(listEl);
+  doc.body.appendChild(nav);
+
+  const expandedIds = [];
+  const mk242Row = (dropId, label, locId, machineTxt, isRemote) => {
+    const row = doc.createElement('div');
+    row.setAttribute('data-sidebar-section-drop-id', dropId);
+    const cont = doc.createElement('div');
+    cont.setAttribute('data-testid', 'project-header-container');
+    const btn = doc.createElement('button');
+    btn.setAttribute('data-testid', 'project-header');
+    btn.setAttribute('data-project-label', label);
+    btn.setAttribute('data-location-id', locId);
+    btn.setAttribute('data-project-icon', isRemote ? 'remote_control' : 'folder');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', () => {
+      expandedIds.push(dropId);
+      btn.setAttribute('aria-expanded', 'true');
+    });
+    const mSpan = doc.createElement('span');
+    mSpan.setAttribute('data-testid', 'project-header-machine');
+    mSpan.textContent = ` \u00b7 ${machineTxt}`;
+    btn.appendChild(mSpan);
+    cont.appendChild(btn);
+    row.appendChild(cont);
+    listEl.appendChild(row);
+    return btn;
+  };
+
+  const localId = '39471477-local-wb';
+  const remoteLocId = 'rc~b48054e6-pc13-v2';
+  const remoteId = `${remoteLocId}~f0de0ee3-remote-wb`;
+  const remoteSoulId = `${remoteLocId}~9fa73d71-soul`;
+  mk242Row(remoteId, 'Agy-Prism-Workbench', remoteLocId, 'devbox-remote', true);
+  mk242Row(remoteSoulId, 'RemoteApp', remoteLocId, 'devbox-remote', true);
+  mk242Row(localId, 'Agy-Prism-Workbench', 'local', '\u6b64\u7535\u8111', false);
+
+  const fakeStore = {
+    getState: () => ({
+      trajectorySummaries: {
+        summaries: {
+          cLocal: { projectId: localId, lastModifiedTime: 2000, workspaces: ['file:///e%3A/Craft/AIInfra/Agy-Prism-Workbench'] },
+          cRemote1: { projectId: remoteId, lastModifiedTime: 3000, workspaces: ['file:///e%3A/Craft/AIInfra/Agy-Prism-Workbench'] },
+          cRemote2: { projectId: remoteSoulId, lastModifiedTime: 2500, workspaces: ['file:///e%3A/Company/Soul/RemoteApp'] },
+        },
+      },
+      sidebarProjects: {
+        projects: [
+          { id: remoteId, name: 'Agy-Prism-Workbench', folderUris: ['file:///e%3A/Craft/AIInfra/Agy-Prism-Workbench'] },
+          { id: remoteSoulId, name: 'RemoteApp', folderUris: ['file:///e%3A/Company/Soul/RemoteApp'] },
+          { id: `${remoteLocId}~default-cli-project`, name: 'CLI Project', folderUris: [] },
+          { id: localId, name: 'Agy-Prism-Workbench', folderUris: ['file:///e%3A/Craft/AIInfra/Agy-Prism-Workbench'] },
+        ],
+      },
+    }),
+  };
+  rootEl.__reactContainer$test = {
+    memoizedProps: { value: { store: fakeStore, core: { storageService: { get: () => null, store() {} } } } },
+  };
+
+  const sandbox = {
+    document: doc,
+    window: null,
+    globalThis: null,
+    navigator: { language: 'zh-CN' },
+    localStorage: { getItem: () => null, setItem() {} },
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout,
+    clearTimeout,
+    Date, Math, Number, String, Boolean, Array, Object, Set, Map, WeakMap, RegExp, JSON, Promise, console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.__agPrismWbCall = (raw) => {
+    const req = JSON.parse(raw);
+    setTimeout(() => {
+      sandbox.__agPrismWbWorkspace.receiveRpcResponse({ id: req.id, ok: true, projects: [], projectOrder: [] });
+    }, 0);
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor/wb-workspace/workbench-client.js'), 'utf8'), sandbox);
+  sandbox.__agPrismWbWorkspace.sync({ wbProjects: 'on' });
+
+  try {
+    // Remote tint CSS rule present without fragile obfuscated classes
+    const cssText = doc.getElementById('ag-prism-wb-css')?.textContent || '';
+    assert.match(cssText, /\[data-project-icon="remote_control"\] \[data-testid="project-header-machine"\]/);
+
+    const projNavBtn = doc.getElementById('ag-prism-wb-proj-nav');
+    projNavBtn.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const drawer = doc.getElementById('ag-prism-wb-proj-drawer');
+    assert.ok(drawer, 'Projects drawer must open');
+    const pdSelectBtn = drawer.querySelector('[data-testid="prism-wb-pd-device-select"]');
+    assert.ok(pdSelectBtn, 'Projects drawer must mount matching multi-select device dropdown');
+    assert.ok(collectText(pdSelectBtn).includes('此电脑'), 'Projects drawer device dropdown must default to 此电脑');
+
+    // Default ['local'] shows local project only and hides redundant single-device badge
+    let cards = drawer.querySelectorAll('.ag-cs-pd-card');
+    assert.deepEqual(cards.map((c) => c.getAttribute('data-project-id')), [localId]);
+    assert.equal(drawer.querySelectorAll('.ag-cs-pd-dev-badge').length, 0, 'Single-device selection hides redundant device badge on cards');
+
+    // Open Projects drawer multi-select menu -> switch to 全部设备 (all 3 projects + device badges reappear!)
+    pdSelectBtn.click();
+    const pdMenu = doc.body.querySelector('[data-testid="prism-wb-pd-device-menu"]');
+    assert.ok(pdMenu, 'Clicking Projects drawer device select must open multi-select popover');
+    pdMenu.querySelector('[data-device-id="all"]').click();
+
+    cards = drawer.querySelectorAll('.ag-cs-pd-card');
+    assert.equal(cards.length, 3, 'Same-path local & remote Agy-Prism-Workbench must both survive deduplication while virtual remote CLI Project is excluded');
+
+    const remoteWbCard = cards.find((c) => c.getAttribute('data-project-id') === remoteId);
+    const localWbCard = cards.find((c) => c.getAttribute('data-project-id') === localId);
+    assert.ok(remoteWbCard && localWbCard, 'Both remote and local Agy-Prism-Workbench cards must render');
+    assert.equal(remoteWbCard.getAttribute('data-remote'), '1');
+    assert.ok(collectText(remoteWbCard).includes('devbox-remote'), 'Remote card must display machine badge devbox-remote when viewing All Devices');
+    assert.equal(remoteWbCard.querySelectorAll('[data-pd-action="open-dir"]').length, 0, 'Remote card must not expose local-disk Folder button');
+    assert.equal(localWbCard.querySelectorAll('[data-pd-action="open-dir"]').length, 1, 'Local card keeps Folder action button');
+
+    // Select single remote machine via multi-select menu -> 2 remote cards, redundant card badges hidden
+    pdMenu.querySelector(`[data-device-id="${remoteLocId}"]`).click();
+    cards = drawer.querySelectorAll('.ag-cs-pd-card');
+    assert.deepEqual(cards.map((c) => c.getAttribute('data-project-id')), [remoteId, remoteSoulId]);
+    assert.equal(drawer.querySelectorAll('.ag-cs-pd-dev-badge').length, 0, 'Selecting 1 remote machine hides redundant device badges on cards');
+
+    // Clicking remote Agy-Prism-Workbench focuses the remote dropId row in sidebar (not local!)
+    cards[0].click();
+    assert.deepEqual(expandedIds, [remoteId]);
+  } finally {
+    sandbox.__agPrismWbWorkspace.destroy();
+  }
+});
+
+test('Antigravity v2.42 Work & Chat multi-device filter: unified top device bar, two-way native toggleFilter sync, Work customize menu device submenu, and Chat standalone session filtering', async () => {
+  const chatSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-chat/chat-client.js'), 'utf8');
+  const { doc } = createSettingsMiniDom();
+  const baseCreate = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = baseCreate(tag);
+    el.insertBefore = (node, ref) => {
+      if (node.parentElement) node.parentElement.removeChild(node);
+      node.parentElement = el;
+      node.parentNode = el;
+      const idx = ref ? el.children.indexOf(ref) : -1;
+      if (idx >= 0) el.children.splice(idx, 0, node);
+      else el.children.push(node);
+      return node;
+    };
+    el.insertAdjacentElement = (pos, node) => {
+      if (node.parentElement) node.parentElement.removeChild(node);
+      const p = el.parentElement;
+      if (!p) return node;
+      node.parentElement = p;
+      node.parentNode = p;
+      const i = p.children.indexOf(el);
+      if (pos === 'afterend' && i >= 0) p.children.splice(i + 1, 0, node);
+      else if (pos === 'beforebegin' && i >= 0) p.children.splice(i, 0, node);
+      else p.children.push(node);
+      return node;
+    };
+    Object.defineProperty(el, 'nextSibling', {
+      get() {
+        if (!el.parentElement) return null;
+        const i = el.parentElement.children.indexOf(el);
+        return i >= 0 ? el.parentElement.children[i + 1] || null : null;
+      },
+    });
+    Object.defineProperty(el, 'firstElementChild', {
+      get() { return el.children[0] || null; },
+    });
+    Object.defineProperty(el, 'lastElementChild', {
+      get() { return el.children[el.children.length - 1] || null; },
+    });
+    const origQsa = el.querySelectorAll.bind(el);
+    el.querySelectorAll = (sel) => {
+      const m = typeof sel === 'string' ? sel.match(/^a\[href\*="([^"]+)"\]$/) : null;
+      if (m) return origQsa('a').filter((a) => String(a.getAttribute('href') || '').includes(m[1]));
+      return origQsa(sel);
+    };
+    el.replaceChildren = (...nodes) => {
+      el.children.length = 0;
+      for (const n of nodes) el.appendChild(n);
+    };
+    el.contains = (target) => {
+      let cur = target;
+      while (cur) {
+        if (cur === el) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+    return el;
+  };
+  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.addEventListener = () => {};
+  doc.removeEventListener = () => {};
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+
+  const remoteLocId = 'rc~b48054e6-6046-4cfd-8e1c-988b46126f63-v2';
+  const remoteMacId = 'rc~99112233-aaaa-bbbb-cccc-445566778899-v2';
+  const rootEl = doc.createElement('div');
+  rootEl.id = 'root';
+  doc.body.appendChild(rootEl);
+
+  const nav = doc.createElement('div');
+  nav.setAttribute('role', 'navigation');
+  nav.setAttribute('aria-label', 'Sidebar');
+  const topHeader = doc.createElement('div');
+  const nativeList = doc.createElement('div');
+  nativeList.setAttribute('data-testid', 'conversation-list-sidebar');
+
+  // Virtualized wrapper matching TanStack Virtualizer in Antigravity 2.42.0
+  const virtWrap = doc.createElement('div');
+  let pinShiftProp = '';
+  virtWrap.style.setProperty = (k, v) => { if (k === '--ag-wb-pin-shift') pinShiftProp = v; };
+  virtWrap.style.removeProperty = (k) => { if (k === '--ag-wb-pin-shift') pinShiftProp = ''; };
+
+  const pinHdrWrap = doc.createElement('div');
+  pinHdrWrap.setAttribute('data-sidebar-section-drop-id', 'pinned');
+  const pinHdr = doc.createElement('div');
+  pinHdr.setAttribute('data-testid', 'pinned-section-header');
+  pinHdrWrap.appendChild(pinHdr);
+
+  const mkVirtPinned = (cid, subtext, y) => {
+    const w = doc.createElement('div');
+    w.style.transform = `translateY(${y}px)`;
+    const r = doc.createElement('div');
+    r.setAttribute('data-testid', 'conversation-row-sidebar');
+    r.setAttribute('data-cascade-id', cid);
+    r.setAttribute('data-pinned', 'true');
+    r.setAttribute('data-subtext', subtext);
+    w.appendChild(r);
+    return { wrapEl: w, rowEl: r };
+  };
+  const pinPc13 = mkVirtPinned(`${remoteLocId}~pinned-1`, 'devbox-remote', 24);
+  const pinMac = mkVirtPinned(`${remoteMacId}~pinned-2`, 'macbook-pro', 70);
+  const pinSpacer = doc.createElement('div');
+  pinSpacer.style.transform = 'translateY(116px)';
+  const mainHdrWrap = doc.createElement('div');
+  mainHdrWrap.setAttribute('data-sidebar-section-drop-id', 'main-section-header');
+  mainHdrWrap.style.transform = 'translateY(130px)';
+
+  virtWrap.appendChild(pinHdrWrap);
+  virtWrap.appendChild(pinPc13.wrapEl);
+  virtWrap.appendChild(pinMac.wrapEl);
+  virtWrap.appendChild(pinSpacer);
+  virtWrap.appendChild(mainHdrWrap);
+  nativeList.appendChild(virtWrap);
+
+  // Mock native CustomizeSidebarMenu fiber (npe) with React-like batched async filterBy commit
+  let stagedFilterBy = ['scheduled', 'plugins'];
+  const npeProps = {
+    showEnvironmentOptions: true,
+    filterBy: stagedFilterBy,
+    toggleFilter(id) {
+      stagedFilterBy = stagedFilterBy.includes(id)
+        ? stagedFilterBy.filter((x) => x !== id)
+        : [...stagedFilterBy, id];
+      queueMicrotask(() => { npeProps.filterBy = stagedFilterBy; });
+    },
+  };
+  const npeFiber = {
+    memoizedProps: npeProps,
+    memoizedState: {
+      memoizedState: [
+        { id: 'local', kind: 'machine', label: 'This computer' },
+        { id: remoteLocId, kind: 'machine', label: 'devbox-remote' },
+        { id: remoteMacId, kind: 'machine', label: 'macbook-pro' },
+        { id: 'cloud', kind: 'cloud', label: 'Remote' },
+      ],
+      next: null,
+    },
+    child: null,
+    sibling: null,
+  };
+  const navFiber = { stateNode: nav, child: null, sibling: null, return: null };
+  const listFiber = { stateNode: nativeList, return: navFiber, child: null, sibling: npeFiber };
+  navFiber.child = listFiber;
+  nativeList.__reactFiber$test = listFiber;
+
+  // Mock open [data-testid="customize-sidebar-menu"] in Work mode
+  const workMenu = doc.createElement('div');
+  workMenu.setAttribute('data-testid', 'customize-sidebar-menu');
+  const sortItem = doc.createElement('div');
+  sortItem.setAttribute('data-testid', 'filter-sort-by');
+  const archOnlyItem = doc.createElement('div');
+  archOnlyItem.setAttribute('data-testid', 'customize-archived-only');
+  archOnlyItem.setAttribute('aria-checked', 'false');
+  workMenu.appendChild(sortItem);
+  workMenu.appendChild(archOnlyItem);
+  doc.body.appendChild(workMenu);
+
+  const sep = doc.createElement('div');
+  const footer = doc.createElement('div');
+  footer.id = 'ag-prism-wb-sidebar-footer';
+  nav.appendChild(topHeader);
+  nav.appendChild(nativeList);
+  nav.appendChild(sep);
+  nav.appendChild(footer);
+  doc.body.appendChild(nav);
+
+  const fakeStore = {
+    getState: () => ({
+      sidebarProjects: {
+        projects: [
+          { id: 'local-p1', name: 'Agy-Prism-Workbench', folderUris: ['file:///e:/repo'] },
+          { id: `${remoteLocId}~remote-p1`, name: 'RemoteApp', folderUris: ['file:///e:/soul'] },
+        ],
+      },
+      trajectorySummaries: {
+        summaries: {
+          'chat-local-1': {
+            summary: 'Local Standalone Chat',
+            trajectoryMetadata: { projectId: 'outside-of-project', workspaces: [] },
+            lastModifiedTime: { seconds: 1796285000 },
+          },
+          [`${remoteLocId}~chat-remote-1`]: {
+            summary: 'Transformer And LLM Principles',
+            trajectoryMetadata: { projectId: 'outside-of-project', workspaces: [] },
+            lastModifiedTime: { seconds: 1796286000 },
+          },
+          [`${remoteMacId}~chat-mac-1`]: {
+            summary: 'Swift Metal Shader',
+            trajectoryMetadata: { projectId: 'outside-of-project', workspaces: [] },
+            lastModifiedTime: { seconds: 1796287000 },
+          },
+        },
+      },
+      conversation: { localLastViewedTimes: {} },
+    }),
+    subscribe: () => () => {},
+  };
+  const fakeRouter = {
+    state: { location: { pathname: '/c/code-1', search: {} } },
+    navigate() {},
+    subscribe: () => () => {},
+  };
+  rootEl.__reactFiber$test = {
+    tag: 10,
+    memoizedProps: { value: { store: fakeStore } },
+    sibling: { tag: 10, memoizedProps: { value: fakeRouter } },
+  };
+
+  const sandbox = {
+    document: doc,
+    window: null,
+    globalThis: null,
+    location: { pathname: '/c/code-1', search: '' },
+    navigator: { language: 'zh-CN' },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    setTimeout,
+    clearTimeout,
+    URLSearchParams,
+    console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(chatSrc, sandbox);
+  const api = sandbox.__agPrismWbChat;
+
+  try {
+    // 0) Workbench suite store & CSS support configurable wbRemoteAccent + pinned subtitle tinting
+    const wbStore = require(path.join(ROOT, 'src/platform/workbench-suite-store.cjs'));
+    assert.equal(wbStore.DEFAULT_WORKBENCH_SUITE_CONFIG.wbRemoteAccent, 'cyan');
+    assert.equal(wbStore.normalizeSuiteConfig({ wbRemoteAccent: 'accent' }).wbRemoteAccent, 'accent');
+    assert.equal(wbStore.normalizeSuiteConfig({ wbRemoteAccent: 'violet' }).wbRemoteAccent, 'violet');
+    assert.equal(wbStore.normalizeSuiteConfig({ wbRemoteAccent: 'invalid' }).wbRemoteAccent, 'cyan');
+    const wsSrc = fs.readFileSync(path.join(ROOT, 'vendor/wb-workspace/workbench-client.js'), 'utf8');
+    assert.match(wsSrc, /\[data-cascade-id\^="rc~"\]\[data-subtext\] > div:nth-child\(2\) > div > span\{color:var\(--ag-wb-remote-sub/);
+    assert.match(wsSrc, /html\[data-ag-wb-single-device="1"\].*\[data-testid="project-header-machine"\]\{display:none !important;\}/);
+    assert.match(wsSrc, /prism-wb-pd-device-select/, 'Projects drawer must mount the matching multi-select device dropdown');
+    assert.match(wsSrc, /prism-wb-pd-device-menu/, 'Projects drawer device dropdown must open the matching multi-select popover');
+
+    // 1) Top Multi-Select Device Dropdown mounts under Work | Chat defaulting to "此电脑" (['local'], 1/3)
+    const devBar = nav.querySelector('[data-testid="prism-wb-device-bar"]');
+    assert.ok(devBar && devBar.hidden === false, 'Device dropdown wrapper must auto-show when >= 2 machines exist');
+    let devSelectBtn = devBar.querySelector('[data-testid="prism-wb-device-select"]');
+    assert.ok(devSelectBtn, 'Top device multi-select dropdown button must mount');
+    assert.deepEqual(JSON.parse(JSON.stringify(api.getSelectedDevices())), ['local'], 'Default device filter must be local (此电脑)');
+    assert.equal(devSelectBtn.textContent.includes('此电脑'), true);
+    assert.equal(devSelectBtn.textContent.includes('1/3'), true);
+    assert.equal(doc.documentElement.getAttribute('data-ag-wb-single-device'), '1', 'Default local single-device must hide redundant device names');
+    assert.equal(pinPc13.rowEl.getAttribute('data-ag-wb-mach-sub'), '1', 'Pinned row with machine subtext must be tagged for single-device auto-hide');
+    assert.equal(pinPc13.wrapEl.getAttribute('data-ag-wb-pin-hide'), '1', 'Non-matching remote pinned row must be truly hidden on default local boot');
+    assert.equal(pinMac.wrapEl.getAttribute('data-ag-wb-pin-hide'), '1');
+    assert.equal(pinHdrWrap.getAttribute('data-ag-wb-pin-empty'), '1', 'Empty pinned header must collapse while keeping customize button floating');
+    assert.equal(pinShiftProp, '-130px', 'Virtualized Projects header must shift up seamlessly to Y=0');
+    await Promise.resolve();
+    assert.deepEqual(JSON.parse(JSON.stringify(npeProps.filterBy)), ['scheduled', 'plugins', 'env:local']);
+
+    // 2) Open multi-select dropdown -> switch to "全部设备" ([], 3/3) -> all pinned rows & device names reappear, then re-select "此电脑"
+    devSelectBtn.click();
+    const devMenu = doc.body.querySelector('[data-testid="prism-wb-device-menu"]');
+    assert.ok(devMenu, 'Clicking top device dropdown must open multi-select menu');
+    devMenu.querySelector('[data-device-id="all"]').click();
+    assert.deepEqual(JSON.parse(JSON.stringify(api.getSelectedDevices())), []);
+    devSelectBtn = devBar.querySelector('[data-testid="prism-wb-device-select"]');
+    assert.equal(devSelectBtn.textContent.includes('全部设备'), true);
+    assert.equal(devSelectBtn.textContent.includes('3/3'), true);
+    assert.equal(doc.documentElement.getAttribute('data-ag-wb-single-device'), null);
+    assert.equal(pinPc13.wrapEl.getAttribute('data-ag-wb-pin-hide'), null);
+    await Promise.resolve();
+    assert.deepEqual(JSON.parse(JSON.stringify(npeProps.filterBy)), ['scheduled', 'plugins']);
+
+    devMenu.querySelector('[data-device-id="local"]').click();
+    assert.deepEqual(JSON.parse(JSON.stringify(api.getSelectedDevices())), ['local']);
+    assert.equal(doc.documentElement.getAttribute('data-ag-wb-single-device'), '1');
+    await Promise.resolve();
+    assert.deepEqual(JSON.parse(JSON.stringify(npeProps.filterBy)), ['scheduled', 'plugins', 'env:local']);
+
+    // 3) Multi-select second machine (macbook-pro) in open dropdown -> 2 of 3 selected!
+    // Device names reappear (single-device removed), pinMac un-hides & shifts up by -46px (since pinPc13 above it is hidden)!
+    devMenu.querySelector(`[data-device-id="${remoteMacId}"]`).click();
+    assert.deepEqual(JSON.parse(JSON.stringify(api.getSelectedDevices())), ['local', remoteMacId]);
+    assert.equal(doc.documentElement.getAttribute('data-ag-wb-single-device'), null, 'Multi-selecting 2 devices must show device names again');
+    assert.equal(pinHdrWrap.getAttribute('data-ag-wb-pin-empty'), null);
+    assert.equal(pinPc13.wrapEl.getAttribute('data-ag-wb-pin-hide'), '1');
+    assert.equal(pinMac.wrapEl.getAttribute('data-ag-wb-pin-hide'), null);
+    assert.equal(pinMac.wrapEl.style.marginTop, '-46px', 'Second pinned row shifts up by hidden first row height');
+    assert.equal(pinShiftProp, '-46px');
+    await Promise.resolve();
+    assert.deepEqual(JSON.parse(JSON.stringify(npeProps.filterBy)), ['scheduled', 'plugins', 'env:local', `env:${remoteMacId}`]);
+
+    // 4) Top device dropdown exclusively owns device scope (no duplicate device items in Work customize menu or Chat filter menu, and no false blue dot on Chat filter button!)
+    assert.equal(workMenu.querySelector('[data-testid="prism-wb-work-env-filter"]'), null, 'Work customize menu must not inject duplicate device row');
+    const chatTabBtn = nav.querySelector('button[data-mode-btn="chat"]');
+    chatTabBtn.click();
+    const pane = nav.querySelector('[data-testid="prism-wb-chat-pane"]');
+    const chatFilterBtn = pane.querySelector('[data-testid="prism-wb-chat-filter-btn"]');
+    assert.ok(chatFilterBtn, 'Chat filter button must render');
+    assert.equal(chatFilterBtn.getAttribute('data-filtered'), null, 'Chat filter button must not light up blue dot merely because device scope is filtered');
+    chatFilterBtn.click();
+    const chatFilterMenu = doc.body.querySelector('[data-testid="prism-wb-chat-filter-menu"]');
+    assert.ok(chatFilterMenu, 'Chat filter popover must open');
+    assert.equal(chatFilterMenu.querySelector('[data-testid="prism-wb-chat-device-opt"]'), null, 'Chat filter popover must not duplicate top device options');
+    chatFilterBtn.click();
+    let chatRows = pane.querySelectorAll('.ag-wb-chat-row-wrap');
+    assert.deepEqual(
+      chatRows.map((r) => r.getAttribute('data-cascade-id')).sort(),
+      ['chat-local-1', `${remoteMacId}~chat-mac-1`].sort(),
+      'Chat mode must filter standalone conversations to the 2 selected machines'
+    );
+
+    // 5) Checking the 3rd machine (devbox-remote) selects all 3 -> auto-normalizes back to 全部设备 ([])!
+    api.toggleDeviceFilter(remoteLocId);
+    assert.deepEqual(JSON.parse(JSON.stringify(api.getSelectedDevices())), []);
+    assert.equal(api.getDeviceFilter(), 'all');
+    await Promise.resolve();
+    assert.deepEqual(JSON.parse(JSON.stringify(npeProps.filterBy)), ['scheduled', 'plugins']);
+    assert.equal(pane.querySelectorAll('.ag-wb-chat-row-wrap').length, 3);
+  } finally {
+    api.destroy();
   }
 });

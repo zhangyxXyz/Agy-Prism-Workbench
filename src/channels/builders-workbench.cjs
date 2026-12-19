@@ -197,6 +197,7 @@ function createWorkbenchChannelBuilders({ rootDir, readSuiteConfig = null, bundl
         wbDragMention: cfg.wbDragMention,
         wbProjects: cfg.wbProjects,
         wbCustomizations: cfg.wbCustomizations,
+        wbRemoteAccent: cfg.wbRemoteAccent,
       },
       opts,
     });

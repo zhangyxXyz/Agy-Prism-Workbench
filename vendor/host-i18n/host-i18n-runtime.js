@@ -1500,13 +1500,13 @@ else _mtia(child, ctx);
 // 侧栏固定 UI 骨架选择器（on/auto 正向汉化 + off 反向还原共享，严格豁免会话标题行、项目名与工作区切换器）
 var SIDEBAR_LIST_SEL = '[data-testid="conversation-list-sidebar"]';
 var SIDEBAR_CTRL_SEL = 'button, [role="button"], h1, h2, h3';
-var SIDEBAR_HEADER_SEL = '[data-testid="pinned-section-header"], [data-testid="section-header"], [data-testid="coordinator-section-header"]';
+var SIDEBAR_HEADER_SEL = '[data-testid="pinned-section-header"], [data-testid="section-header"], [data-testid="coordinator-section-header"], [data-testid="project-header-machine"], [data-testid="project-header-offline"]';
 var SIDEBAR_USER_SEL = '[data-testid="conversation-row-sidebar"], [data-testid="project-header"], [data-testid="workspace-switcher"]';
 function isSidebarUserTestId(tid) {
 return tid === 'conversation-row-sidebar' || tid === 'project-header' || tid === 'workspace-switcher';
 }
 function isSidebarHeaderTestId(tid) {
-return tid === 'pinned-section-header' || tid === 'section-header' || tid === 'coordinator-section-header';
+return tid === 'pinned-section-header' || tid === 'section-header' || tid === 'coordinator-section-header' || tid === 'project-header-machine' || tid === 'project-header-offline';
 }
 function isSidebarProtectedAttrSelf(el) {
 return hasAnyAttr(el, USER_CONTENT_BOUNDARY.attrs);
@@ -1517,7 +1517,7 @@ var rootScope = scope && scope.nodeType === 1 ? scope : doc;
 if (rootScope !== doc) {
 if (rootScope.isConnected === false || exemptElements.has(rootScope)) return;
 if (isPrismOwnedElement(rootScope) || isExternalOwnedElement(rootScope)) return;
-if (isFn(rootScope.closest) && rootScope.closest(SIDEBAR_USER_SEL)) return;
+if (!isSidebarHeaderTestId(getTid(rootScope)) && isFn(rootScope.closest) && rootScope.closest(SIDEBAR_USER_SEL)) return;
 }
 var walkSubtree = function (el, checkAncestors) {
 if (!el || el.nodeType !== 1 || el.isConnected === false || exemptElements.has(el)) return;
@@ -2121,18 +2121,27 @@ return false;
 }
 function _cdscn(targetEl, added, isDirectSidebarList) {
 if (pausedNow || !added || added.length === 0) return;
+var inUserRow = false;
 if (!isDirectSidebarList) {
 if (_ipos(targetEl) || _iepo(targetEl)) return;
 var tTid = getAttr(targetEl, 'data-testid');
-if (isSidebarUserTestId(tTid)) return;
 if (typeof targetEl.closest !== 'function' || !targetEl.closest(SIDEBAR_LIST_SEL)) return;
-if (targetEl.closest(SIDEBAR_USER_SEL)) return;
+inUserRow = isSidebarUserTestId(tTid) || Boolean(targetEl.closest(SIDEBAR_USER_SEL));
 }
 for (var sj = 0; sj < added.length; sj++) {
 var sn = added[sj];
 if (!sn || sn.nodeType !== 1 || sn.isConnected === false) continue;
-if (exemptElements.has(sn) || isSidebarUserTestId(getTid(sn))) continue;
+var snTid = getTid(sn);
+if (exemptElements.has(sn) || isSidebarUserTestId(snTid)) continue;
 if (_ipos(sn) || _iepo(sn)) continue;
+if (inUserRow) {
+if (isSidebarHeaderTestId(snTid)) sidebarNodes.push(sn);
+else if (isFn(sn.querySelectorAll)) {
+var mks = sn.querySelectorAll('[data-testid="project-header-machine"], [data-testid="project-header-offline"]');
+for (var mi = 0; mi < mks.length; mi++) sidebarNodes.push(mks[mi]);
+}
+continue;
+}
 sidebarNodes.push(sn);
 }
 }

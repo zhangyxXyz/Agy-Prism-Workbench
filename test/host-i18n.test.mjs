@@ -399,14 +399,14 @@ function createTestEnv(initialTime = 1000) {
   };
 }
 
-test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4902 exact + 472 patterns, zero private terms, compact JSON, and safe regexes', () => {
+test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4914 exact + 472 patterns, zero private terms, compact JSON, and safe regexes', () => {
   const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json');
   const raw = fs.readFileSync(dictPath, 'utf8');
   assert.equal(raw.includes('\n  '), false, 'zh-CN.json must be compact JSON without pretty-print indentation');
 
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
-  assert.equal(exactKeys.length, 4902);
+  assert.equal(exactKeys.length, 4914);
   assert.equal(dict.exact['Instructions and tools'], '指令与工具');
   assert.equal((dict.patterns || []).length, 472);
   assert.equal(dict.exact.Auto, undefined, 'Effort tier "Auto" must stay excluded from host-i18n exact dictionary');
@@ -6415,7 +6415,7 @@ test('Issue #429: zh-TW on-demand Ch4/Ch4.5 routing, dictionary hygiene, liveCfg
   const swTwDict = JSON.parse(swTwRaw);
   assert.equal(twDict.locale, 'zh-TW');
   assert.equal(swTwDict.locale, 'zh-TW');
-  assert.equal(Object.keys(twDict.exact).length, 4902);
+  assert.equal(Object.keys(twDict.exact).length, 4914);
   assert.equal(twDict.exact['Instructions and tools'], '指令與工具');
   assert.equal(twDict.patterns.length, 472);
   assert.equal(Object.keys(swTwDict.exact).length, 201);
@@ -6606,4 +6606,52 @@ test('Issue #429: zh-TW on-demand Ch4/Ch4.5 routing, dictionary hygiene, liveCfg
   assert.equal(envPop.docListeners.get('keydown:true')?.size || 0, 0);
   assert.equal(cmdDesc.textContent, 'Compact Mode');
   assert.equal(dlgTitle.textContent, 'Preferences');
+});
+
+test('Antigravity v2.42 multi-device sidebar: project-header-machine ("This computer" -> "此电脑") & project-header-offline translate while project-header-name stays strictly protected', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const env = createTestEnv();
+  const sbList = env.doc.createElement('div');
+  sbList.setAttribute('data-testid', 'conversation-list-sidebar');
+
+  const pHdr = env.doc.createElement('button');
+  pHdr.setAttribute('data-testid', 'project-header');
+  const pName = env.doc.createElement('span');
+  pName.setAttribute('data-testid', 'project-header-name');
+  pName.textContent = 'Settings';
+  const pMach = env.doc.createElement('span');
+  pMach.setAttribute('data-testid', 'project-header-machine');
+  const sep = env.doc.createElement('span');
+  sep.textContent = ' · ';
+  pMach.appendChild(sep);
+  pMach.appendChild(env.makeText('This computer'));
+  const pOff = env.doc.createElement('span');
+  pOff.setAttribute('data-testid', 'project-header-offline');
+  pOff.textContent = ' · Offline';
+  pHdr.appendChild(pName);
+  pHdr.appendChild(pMach);
+  pHdr.appendChild(pOff);
+  sbList.appendChild(pHdr);
+  env.doc.body.appendChild(sbList);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict,
+    mode: 'on',
+    nowFn: env.nowFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+    rafFn: env.rafFn,
+    cancelRafFn: env.cancelRafFn,
+  });
+  env.flushRafOnly();
+
+  assert.equal(pName.textContent, 'Settings', 'User project name must remain untouched even if matching a UI keyword');
+  assert.equal(pMach.textContent, ' · 此电脑', 'project-header-machine This computer must localize to 此电脑');
+  assert.equal(pOff.textContent, ' · 离线', 'project-header-offline must localize to · 离线');
+
+  inst.destroy();
+  assert.equal(pMach.textContent, ' · This computer', 'destroy() must restore project-header-machine losslessly');
+  assert.equal(pOff.textContent, ' · Offline', 'destroy() must restore project-header-offline losslessly');
 });

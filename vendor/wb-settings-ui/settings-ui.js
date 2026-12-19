@@ -50,6 +50,23 @@
   let settingsBusUnsub = null;
   let settingsMoTimer = null;
   const DOCK_SLOT_IDS = Object.freeze(['wb-style-mode', 'wb-typo-ext', 'wb-workbench-suite']);
+  const REMOTE_ACCENT_OPTIONS = (lang) => [
+    ['cyan', t(lang, '\u5929\u9752', 'Cyan')],
+    ['accent', t(lang, '\u5f3a\u8c03\u8272', 'Accent')],
+    ['violet', t(lang, '\u6781\u5149\u7d2b', 'Violet')],
+    ['amber', t(lang, '\u7425\u73c0', 'Amber')],
+    ['emerald', t(lang, '\u7fe1\u7fe0', 'Emerald')],
+    ['muted', t(lang, '\u5f31\u5316', 'Muted')],
+  ];
+
+  function applyRemoteToneAttr(doc, cfg) {
+    if (!doc?.documentElement) return;
+    const raw = String(cfg?.wbRemoteAccent || 'cyan');
+    const tone = ['cyan', 'accent', 'violet', 'amber', 'emerald', 'muted'].includes(raw) ? raw : 'cyan';
+    if (doc.documentElement.getAttribute('data-ag-wb-remote-tone') !== tone) {
+      doc.documentElement.setAttribute('data-ag-wb-remote-tone', tone);
+    }
+  }
 
   function ensureStyle(doc) {
     if (!doc || !doc.head) return;
@@ -105,6 +122,7 @@
     if (doc && G.__agPrismWbStreamCss?.ensureStyle) {
       G.__agPrismWbStreamCss.ensureStyle(doc, suiteCfgCache);
     }
+    if (doc) applyRemoteToneAttr(doc, suiteCfgCache);
     if (doc && patch && Object.prototype.hasOwnProperty.call(patch, 'workbenchStyleMode')) {
       const sm = patch.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
       try { doc.documentElement?.setAttribute?.('data-ag-wb-style', sm); } catch {}
@@ -118,12 +136,16 @@
     if (!suiteCfgHydrating) {
       suiteCfgHydrating = callWbRpc('suite-get-config', {}).then((res) => {
         if (res && res.ok) {
-          if (res.config) suiteCfgCache = res.config;
+          if (res.config) {
+            suiteCfgCache = res.config;
+            applyRemoteToneAttr(doc, suiteCfgCache);
+          }
           if (res.host) hostIntegrationsCache = res.host;
           const doc = typeof document !== 'undefined' ? document : null;
           if (doc && suiteCfgCache) {
             const sm = suiteCfgCache.workbenchStyleMode === 'cyber' ? 'cyber' : 'craft';
             G.__agPrismWbStreamCss?.syncDockStyle?.(doc, sm);
+            applyRemoteToneAttr(doc, suiteCfgCache);
           }
         }
         return res;
@@ -392,6 +414,24 @@
       wBox
     ));
 
+    const curRemoteTone = String(readVal('wbRemoteAccent', 'cyan') || 'cyan');
+    const toneSeg = makePrismSegmented(
+      doc,
+      REMOTE_ACCENT_OPTIONS(lang),
+      curRemoteTone,
+      async (val) => {
+        await saveSuitePatch({ wbRemoteAccent: val }, doc);
+        renderWorkbenchGroup(doc, grpEl, lang, rootEl);
+      }
+    );
+    card.appendChild(makePrismRow(
+      doc,
+      'wbRemoteAccent',
+      t(lang, '\u8fdc\u7a0b\u8bbe\u5907\u6807\u8bc6\u8272\u8c03', 'Remote Device Highlight'),
+      t(lang, '\u7edf\u4e00\u63a7\u5236\u4fa7\u680f\u7f6e\u9876\u3001\u9879\u76ee\u5217\u8868\u3001Chat \u4e0e\u9879\u76ee\u62bd\u5c49\u4e2d\u8fdc\u7a0b\u8bbe\u5907\u540d\u7684\u533a\u5206\u8272', 'Tint color for remote machine names across Pinned, Projects, Chat & drawer'),
+      toneSeg
+    ));
+
     grpEl.appendChild(card);
   }
 
@@ -481,7 +521,10 @@
     if (!suiteCfgCache) {
       callWbRpc('suite-get-config', {}).then((res) => {
         if (res && res.ok) {
-          if (res.config) suiteCfgCache = res.config;
+          if (res.config) {
+            suiteCfgCache = res.config;
+            applyRemoteToneAttr(doc, suiteCfgCache);
+          }
           if (res.host) hostIntegrationsCache = res.host;
           renderWorkbenchGroup(doc, grpEl, lang, rootEl);
           syncMergedFontsIntoWorkspace(rootEl, doc, lang);
@@ -702,6 +745,21 @@
           },
         }));
       }
+
+      const curRemoteTone = String(readVal('wbRemoteAccent', 'cyan') || 'cyan');
+      rows.push(kit.segmentRow(ctx, {
+        key: 'wbRemoteAccent',
+        title: t(lang, '\u8fdc\u7a0b\u8bbe\u5907\u6807\u8bc6\u8272\u8c03', 'Remote Device Highlight'),
+        desc: t(lang, '\u7edf\u4e00\u63a7\u5236\u4fa7\u680f\u7f6e\u9876\u3001\u9879\u76ee\u5217\u8868\u3001Chat \u4e0e\u9879\u76ee\u62bd\u5c49\u4e2d\u8fdc\u7a0b\u8bbe\u5907\u540d\u7684\u533a\u5206\u8272', 'Tint color for remote machine names across Pinned, Projects, Chat & drawer'),
+        value: curRemoteTone,
+        defaultValue: 'cyan',
+        reset: false,
+        options: REMOTE_ACCENT_OPTIONS(lang),
+        onChange: async (val) => {
+          await saveSuitePatch({ wbRemoteAccent: val }, doc);
+          paint();
+        },
+      }));
 
       const curW = Number(readVal('wbChatWidth', 0)) || 0;
       const wInp = kit.mk(ctx, 'input', {
