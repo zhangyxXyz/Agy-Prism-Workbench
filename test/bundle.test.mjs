@@ -383,19 +383,21 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       0
     );
 
-    // Ensure document does NOT register click/mousedown/keydown capture interceptors for model selector
-    assert.equal((docListeners.get('click') || []).length, 0);
+    // Ensure document does NOT intercept clicks/mousedown/pointerdown on the model selector
+    // (inline-fallback registers a passive click delegate strictly for 2.43.1 holiday-hat/banked-reset quota refresh).
     assert.equal((docListeners.get('mousedown') || []).length, 0);
     let stopped = false;
     let prevented = false;
-    for (const fn of docListeners.get('pointerdown') || []) {
-      fn({
-        type: 'pointerdown',
-        target: effortSpan,
-        stopPropagation() { stopped = true; },
-        stopImmediatePropagation() { stopped = true; },
-        preventDefault() { prevented = true; },
-      });
+    for (const evType of ['click', 'pointerdown']) {
+      for (const fn of docListeners.get(evType) || []) {
+        fn({
+          type: evType,
+          target: effortSpan,
+          stopPropagation() { stopped = true; },
+          stopImmediatePropagation() { stopped = true; },
+          preventDefault() { prevented = true; },
+        });
+      }
     }
     assert.equal(stopped, false);
     assert.equal(prevented, false);
@@ -3296,6 +3298,13 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
     false,
     'Legacy launchpad.html target must still be rejected'
   );
+  for (const badScheme of ['agy-mcp-app://server/app.html', 'agy-browser-stream://tab/1', 'agy-favicon://host/icon']) {
+    assert.equal(
+      cdp.isEligibleTarget({ type: 'page', title: 'Antigravity', url: badScheme, webSocketDebuggerUrl: 'ws://127.0.0.1:14470/bad-scheme' }),
+      false,
+      `2.42.0 custom scheme ${badScheme} must be rejected`
+    );
+  }
 
   // #306/#310: REMOVE_EXPRESSION restores all 9 offscreen HIDE_PROPS on external Pulse & cleans CSS.highlights
   {

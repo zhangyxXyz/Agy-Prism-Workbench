@@ -26,6 +26,7 @@
   "ripple": "on",
   "composerRestyle": true,
   "composer": "on",
+  "composerPrismRim": true,
   "placeholderStyle": "studio",
   "promptStyle": "studio",
   "mascot": "crab",
@@ -61,6 +62,8 @@
   "pollIntervalMs": 2500,
   "configVersion": 1,
   "themeId": "classic",
+  "themeAutoUpdate": true,
+  "borealisHomePreset": "terracotta",
   "showDownloadableContent": true,
   "hiddenDockTabs": "",
   "prismDockPinned": false,
@@ -86,5 +89,8 @@
   "codexFlow": "on",
   "sideStage": "on",
   "sideStageMiniPod": "off",
-  "nativeSkin": "on"
+  "nativeSkin": "on",
+  "convReorder": "on",
+  "effortMemoryMap": {},
+  "themePrefs": {}
 }

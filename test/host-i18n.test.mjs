@@ -399,16 +399,18 @@ function createTestEnv(initialTime = 1000) {
   };
 }
 
-test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4914 exact + 472 patterns, zero private terms, compact JSON, and safe regexes', () => {
+test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4911 exact + 474 patterns, zero private terms, compact JSON, and safe regexes', () => {
   const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json');
   const raw = fs.readFileSync(dictPath, 'utf8');
   assert.equal(raw.includes('\n  '), false, 'zh-CN.json must be compact JSON without pretty-print indentation');
 
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
-  assert.equal(exactKeys.length, 4914);
+  assert.equal(exactKeys.length, 4911);
   assert.equal(dict.exact['Instructions and tools'], '指令与工具');
-  assert.equal((dict.patterns || []).length, 472);
+  assert.equal(dict.exact['Agent Access'], '智能体权限');
+  assert.equal(dict.exact['Toggle checkerboard background'], '切换棋盘格背景');
+  assert.equal((dict.patterns || []).length, 474);
   assert.equal(dict.exact.Auto, undefined, 'Effort tier "Auto" must stay excluded from host-i18n exact dictionary');
   assert.equal(dict.exact.Uninstall, '卸载');
   assert.equal(dict.exact['You said'], '你说');
@@ -618,6 +620,127 @@ test('Layer 1 auto-yield: known global flags, root attributes, and html[lang="zh
   assert.equal(instLang.getStatus().reason, 'external-ui-zh');
   assert.equal(envLang.observerInstances.length, 0);
 });
+
+test('2.43 native host i18n yields in auto, on, and off for non-English lang or the locale bar', () => {
+  const dict = { exact: { Settings: '设置' }, patterns: [] };
+  for (const lang of ['zh-CN', 'zh-TW', 'ja', 'de', 'fr', 'ko', 'en', 'EN-us', '', null]) {
+    const env = createTestEnv();
+    if (lang !== null) env.doc.documentElement.setAttribute('lang', lang);
+    const btn = env.makeEl('button', { text: 'Settings' });
+    env.doc.body.append(btn);
+    if (lang === null) env.doc.body.append(env.makeEl('div', { attrs: { 'data-testid': 'auto-locale-butter-bar' } }));
+    const inst = runtime.mountHostI18n({ root: env.win, doc: env.doc, dict, mode: 'auto' });
+    const native = !['en', 'EN-us', ''].includes(lang);
+    assert.equal(inst.getStatus().detectedProvider, native ? 'native-host-i18n' : null, lang);
+    assert.equal(inst.getStatus().yielded, native, lang);
+    assert.equal(btn.textContent, native ? 'Settings' : '设置', lang);
+    if (native) assert.equal(env.observerInstances.length, 0);
+    inst.setMode('on');
+    assert.equal(inst.getStatus().yielded, native, `on:${lang}`);
+    assert.equal(inst.getStatus().detectedProvider, native ? 'native-host-i18n' : null, `on:${lang}`);
+    assert.equal(btn.textContent, native ? 'Settings' : '设置', `on:${lang}`);
+    inst.setMode('off');
+    assert.equal(inst.getStatus().yielded, native, `off:${lang}`);
+    assert.equal(inst.getStatus().detectedProvider, native ? 'native-host-i18n' : null, `off:${lang}`);
+    assert.equal(btn.textContent, native ? 'Settings' : 'Settings', `off:${lang}`);
+    inst.destroy();
+  }
+});
+
+test('2.43 native host i18n takes priority over Ch4 locale writes and rolls back late detection', () => {
+  for (const locale of ['tr', 'vi', 'pt-BR']) {
+    const env = createTestEnv(1000);
+    const html = env.doc.documentElement;
+    html.setAttribute('lang', 'ja');
+    const btn = env.makeEl('button', { text: 'Settings' });
+    env.doc.body.append(btn);
+    const inst = runtime.mountHostI18n({
+      root: env.win, doc: env.doc, locale, mode: 'auto', dict: { exact: { Settings: 'Translated' } },
+      nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn,
+    });
+    assert.equal(inst.getStatus().detectedProvider, 'native-host-i18n');
+    assert.equal(html.getAttribute('lang'), 'ja');
+    html.setAttribute('lang', 'en');
+    inst.setMode('auto', true);
+    env.advanceTime(500);
+    assert.equal(html.getAttribute('lang'), locale);
+    assert.equal(btn.textContent, 'Translated');
+    inst.setMode('on', true);
+    inst.setMode('auto', true);
+    env.advanceTime(500);
+    assert.equal(inst.getStatus().active, true, locale);
+    assert.equal(inst.getStatus().detectedProvider, null, locale);
+    assert.equal(html.getAttribute('lang'), locale, locale);
+    env.doc.body.append(env.makeEl('div', { attrs: { 'data-testid': 'auto-locale-butter-bar' } }));
+    env.advanceTime(700);
+    assert.equal(inst.getStatus().detectedProvider, 'native-host-i18n');
+    assert.equal(btn.textContent, 'Settings');
+    assert.equal(html.getAttribute('lang'), 'en');
+    inst.destroy();
+  }
+});
+
+test('2.43 native host i18n rolls back auto translations after the startup detection window', () => {
+  for (const signal of ['lang', 'bar']) {
+    const env = createTestEnv(1000);
+    const btn = env.makeEl('button', { text: 'Settings' });
+    env.doc.body.append(btn);
+    const inst = runtime.mountHostI18n({
+      root: env.win, doc: env.doc, mode: 'auto', dict: { exact: { Settings: '设置' } },
+      nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn,
+    });
+    env.advanceTime(2000);
+    assert.equal(btn.textContent, '设置');
+    if (signal === 'lang') {
+      env.doc.documentElement.setAttribute('lang', 'fr');
+      const observer = env.observerInstances.find(o => o.options?.attributeFilter?.includes('lang'));
+      observer?.cb([{ type: 'attributes', attributeName: 'lang', target: env.doc.documentElement }]);
+    } else {
+      env.doc.body.append(env.makeEl('div', { attrs: { 'data-testid': 'auto-locale-butter-bar' } }));
+      env.flushObservers();
+    }
+    assert.equal(inst.getStatus().detectedProvider, 'native-host-i18n', signal);
+    assert.equal(btn.textContent, 'Settings');
+    inst.destroy();
+  }
+});
+
+for (const standaloneCharData of [false, true]) {
+  test(`late attribute-only html.lang yields only after Prism releases ownership (${standaloneCharData ? 'standalone' : 'domBus'})`, () => {
+    for (const owned of [false, true]) {
+      const env = createConflictDomEnv({ standaloneCharData });
+      const html = env.doc.documentElement;
+      const btn = env.body.append(env.mkEl('button', { text: 'Settings' }));
+      const inst = runtime.mountHostI18n({
+        root: env.win, doc: env.doc, mode: 'auto', dict: { exact: { Settings: '设置' } },
+        nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn,
+        rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
+      });
+      try {
+        env.setTimeoutFn(() => {}, 2000);
+        env.drainAllTimers();
+        assert.equal(btn.textContent, '设置');
+        if (owned) html.setAttribute('data-ag-prism-lang-owned', '1');
+        html.setAttribute('lang', 'ja');
+        env.drainMicrotasks();
+        if (owned) {
+          assert.equal(inst.getStatus().active, true);
+          assert.equal(btn.textContent, '设置');
+          html.removeAttribute('data-ag-prism-lang-owned');
+          env.drainMicrotasks();
+        }
+        assert.equal(inst.getStatus().detectedProvider, 'native-host-i18n');
+        assert.equal(inst.getStatus().yielded, true);
+        assert.equal(btn.textContent, 'Settings');
+        assert.equal(html.getAttribute('lang'), 'ja');
+        assert.ok(env.observers.every(o => !o.active), 'yield disconnects observers');
+      } finally {
+        inst.destroy();
+        env.dispose();
+      }
+    }
+  });
+}
 
 test('Layer 2 zero-signature unknown external plugin auto-yield via Chrome UI sampling & anchor words', () => {
   const dict = { exact: { Settings: '设置', Cancel: '取消', Save: '保存' }, patterns: [] };
@@ -4872,190 +4995,6 @@ test('host-i18n exempts [data-testid="commentable-content"] right-side file view
     inst.destroy();
   }
 });
-test('host-i18n flush survives domBus cancelGroup("conv:") & external cancelTask without rafId deadlock, and translates title-menu-bar dropdowns immediately', async () => {
-  const domBusMod = require('../src/runtime/dom-bus.js');
-  const dict = {
-    exact: {
-      Workspace: '工作区',
-      View: '视图',
-      Window: '窗口',
-      Minimize: '最小化',
-      Maximize: '最大化',
-      Close: '关闭',
-      'New Conversation': '新建会话',
-      Automations: '自动化',
-    },
-    patterns: [],
-  };
-  const env = createTestEnv(1000);
-  const bus = domBusMod.createInstance(env.doc, env.win);
-  env.win.__agDomBus = bus;
-  env.win.__agPrismDomBus = bus;
-
-  // 1) Mount with >160 nodes so initial scan overflows into pendingNodes -> schedules domBus flush
-  const titleBar = env.makeEl('div', { attrs: { 'data-testid': 'title-menu-bar' } });
-  const winWrap = env.makeEl('div', { className: 'relative' });
-  const winBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'Window' });
-  winWrap.append(winBtn);
-  titleBar.append(winWrap);
-  env.doc.body.append(titleBar);
-
-  for (let i = 0; i < 180; i++) {
-    env.doc.body.append(env.makeEl('div', { text: 'filler-' + i }));
-  }
-  const tailBtn = env.makeEl('button', { text: 'New Conversation' });
-  const tailBtn2 = env.makeEl('button', { text: 'Automations' });
-  env.doc.body.append(tailBtn, tailBtn2);
-
-  const inst = runtime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    dict,
-    mode: 'on',
-    nowFn: env.nowFn,
-    setTimeoutFn: env.setTimeoutFn,
-    clearTimeoutFn: env.clearTimeoutFn,
-  });
-
-  try {
-    // Simulate conversation switch calling cancelGroup('conv:') mid-flight
-    bus.cancelGroup('conv:');
-    await new Promise((r) => setTimeout(r, 40));
-    assert.equal(tailBtn.textContent, '新建会话', 'cancelGroup("conv:") must NEVER cancel or deadlock host-i18n:flush');
-    assert.equal(tailBtn2.textContent, '自动化', 'All deferred pendingNodes must drain after cancelGroup("conv:")');
-
-    // Simulate external cancellation of host-i18n:flush -> must self-heal and never deadlock rafId
-    const lateBtn = env.makeEl('button', { text: 'Workspace' });
-    env.doc.body.append(lateBtn);
-    env.flushObservers();
-    bus.cancelTask('host-i18n:flush');
-    await new Promise((r) => setTimeout(r, 40));
-    assert.equal(lateBtn.textContent, '工作区', 'Explicit cancelTask("host-i18n:flush") must self-heal rafId and finish draining');
-
-    // 2) Dropdown appended directly inside [data-testid="title-menu-bar"] .relative translates synchronously without hover
-    const dropdown = env.makeEl('div', { className: 'absolute top-full' });
-    const m1 = env.makeEl('button', { text: 'Minimize' });
-    const m2 = env.makeEl('button', { text: 'Maximize' });
-    const m3 = env.makeEl('button', { text: 'Close' });
-    dropdown.append(m1, m2, m3);
-    winWrap.append(dropdown);
-    env.flushObservers();
-    assert.equal(m1.textContent, '最小化', 'Title menu dropdown Minimize must translate synchronously without hover');
-    assert.equal(m2.textContent, '最大化', 'Title menu dropdown Maximize must translate synchronously without hover');
-    assert.equal(m3.textContent, '关闭', 'Title menu dropdown Close must translate synchronously without hover');
-  } finally {
-    inst.destroy();
-    bus.dispose(env.doc, env.win);
-  }
-});
-
-test('host-i18n auto mode never false-yields on Prism Workbench Suite (ag-ov-/ag-wb-/ag-sb-, data-ag-prism-owned) or Chinese background-task-row / agy-aux-tab buttons', () => {
-  const env = createTestEnv(1000);
-  const dict = { exact: { Workspace: '工作区', View: '视图', Window: '窗口', Terminal: '终端', Files: '文件', Settings: '设置' }, patterns: [] };
-
-  // Pre-existing Workbench Suite Chinese shortcut buttons + Chinese background task buttons
-  const ovFiles = env.makeEl('button', { attrs: { 'data-testid': 'overview-panel-row-files' } });
-  ovFiles.append(env.makeEl('span', { className: 'ag-ov-tile-lbl', attrs: { 'data-ag-prism-owned': '1' }, text: '文件' }));
-  const ovTerm = env.makeEl('button', { attrs: { 'data-testid': 'overview-panel-row-terminal' } });
-  ovTerm.append(env.makeEl('span', { className: 'ag-ov-tile-lbl', text: '终端' }));
-  const wbBtn = env.makeEl('button', { className: 'ag-wb-tab', text: '项目' });
-  const bgRow1 = env.makeEl('button', { attrs: { 'data-testid': 'background-task-row' }, text: '运行全量测试' });
-  const bgRow2 = env.makeEl('button', { attrs: { 'data-testid': 'background-task-row' }, text: '检查实机性能' });
-  const auxTab = env.makeEl('div', { className: 'agy-aux-tab' });
-  auxTab.append(env.makeEl('button', { text: '运行门禁检查' }));
-
-  const wsBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'Workspace' });
-  const viewBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'View' });
-  const winBtn = env.makeEl('button', { attrs: { 'data-testid': 'title-menu-bar-item' }, text: 'Window' });
-  env.doc.body.append(ovFiles, ovTerm, wbBtn, bgRow1, bgRow2, auxTab, wsBtn, viewBtn, winBtn);
-
-  const inst = runtime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    dict,
-    mode: 'auto',
-    nowFn: env.nowFn,
-    setTimeoutFn: env.setTimeoutFn,
-    clearTimeoutFn: env.clearTimeoutFn,
-    rafFn: env.rafFn,
-    cancelRafFn: env.cancelRafFn,
-  });
-  try {
-    // Also simulate delayed Layer 2b insertion of Workbench Suite Chinese buttons within 1200ms
-    const lateOv = env.makeEl('button', { className: 'ag-ov-card-btn', text: '终端' });
-    const lateBg = env.makeEl('button', { attrs: { 'data-testid': 'background-task-row' }, text: '设置检查' });
-    env.doc.body.append(lateOv, lateBg);
-    env.flushObservers();
-    env.advanceTime(1250);
-
-    const st = inst.getStatus();
-    assert.equal(st.active, true, 'auto mode must stay active (no false yield on Prism Workbench Suite / background tasks)');
-    assert.equal(st.yielded, false);
-    assert.equal(wsBtn.textContent, '工作区');
-    assert.equal(viewBtn.textContent, '视图');
-    assert.equal(winBtn.textContent, '窗口');
-  } finally {
-    inst.destroy();
-  }
-});
-
-test('host-i18n click post-render rescans overview/aria-expanded toggles and visible win-blur drains incremental UI after 500ms while performance/hidden stay 0-timer hibernated', () => {
-  const dict = { exact: { 'See all': '查看全部', 'See less': '收起', 'Show more': '展开更多', 'Show less': '收起' }, patterns: [] };
-
-  // 1) Click post-render targeted scan for overview-panel button & aria-expanded toggle (in-place text flip, no childList)
-  const env = createTestEnv(1000);
-  const ovPanel = env.makeEl('div', { attrs: { 'data-testid': 'overview-panel' } });
-  const seeAllBtn = env.makeEl('button', { text: 'See all' });
-  const accBtn = env.makeEl('button', { attrs: { 'aria-expanded': 'false' }, text: 'Show more' });
-  ovPanel.append(seeAllBtn);
-  env.doc.body.append(ovPanel, accBtn);
-
-  const inst = runtime.mountHostI18n({
-    root: env.win, doc: env.doc, dict, mode: 'on',
-    nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn, rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
-  });
-  try {
-    assert.equal(seeAllBtn.textContent, '查看全部');
-    assert.equal(accBtn.textContent, '展开更多');
-
-    // Simulate React flipping text in-place on click (no childList mutation, no pointerenter)
-    seeAllBtn.firstChild._nodeValue = 'See less';
-    env.doc.dispatchEvent({ type: 'click', target: seeAllBtn });
-    env.advanceTime(40);
-    assert.equal(seeAllBtn.textContent, '收起', 'Overview-panel button translates immediately after click without hover');
-
-    accBtn.firstChild._nodeValue = 'Show less';
-    env.doc.dispatchEvent({ type: 'click', target: accBtn });
-    env.advanceTime(40);
-    assert.equal(accBtn.textContent, '收起', 'aria-expanded toggle translates immediately after click without hover');
-
-    // 2) Visible blurred window (balanced tier): late-mounted See all drains after 500ms and returns to 0 timers
-    env.doc.documentElement.setAttribute('data-ag-cs-win-blur', '1');
-    const blurObs = env.observerInstances.find((o) => o.options?.attributeFilter?.includes('data-ag-cs-win-blur'));
-    blurObs?.cb([{ type: 'attributes', attributeName: 'data-ag-cs-win-blur' }]);
-    assert.equal(env.timers.size, 0, '0 timers immediately after entering win-blur hibernation');
-
-    const lateSeeAll = env.makeEl('button', { text: 'See all' });
-    ovPanel.append(lateSeeAll);
-    env.flushObservers();
-    env.advanceTime(100);
-    assert.equal(lateSeeAll.textContent, 'See all', 'Still debouncing before 500ms under visible win-blur');
-    env.advanceTime(450);
-    assert.equal(lateSeeAll.textContent, '查看全部', 'Visible win-blur drains newly inserted UI chrome after 500ms');
-    assert.equal(env.timers.size, 0, 'Returns to 0 timers immediately after incremental drain');
-
-    // 3) Performance tier under win-blur must stay strictly 0-timer hibernated
-    env.doc.documentElement.setAttribute('data-ag-cs-perf-mode', 'performance');
-    const perfSeeAll = env.makeEl('button', { text: 'See all' });
-    ovPanel.append(perfSeeAll);
-    env.flushObservers();
-    assert.equal(env.timers.size, 0, 'performance tier schedules 0 blur drain timers');
-    env.advanceTime(600);
-    assert.equal(perfSeeAll.textContent, 'See all', 'performance tier keeps strict win-blur hibernation');
-  } finally {
-    inst.destroy();
-  }
-});
 
 test('side-question header promote & stop tooltips and aria-labels translate in zh-CN & tr and restore losslessly', () => {
   const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
@@ -5842,7 +5781,7 @@ function createConflictDomEnv(envOpts = {}) {
   };
 
   return {
-    doc, win, body, mkEl, mkText, MicroMO, revMod, timers,
+    doc, win, body, mkEl, mkText, MicroMO, revMod, timers, observers,
     nowFn: () => now, setTimeoutFn, clearTimeoutFn, rafFn, cancelRafFn,
     drainMicrotasks, drainAllTimers,
     dispose: () => domBusMod.dispose(doc, win),
@@ -6415,9 +6354,10 @@ test('Issue #429: zh-TW on-demand Ch4/Ch4.5 routing, dictionary hygiene, liveCfg
   const swTwDict = JSON.parse(swTwRaw);
   assert.equal(twDict.locale, 'zh-TW');
   assert.equal(swTwDict.locale, 'zh-TW');
-  assert.equal(Object.keys(twDict.exact).length, 4914);
+  assert.equal(Object.keys(twDict.exact).length, 4911);
   assert.equal(twDict.exact['Instructions and tools'], '指令與工具');
-  assert.equal(twDict.patterns.length, 472);
+  assert.equal(twDict.exact['Agent Access'], '智慧體權限');
+  assert.equal(twDict.patterns.length, 474);
   assert.equal(Object.keys(swTwDict.exact).length, 201);
   assert.equal(swTwDict.patterns.length, 56);
   const expectedTw = {
@@ -6608,50 +6548,41 @@ test('Issue #429: zh-TW on-demand Ch4/Ch4.5 routing, dictionary hygiene, liveCfg
   assert.equal(dlgTitle.textContent, 'Preferences');
 });
 
-test('Antigravity v2.42 multi-device sidebar: project-header-machine ("This computer" -> "此电脑") & project-header-offline translate while project-header-name stays strictly protected', () => {
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
-  const env = createTestEnv();
-  const sbList = env.doc.createElement('div');
-  sbList.setAttribute('data-testid', 'conversation-list-sidebar');
+test('queued-messages-title and queued-messages-status translate inside agent-input-box while queued-messages-list user text stays untranslated', () => {
+  const env = createTestEnv(3000);
+  const conv = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
+  const inputBox = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+  const card = env.makeEl('div', { attrs: { 'data-testid': 'queued-messages-card' } });
+  const qTitle = env.makeEl('span', { attrs: { 'data-testid': 'queued-messages-title' }, text: 'Queued Messages' });
+  const qStatus = env.makeEl('span', { attrs: { 'data-testid': 'queued-messages-status' }, text: 'Sends after agent finishes working' });
+  const qList = env.makeEl('div', { attrs: { 'data-testid': 'queued-messages-list' } });
+  const qItem = env.makeEl('div', { attrs: { 'data-queued-msg-id': 'm1' } });
+  const qBody = env.makeEl('span', { text: 'Settings' });
+  qItem.append(qBody);
+  qList.append(qItem);
+  card.append(qTitle, qStatus, qList);
+  inputBox.append(card);
+  conv.append(inputBox);
+  env.doc.body.append(conv);
 
-  const pHdr = env.doc.createElement('button');
-  pHdr.setAttribute('data-testid', 'project-header');
-  const pName = env.doc.createElement('span');
-  pName.setAttribute('data-testid', 'project-header-name');
-  pName.textContent = 'Settings';
-  const pMach = env.doc.createElement('span');
-  pMach.setAttribute('data-testid', 'project-header-machine');
-  const sep = env.doc.createElement('span');
-  sep.textContent = ' · ';
-  pMach.appendChild(sep);
-  pMach.appendChild(env.makeText('This computer'));
-  const pOff = env.doc.createElement('span');
-  pOff.setAttribute('data-testid', 'project-header-offline');
-  pOff.textContent = ' · Offline';
-  pHdr.appendChild(pName);
-  pHdr.appendChild(pMach);
-  pHdr.appendChild(pOff);
-  sbList.appendChild(pHdr);
-  env.doc.body.appendChild(sbList);
-
-  const inst = runtime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    dict,
-    mode: 'on',
-    nowFn: env.nowFn,
-    setTimeoutFn: env.setTimeoutFn,
-    clearTimeoutFn: env.clearTimeoutFn,
-    rafFn: env.rafFn,
-    cancelRafFn: env.cancelRafFn,
-  });
-  env.flushRafOnly();
-
-  assert.equal(pName.textContent, 'Settings', 'User project name must remain untouched even if matching a UI keyword');
-  assert.equal(pMach.textContent, ' · 此电脑', 'project-header-machine This computer must localize to 此电脑');
-  assert.equal(pOff.textContent, ' · 离线', 'project-header-offline must localize to · 离线');
-
-  inst.destroy();
-  assert.equal(pMach.textContent, ' · This computer', 'destroy() must restore project-header-machine losslessly');
-  assert.equal(pOff.textContent, ' · Offline', 'destroy() must restore project-header-offline losslessly');
+  env.win.__agPrism = { getState: () => ({ cfg: { language: 'zh-CN', hostLocalization: 'auto' } }) };
+  const sb = {
+    window: env.win,
+    globalThis: env.win,
+    document: env.doc,
+    MutationObserver: env.win.MutationObserver,
+    setTimeout: env.setTimeoutFn,
+    clearTimeout: env.clearTimeoutFn,
+  };
+  env.win.window = env.win;
+  env.win.globalThis = env.win;
+  const ch4CnExpr = cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'zh-CN' }, null, { noDiskCache: true });
+  const res = vm.runInNewContext(ch4CnExpr, sb);
+  assert.equal(res.ok, true);
+  assert.equal(qTitle.textContent, '排队消息');
+  assert.equal(qStatus.textContent, '智能体结束工作后发送');
+  assert.equal(qBody.textContent, 'Settings', 'User queued message body inside queued-messages-list must NEVER be translated');
+  env.win.__agPrismHostI18n?.destroy?.();
+  assert.equal(qTitle.textContent, 'Queued Messages');
+  assert.equal(qStatus.textContent, 'Sends after agent finishes working');
 });

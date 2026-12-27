@@ -44,7 +44,7 @@ test('B10-1: ui-runtime.js isMascotEnabled checks cfg.features?.mascot !== false
   const src = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   assert.match(
     src,
-    /const\s+isMascotEnabled\s*=\s*\(\)\s*=>\s*cfg\.features\?\.mascot\s*!==\s*false\s*&&\s*cfg\.mascot\s*!==\s*'off'\s*&&\s*cfg\.mascot\s*!==\s*false/,
+    /const\s+isMascotEnabled\s*=\s*\(\)\s*=>\s*(?:!isExtTheme\(\)\s*&&\s*)?cfg\.features\?\.mascot\s*!==\s*false\s*&&\s*cfg\.mascot\s*!==\s*'off'\s*&&\s*cfg\.mascot\s*!==\s*false/,
     'isMascotEnabled must guard cfg.features?.mascot !== false to avoid empty mascot stage & clearance shell (#338)'
   );
   assert.match(src, /ag-prism-composer-geom-dirty/, 'ui-runtime must emit ag-prism-composer-geom-dirty on geometry changes');
@@ -469,6 +469,13 @@ test('Issue #516: ui-runtime.js resets outer scrollTop !== 0 without touching au
   compWrap.scrollHeight = 140;
   ctx.window.__agPrism.sync();
   assert.equal(compWrap.hasAttribute('data-ag-cs-comp-overflow'), false, 'shrunk compWrap must remove data-ag-cs-comp-overflow');
+
+  // 4) Minor outer scrollHeight drift (> cvH + 2) with a normal short compWrap must NOT stamp overflow clip (which clips mascots above composer)
+  convView.scrollHeight = convView.clientHeight + 12;
+  compWrap.scrollHeight = 140;
+  ctx.window.__agPrism.sync();
+  assert.equal(compWrap.hasAttribute('data-ag-cs-comp-overflow'), false, 'short compWrap must not get overflow-y:auto on minor convView drift');
+  convView.scrollHeight = convView.clientHeight;
 
   compWrap.scrollHeight = 500;
   ctx.window.__agPrism.sync();

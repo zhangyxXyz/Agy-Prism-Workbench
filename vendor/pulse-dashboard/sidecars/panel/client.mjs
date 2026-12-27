@@ -2,7 +2,7 @@
 // Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
 // Risk #0 Hardened: 100% Host In-Renderer renderer-proxy transport (zero bare node:http LS connections or process/log token probing).
 import { TrajectoryReader } from './trajectory-reader.mjs';
-import { quotaAccountHash } from '../../../../src/daemon/quota-guard.mjs';
+import { quotaAccountHash, quotaContextKey } from '../../../../src/daemon/quota-guard.mjs';
 
 const MAX_PROXY_BYTES = 8 * 1024 * 1024;
 const PROXY_BYTES_EXACT_MARGIN = 512 * 1024;
@@ -264,6 +264,7 @@ export class AntigravityClient {
     let totalGm = null;
     let gmSteps = 0;
     let offset = 0;
+    let reachedEnd = false;
     for (let pageIdx = 0; pageIdx < HEAVY_GM_MAX_PAGES; pageIdx += 1) {
       const page = await this.rendererRpc('GetCascadeTrajectoryGeneratorMetadata', {
         cascadeId,
@@ -277,10 +278,17 @@ export class AntigravityClient {
       if (page?.numTotalSteps !== undefined && page?.numTotalSteps !== null) {
         gmSteps = Math.max(gmSteps, Number(page.numTotalSteps) || 0);
       }
-      if (!Array.isArray(chunk) || chunk.length === 0) break;
-      heavyGms.push(...chunk);
-      offset += chunk.length;
-      if (totalGm !== null && offset >= totalGm) break;
+      const rawStep = page?.rawCount !== undefined && page?.rawCount !== null ? Number(page.rawCount) : (Array.isArray(chunk) ? chunk.length : 0);
+      if (!Number.isFinite(rawStep) || rawStep <= 0) {
+        if (totalGm === null || offset >= totalGm) reachedEnd = true;
+        break;
+      }
+      if (Array.isArray(chunk) && chunk.length > 0) heavyGms.push(...chunk);
+      offset += rawStep;
+      if (totalGm !== null && offset >= totalGm) {
+        reachedEnd = true;
+        break;
+      }
     }
     const base = cached?.data && typeof cached.data === 'object' ? cached.data : null;
     const baseGms = Array.isArray(base?.trajectory?.generatorMetadata) ? base.trajectory.generatorMetadata : [];
@@ -291,7 +299,7 @@ export class AntigravityClient {
       heavyCircuitOpen: true,
       status: peek?.status ?? base?.status ?? optsObj?.summary?.status ?? '',
       numTotalSteps: stepCount,
-      numTotalGeneratorMetadata: heavyGms.length > 0 ? (totalGm ?? heavyGms.length) : (base?.numTotalGeneratorMetadata ?? gms.length),
+      numTotalGeneratorMetadata: heavyGms.length > 0 ? (reachedEnd ? heavyGms.length : (totalGm ?? heavyGms.length)) : (base?.numTotalGeneratorMetadata ?? gms.length),
       ...(peek?.contextWindowUsage ? { contextWindowUsage: peek.contextWindowUsage } : {}),
       ...(Array.isArray(peek?.compactedAtStepIndices) ? { compactedAtStepIndices: peek.compactedAtStepIndices } : {}),
       trajectory: {
@@ -493,9 +501,23 @@ export class AntigravityClient {
     const scope = this._resolveScopeKey();
     const slot = this._discoverySlot(scope);
     const server = await this.discover(false, scope);
+    let reqBody = body, guardKey = '';
+    if (method === 'GetUserStatus' && body?.forceRefresh === true && this._quotaForceRefreshGuard) {
+      guardKey = quotaContextKey(scope, slot.accountHash || 'anon');
+      const prep = this._quotaForceRefreshGuard.prepare(body, guardKey, false);
+      reqBody = prep.body;
+      this._lastQuotaCooldownMs = prep.downgraded && prep.remainingMs > 0 ? prep.remainingMs : 0;
+    } else if (method === 'GetUserStatus') {
+      this._lastQuotaCooldownMs = 0;
+    }
     try {
-      const result = await this._callRendererProxy(method, body, scope);
-      if (method === 'GetUserStatus') slot.accountHash = quotaAccountHash(result?.userStatus?.email);
+      const result = await this._callRendererProxy(method, reqBody, scope);
+      if (method === 'GetUserStatus') {
+        slot.accountHash = quotaAccountHash(result?.userStatus?.email);
+        if (reqBody?.forceRefresh === true && this._quotaForceRefreshGuard) {
+          this._quotaForceRefreshGuard.recordSuccess(result, quotaContextKey(scope, slot.accountHash || 'anon'));
+        }
+      }
       return result;
     } catch (error) {
       if (error?.nonTransport || NON_TRANSPORT_PROXY_ERR_RE.test(String(error?.message || ''))) throw error;
@@ -511,24 +533,27 @@ export class AntigravityClient {
   // Backward-compatible lightweight metadata-only fetcher used by PrismDaemon.fetchUsageRollupBatch
   async _fetchMetadataOnly(id) {
     const generatorMetadata = [];
+    let offset = 0;
     let total = null;
     while (true) {
       const page = await this.call('GetCascadeTrajectoryGeneratorMetadata', {
         cascadeId: id,
-        generatorMetadataOffset: generatorMetadata.length,
+        generatorMetadataOffset: offset,
         includeMessages: false,
       });
       const items = page?.generatorMetadata || page?.generatorMetadatas || [];
       if (page?.numTotalGeneratorMetadata !== undefined && page?.numTotalGeneratorMetadata !== null) {
         total = Number(page.numTotalGeneratorMetadata);
       }
-      if (!items.length) {
+      const rawStep = page?.rawCount !== undefined && page?.rawCount !== null ? Number(page.rawCount) : (Array.isArray(items) ? items.length : 0);
+      if (!Number.isFinite(rawStep) || rawStep <= 0) {
         if (generatorMetadata.length === 0 && total === null) throw new Error('会话暂时没有可用统计');
-        if (total !== null && generatorMetadata.length < total) throw new Error('完整会话统计分页暂不可用');
+        if (total !== null && offset < total) throw new Error('完整会话统计分页暂不可用');
         break;
       }
-      generatorMetadata.push(...items);
-      if (total !== null && generatorMetadata.length >= total) break;
+      if (Array.isArray(items) && items.length) generatorMetadata.push(...items);
+      offset += rawStep;
+      if (total !== null && offset >= total) break;
     }
     const inferredSteps = generatorMetadata.reduce((max, g) => {
       for (const i of g.stepIndices || []) if (Number.isInteger(i) && i >= max) max = i + 1;

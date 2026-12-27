@@ -27,6 +27,59 @@ const homeStudioPanel = require(path.join(ROOT, 'home-studio-panel.js'));
 
 const mkGuid = (n) => `aaaa1111-2222-4333-8444-${String(n).padStart(12, '0')}`;
 
+test('Unreadable usage cache preserves disk and pending records across sync and async flushes', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cache-load-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const read = fs.readFileSync;
+  let locked = true;
+  t.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (locked && typeof file === 'string' && path.dirname(file) === dir) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return read(file, ...args);
+  });
+  for (const flush of [flushUsageDiskCacheAsync, flushUsageDiskCache]) {
+    const file = path.join(dir, flush.name + '.json'), tel = { _usageCacheFile: file };
+    t.after(() => clearTimeout(tel._usageCacheTimer));
+    const entry = { stepCount: 3, lastModifiedSec: 100, record: { days: { '2026-12-01': { total: 5 } } } };
+    const original = JSON.stringify({ version: 2, scopes: { local: { [mkGuid(1)]: entry, [mkGuid(2)]: entry } } });
+    fs.writeFileSync(file, original);
+    locked = true;
+    assert.equal(getUsageDiskCacheScope(tel).size, 0);
+    putUsageDiskCache(tel, mkGuid(2), 4, 200, { days: {} });
+    putUsageDiskCache(tel, mkGuid(3), 4, 200, entry.record);
+    await flush(tel);
+    assert.equal(read(file, 'utf8'), original);
+    assert.equal(tel._usageCacheDirty, true);
+    if (flush === flushUsageDiskCacheAsync) assert.ok(tel._usageCacheTimer);
+    locked = false;
+    await flush(tel);
+    const saved = JSON.parse(read(file, 'utf8')).scopes.local;
+    assert.deepEqual(Object.keys(saved).sort(), [1, 2, 3].map(mkGuid));
+    assert.equal(saved[mkGuid(2)].record.days['2026-12-01'].total, 5);
+    assert.equal(tel._usageCacheDirty, false);
+  }
+});
+
+test('Malformed or unsupported usage cache stays untouched and read retries stop', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cache-invalid-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'usage.json');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const raw of ['{', '{"version":3,"scopes":{}}', '{"version":2,"scopes":[]}']) {
+    fs.writeFileSync(file, raw);
+    const tel = { _usageCacheFile: file };
+    putUsageDiskCache(tel, mkGuid(4), 1, 50, { days: {} });
+    await flushUsageDiskCacheAsync(tel);
+    for (const delay of [3000, 6000, 12000]) {
+      assert.ok(tel._usageCacheTimer);
+      t.mock.timers.tick(delay);
+    }
+    assert.equal(tel._usageCacheTimer, null);
+    assert.equal(tel._usageCacheDirty, true);
+    flushUsageDiskCache(tel);
+    assert.equal(fs.readFileSync(file, 'utf8'), raw);
+  }
+});
+
 function makeRawTrajectory(id, callsSpec, { workspace = 'obsidian-prism', parentConversationId = '' } = {}) {
   const steps = [];
   const generatorMetadata = [];
@@ -244,6 +297,96 @@ test('telemetry-cache live usage writeback: 3.5s coalesce, zero-pollution guard,
   }
 });
 
+test('safe usage cache retries transient failures and does not spin on persistent failures', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cache-retry-'));
+  const file = path.join(tmp, 'cache.json');
+  const tel = new TelemetrySubsystem({ rootDir: ROOT, usageCachePath: file });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => { clearTimeout(tel._usageCacheTimer); fs.rmSync(tmp, { recursive: true, force: true }); });
+  putUsageDiskCache(tel, mkGuid(50), 1, 100, { days: { '2026-12-01': { total: 2 } } });
+  const mkdir = fs.promises.mkdir;
+  let attempts = 0;
+  const fail = t.mock.method(fs.promises, 'mkdir', async (dir, ...args) => {
+    if (dir === tmp) { attempts++; throw new Error('EIO'); }
+    return mkdir(dir, ...args);
+  });
+  await flushUsageDiskCacheAsync(tel);
+  assert.equal(tel._usageCacheDirty, true);
+  assert.ok(tel._usageCacheTimer);
+  for (const delay of [3000, 6000, 12000]) {
+    t.mock.timers.tick(delay - 1);
+    assert.equal(tel._usageCacheFlushPromise, null);
+    t.mock.timers.tick(1);
+    assert.ok(tel._usageCacheFlushPromise);
+    await tel._usageCacheFlushPromise;
+  }
+  t.mock.timers.tick(60000);
+  assert.equal(attempts, 4);
+  assert.equal(tel._usageCacheTimer, null);
+  assert.equal(tel._usageCacheDirty, true);
+  fail.mock.restore();
+  await flushUsageDiskCacheAsync(tel);
+  assert.equal(tel._usageCacheDirty, false);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).scopes.local[mkGuid(50)].stepCount, 1);
+});
+
+test('cold-boot list-summaries recovers after renderer context and document replacement', async () => {
+  const tel = new TelemetrySubsystem({ rootDir: ROOT });
+  tel._usageDiskCache = new Map();
+  tel.discoverLocalAppConversations = async () => ({ conversations: [] });
+  let calls = 0;
+  const entry = {
+    pageId: 'cold-boot', sidebarDocument: 1,
+    session: {
+      closed: false,
+      async evaluate() {
+        calls += 1;
+        if (calls === 1) return { ok: false, error: 'renderer_context_replaced' };
+        if (calls === 2) entry.sidebarDocument += 1;
+        return { ok: true, data: { scopeHint: 'local', trajectorySummaries: { [mkGuid(calls)]: { stepCount: 5 } } } };
+      },
+    },
+  };
+  const result = await tel.fetchUsageRollupBatch([], { action: 'list-summaries', entry });
+  assert.equal(calls, 3);
+  assert.equal(result.ok, true);
+  assert.equal(entry._usageScopeVerified, true);
+  assert.deepEqual(result.summaries.map(s => s.id), [mkGuid(3)]);
+});
+
+test('list-summaries bounds replacement retries and stops when the session closes', async () => {
+  for (const closed of [false, true]) {
+    const tel = new TelemetrySubsystem({ rootDir: ROOT });
+    const entry = { pageId: 'replaced', session: { closed: false } };
+    let calls = 0;
+    tel.invokeRendererLsRpc = async () => {
+      calls += 1;
+      entry.session.closed = closed;
+      throw new Error('renderer_context_replaced');
+    };
+    const result = await tel.fetchUsageRollupBatch([], { action: 'list-summaries', entry });
+    assert.equal(calls, closed ? 1 : 3);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.records, []);
+  }
+});
+
+test('safe summaries report failed enumeration instead of archiving every cached record', async () => {
+  const tel = new TelemetrySubsystem({ rootDir: ROOT });
+  const id = mkGuid(51);
+  tel._usageDiskCache = new Map([['local', new Map([[id, { record: { days: { '2026-12-01': { total: 20 } } } }]])]]);
+  let calls = 0;
+  tel.ensureLsClient = async () => ({ call: async () => { calls += 1; throw new Error('timeout'); } });
+  const res = await tel.fetchUsageRollupBatch([], { action: 'list-summaries' });
+  assert.equal(calls, 1, 'unrelated errors must not be retried');
+  assert.equal(res.ok, false);
+  assert.equal(res.records.some(r => r.archived), false);
+  tel.ensureLsClient = async () => ({ call: async () => ({ trajectorySummaries: {}, truncated: true }) });
+  const partial = await tel.fetchUsageRollupBatch([], { action: 'list-summaries' });
+  assert.equal(partial.incomplete, true);
+  assert.equal(partial.records.some(r => r.archived), false);
+});
+
 test('home-studio-panel avoids {calls:1,total:0} placeholder poisoning, self-heals legacy stubs, and refreshes immediately on hero return / step delta', async () => {
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
@@ -391,6 +534,40 @@ test('home-studio-panel avoids {calls:1,total:0} placeholder poisoning, self-hea
     ctl.flushUsageCacheNow();
     const persisted3 = JSON.parse(storeMem.get('test:438:rollup') || '{}');
     assert.equal(persisted3[freshActiveId].days[todayKey].total, 12000);
+
+    const bridge = globalThis.window.__agPrismUsageBridge;
+    delete reduxSummaries[freshActiveId];
+    const readActive = () => JSON.parse(storeMem.get('test:438:rollup'))[freshActiveId];
+    bridge.listSummaries = async () => ({ ok: true, incomplete: true, summaries: [], records: [] });
+    await ctl.refreshUsageRollup(true);
+    ctl.flushUsageCacheNow();
+    assert.ok(!readActive().archived, 'partial enumeration must not archive omitted entries');
+    bridge.listSummaries = async () => ({ ok: false, timeout: true, summaries: [], records: [] });
+    await ctl.refreshUsageRollup(true);
+    ctl.flushUsageCacheNow();
+    assert.ok(!readActive().archived, 'a timeout must not archive a missing Redux entry');
+    const pending = Promise.withResolvers();
+    let calls = 0;
+    bridge.listSummaries = () => { calls++; return pending.promise; };
+    const first = ctl.refreshUsageRollup(false);
+    assert.equal(calls, 1, 'timeout must not extend the successful refresh cooldown');
+    const runs = [first, ctl.refreshUsageRollup(true), ctl.refreshUsageRollup(true)];
+    pending.resolve({ ok: true, scopeKey: 'local', summaries: [], records: [] });
+    await Promise.all(runs);
+    assert.equal(calls, 1, 'retry immediately after timeout and share concurrent reads');
+    ctl.flushUsageCacheNow();
+    assert.equal(readActive().archived, true, 'successful list may still prune');
+
+    const late = Promise.withResolvers();
+    bridge.listSummaries = () => late.promise;
+    const oldRun = ctl.refreshUsageRollup(true);
+    globalThis.window.__agPrismScopeKey = 'ssh:test-host';
+    bridge.listSummaries = async () => ({ ok: true, scopeKey: 'ssh:test-host', summaries: [], records: [] });
+    await ctl.refreshUsageRollup(true);
+    delete globalThis.window.__agPrismScopeKey;
+    late.resolve({ ok: true, scopeKey: 'local', summaries: [], records: [] });
+    await oldRun;
+    assert.equal(ctl.getScopeKey(), 'ssh:test-host', 'late local response cannot replace a newer remote scope');
 
     ctl.dispose();
   } finally {

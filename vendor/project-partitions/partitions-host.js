@@ -75,10 +75,86 @@
     return tt !== 'SIDE_QUESTION' && tt !== 'COMMIT_MESSAGE_GENERATION' && tt !== 2 && tt !== 3;
   }
 
-  function isRunningConversation(s) {
+  function resolveProjectRemoteMeta(proj, pms, doc) {
+    const id = isStr(proj?.id) ? proj.id.trim() : '';
+    const bt = Number(proj?.backendType);
+    const hasSet = (s) => Boolean(s && id && (isFn(s.has) ? s.has(id) : isArr(s) ? s.includes(id) : isFn(s.getState) && (s.getState()?.has?.(id) || s.getState()?.includes?.(id))));
+    const loc = isStr(proj?.locationId) ? proj.locationId.trim() : '';
+    const resources = isArr(proj?.projectResources?.resources) ? proj.projectResources.resources : [];
+    let provider = '', isSsh = false;
+    const rawRt = isStr(proj?.remoteResource?.type) ? proj.remoteResource.type : '';
+    const checkRt = (rt) => {
+      if (!rt || provider) return;
+      const l = rt.toLowerCase();
+      if (l.includes('github')) provider = 'github';
+      else if (l.includes('drive')) provider = 'drive';
+    };
+    const checkUri = (u) => {
+      if (isStr(u) && /^vscode-remote:\/\/ssh-remote\+/i.test(u.trim())) isSsh = true;
+    };
+    checkRt(rawRt);
+    checkUri(proj?.path || proj?.rootPath || proj?.uri?.fsPath || '');
+    for (let i = 0; i < resources.length; i++) {
+      const r = resources[i], v = r?.type?.value;
+      if (r?.type?.case === 'remoteResource' || isObj(v)) checkRt(v?.type);
+      checkUri(isStr(v) ? v : v?.folderUri || v?.uri || v?.path || '');
+    }
+    const nativeHdr = id && doc ? qs(doc, `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(id)}"] [data-testid="project-header"]`) : null;
+    const natIcon = isStr(ga(nativeHdr, 'data-project-icon')) ? ga(nativeHdr, 'data-project-icon').trim() : '';
+    const natLoc = isStr(ga(nativeHdr, 'data-location-id')) ? ga(nativeHdr, 'data-location-id').trim() : '';
+    const locationId = loc || natLoc || '';
+    const isExplicitCloud = bt === 2 || bt === 3 || hasSet(pms?.cloudProjectIds) || hasSet(pms?.enterpriseProjectIds) || natIcon === 'cloud' || Boolean(rawRt) || Boolean(provider);
+    const isRc = bt === 4 || hasSet(pms?.remoteControlProjectIds) || natIcon === 'remote_control' || (!isExplicitCloud && Boolean(locationId && locationId !== 'local'));
+    const isCloud = !isRc && isExplicitCloud;
+    let projectIcon = natIcon || '';
+    if (!projectIcon) {
+      if (isRc) projectIcon = 'remote_control';
+      else if (isCloud) projectIcon = 'cloud';
+      else if (proj?.archived) projectIcon = 'archived';
+      else if (isStr(proj?.projectIcon) && proj.projectIcon.trim()) projectIcon = proj.projectIcon.trim();
+      else if (isStr(proj?.icon) && proj.icon.trim()) projectIcon = proj.icon.trim();
+      else projectIcon = 'folder';
+    }
+    if (!/^(?:cloud|remote_control|folder|google3|custom|archived)$/.test(projectIcon)) {
+      projectIcon = isRc ? 'remote_control' : isCloud ? 'cloud' : 'folder';
+    }
+    const remoteKind = isRc ? 'remote_control' : isCloud ? 'cloud' : isSsh ? 'ssh' : '';
+    return { projectIcon, locationId, remoteKind, remoteProvider: provider };
+  }
+
+  function isLiveAgentIdle(agentMgr, cid) {
+    if (!cid || !isFn(agentMgr?.peek)) return false;
+    const st = safe(() => agentMgr.peek(cid)?.getState?.());
+    if (!isObj(st)) return false;
+    const s = st.status;
+    if (s === 2 || s === 4 || s === 'RUNNING' || s === 'CASCADE_RUN_STATUS_RUNNING') return false;
+    return s === 1 || s === 'IDLE' || s === 'CASCADE_RUN_STATUS_IDLE' || st.fullyIdle === true || (typeof s === 'number' && s > 0 && s !== 2 && s !== 4);
+  }
+
+  function isRunningConversation(s, agentMgr = null, cid = '') {
     if (!isObj(s)) return false;
     const st = s.status;
-    return st === 2 || st === 'RUNNING' || st === 'CASCADE_RUN_STATUS_RUNNING' || Boolean(s.notFullyIdle || s.hasRunningSubagents || s.hasActiveChildren);
+    const rawRun = st === 2 || st === 'RUNNING' || st === 'CASCADE_RUN_STATUS_RUNNING' || Boolean(s.notFullyIdle || s.hasRunningSubagents || s.hasActiveChildren);
+    if (!rawRun) return false;
+    if (agentMgr && cid && !s.hasRunningSubagents && !s.hasActiveChildren && isLiveAgentIdle(agentMgr, cid)) return false;
+    return true;
+  }
+
+  function resolveWaitingState(s, nativeRow) {
+    let kind = '';
+    if (isObj(s)) {
+      const st = s.status;
+      if (s.hasPendingQuestion || s.waitingForQuestion || st === 'WAITING_FOR_QUESTION') kind = 'question';
+      else if (s.hasPendingApproval || s.hasPendingConfirmation || s.waitingForApproval || st === 'WAITING_FOR_APPROVAL') kind = 'approval';
+      else if (st === 3 || st === 'WAITING' || st === 'WAITING_FOR_USER' || st === 'CASCADE_RUN_STATUS_WAITING_FOR_USER' || s.waitingForUser || s.awaitingUserInput) kind = 'approval';
+    }
+    if (!kind && nativeRow && typeof nativeRow.querySelector === 'function') {
+      const qHit = nativeRow.querySelector('[data-status="question"], [aria-label*="question" i], [title*="question" i], [aria-label*="回复"], [title*="回复"]');
+      const aHit = nativeRow.querySelector('[data-agent-state="waiting"], [data-status="approval"], [aria-label*="approval" i], [title*="approval" i], [aria-label*="批准"], [title*="批准"], [aria-label*="等待"]');
+      if (qHit) kind = 'question';
+      else if (aHit) kind = 'approval';
+    }
+    return { waiting: Boolean(kind), waitingKind: kind };
   }
 
   function extractProjectCallbacksFromRow(rowEl) {
@@ -128,11 +204,12 @@
     return Math.round(boxH);
   }
 
-  function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, onHostChange = null }) {
+  function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, hostAgentMgr = null, onHostChange = null }) {
     let store = hostStore;
     let services = hostServices;
     let router = hostRouter;
     let client = hostClient;
+    let agentMgr = hostAgentMgr;
     let storeUnsub = null;
     let pmsUnsub = null;
     let disposed = false;
@@ -221,7 +298,7 @@
     }
 
     function probe() {
-      if (store && services && router && client) {
+      if (store && services && router && client && agentMgr) {
         bindSubscriptions();
         return true;
       }
@@ -243,7 +320,9 @@
         if (!router && v?.navigate && v?.state?.location) router = v;
         if (!router && mp?.router?.navigate) router = mp.router;
         if (!client && isFn(v?.updateConversationAnnotations) && isFn(v?.deleteCascadeTrajectory)) client = v;
-        if (store && services && router && client) break;
+        if (!agentMgr && isFn(v?.peek)) agentMgr = v;
+        if (!agentMgr && isFn(v?.agentManager?.peek)) agentMgr = v.agentManager;
+        if (store && services && router && client && agentMgr) break;
         if (f.child) q.push(f.child);
         if (f.sibling) q.push(f.sibling);
       }
@@ -271,7 +350,8 @@
     function readProjects() {
       probe();
       const result = [], seen = new Set();
-      const provider = services?.core?.projectManagementService?.projectsStateProvider;
+      const pms = services?.core?.projectManagementService;
+      const provider = pms?.projectsStateProvider;
       const fromHostCatalog = isFn(provider?.getState);
       const list = safe(() => provider?.getState?.()) || [];
       if (isArr(list)) {
@@ -279,7 +359,7 @@
           if (!isObj(entry)) continue;
           const proj = isObj(entry.project) ? entry.project : entry;
           const id = isStr(proj.id) && proj.id.trim() ? proj.id.trim() : '';
-          if (!id || seen.has(id)) continue;
+          if (!id || seen.has(id) || id === 'outside-of-project' || isObj(proj.sidecar)) continue;
           seen.add(id);
           const pathKeys = [];
           const addKey = (rawUri) => {
@@ -294,7 +374,8 @@
               addKey(isStr(v) ? v : v?.folderUri || v?.uri || v?.path || '');
             }
           }
-          result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, raw: proj });
+          const rm = resolveProjectRemoteMeta(proj, pms, doc);
+          result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, ...rm, raw: proj });
         }
       }
       const nativeOrder = readNativeProjectOrder();
@@ -329,6 +410,8 @@
           }
         }
         if (matched.size === 0) continue;
+        const nativeRow = qs(doc, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cid)}"]`);
+        const waitInfo = resolveWaitingState(s, nativeRow);
         const item = {
           cascadeId: cid,
           title: String(ann?.title || s.summary || s.title || '').trim() || untitledLabel,
@@ -336,7 +419,9 @@
           pinned: Boolean(ann?.pinned),
           unread: Boolean(ann?.markedAsUnread),
           conversationGroupId: String(ann?.conversationGroupId || ''),
-          running: isRunningConversation(s),
+          running: isRunningConversation(s, agentMgr, cid),
+          waiting: waitInfo.waiting,
+          waitingKind: waitInfo.waitingKind,
         };
         for (const pid of matched) map.get(pid).push(item);
       }
@@ -518,6 +603,8 @@
     function applyVirtualizerScrollMargin(listEl, rootEl) {
       if (disposed) return 0;
       if (!listEl || !rootEl || rootEl.isConnected === false) { restoreVirtualizerMargin(); return 0; }
+      const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
+      if (bus?.isTransitionGuarded?.()) return activeScrollMargin;
       const nextMargin = measurePartitionMarginOffset(listEl, rootEl), virt = findSidebarVirtualizer(listEl);
       if (!virt) { if (patchedVirt) restoreVirtualizerMargin(); return nextMargin; }
       if (patchedVirt && patchedVirt !== virt) restoreVirtualizerMargin();
@@ -552,7 +639,12 @@
       if (!listEl || !rootEl || rootEl.isConnected === false) { restoreVirtualizerMargin(); return 0; }
       const RO = win?.ResizeObserver || G.ResizeObserver;
       if (isFn(RO)) {
-        if (!marginResizeObs) marginResizeObs = new RO(() => { if (!disposed) applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot); });
+        if (!marginResizeObs) marginResizeObs = new RO(() => {
+          if (disposed) return;
+          const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
+          if (bus?.isTransitionGuarded?.()) return;
+          applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
+        });
         if (observedMarginRoot !== rootEl) {
           if (observedMarginRoot) safe(() => marginResizeObs.unobserve(observedMarginRoot));
           observedMarginRoot = rootEl;
@@ -676,12 +768,12 @@
   function buildPartitionsRenderSig({ enabled, lang, nowLabel, state, activeCid, projects, projectsByPart, convsByProject, showAllConvsFor, maxVisibleConvs, formatRelativeTime }) {
     const parts = [enabled ? '1' : '0', lang, activeCid || ''];
     for (const p of state.partitions) {
-      parts.push(`P:${p.id}:${p.name}:${p.collapsed ? 1 : 0}`);
+      parts.push(`P:${p.id}:${p.name}:${p.collapsed ? 1 : 0}:${(projectsByPart.get(p.id) || []).length}`);
       if (p.collapsed) continue;
       for (const proj of projectsByPart.get(p.id) || []) {
         const exp = Boolean(state.expandedProjects && hasOwn.call(state.expandedProjects, proj.id) && state.expandedProjects[proj.id]);
         const sa = showAllConvsFor.has(proj.id);
-        parts.push(`J:${proj.id}:${proj.name}:${exp ? 1 : 0}:${sa ? 1 : 0}`);
+        parts.push(`J:${proj.id}:${proj.name}:${proj.projectIcon || ''}:${proj.remoteKind || ''}:${exp ? 1 : 0}:${sa ? 1 : 0}`);
         if (!exp) continue;
         const convs = convsByProject.get(proj.id) || [];
         const lim = sa ? convs.length : Math.min(convs.length, maxVisibleConvs);
@@ -702,6 +794,8 @@
     parseTsMs,
     isVisibleConversation,
     isRunningConversation,
+    isLiveAgentIdle,
+    resolveProjectRemoteMeta,
     extractProjectCallbacksFromRow,
     findSidebarVirtualizer,
     measurePartitionMarginOffset,

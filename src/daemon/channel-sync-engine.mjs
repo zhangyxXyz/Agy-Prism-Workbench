@@ -213,7 +213,7 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
   });
 }
 
-async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
+export async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
   if (entry.session.closed) return;
   const cfgNow = getCurrentCfg();
   const id = spec.id;
@@ -221,6 +221,7 @@ async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
   if (f.skippedField && typeof entry[f.skippedField] !== 'boolean') entry[f.skippedField] = false;
   const hadBefore = Boolean((f.scriptField && entry[f.scriptField]) || (f.mountedField && entry[f.mountedField]) || (id === 'omni' && entry.lastOmniExpr));
 
+  if (id === 'hostI18n' && entry.nativeHostI18nActive) return;
   const hostI18nOffNow = isReverseHostI18nOff(cfgNow);
   if (id === 'hostI18n' && hostI18nOffNow && !entry.session.closed) {
     await orch.swarmManager.syncIsolatedHostI18n(entry, true);
@@ -335,6 +336,13 @@ export async function applyAllChannelsToEntry(orch, entry) {
       return mainRes;
     }
 
+    // Tier 1.5：外置主题通道（themePack）紧贴 Ch1 零阶梯延迟立即挂载，彻底消除强刷 250~350ms 闪原版空窗
+    const curBootCfg = getCurrentCfg(), dockPinned = curBootCfg?.prismDockPinned === true;
+    const themePackSpec = orch.getRegisteredChannel('themePack');
+    if (!entry.session.closed && themePackSpec && isPersistentChannelEnabled(orch, themePackSpec, curBootCfg)) {
+      await applySinglePersistentChannel(orch, entry, themePackSpec, getCurrentCfg).catch(() => {});
+    }
+
     // Ch1 外观已上屏，收口后台服务并按需编译/错峰注入 Tier 2/3（保留上游防 t=0 阻塞节奏）
     await bgServices;
     if (!omniEnabledInit) orch.setChannelExpr('omni', '');
@@ -344,9 +352,9 @@ export async function applyAllChannelsToEntry(orch, entry) {
     }
 
     // Tier 2/3：关闭通道跳过清理，启用通道错峰分批（每批2个，让出32–40ms防t=0阻塞）
-    const curBootCfg = getCurrentCfg(), dockPinned = curBootCfg?.prismDockPinned === true;
     const t2 = [], t3 = [], off = [];
     for (const s of PERSISTENT_SPECS) {
+      if (s.id === 'themePack' && isPersistentChannelEnabled(orch, s, curBootCfg)) continue;
       if (!isPersistentChannelEnabled(orch, s, curBootCfg)) off.push(s);
       else if (isTier2PipelineSpec(s) && (s.id !== 'prismDock' || dockPinned)) t2.push(s);
       else t3.push(s);

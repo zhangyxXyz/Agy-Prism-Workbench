@@ -23,7 +23,7 @@
   const pAmb = (r) => G.__agPrismRipple?.parseAmbientScale ? G.__agPrismRipple.parseAmbientScale(r) : r == null || r === '' ? 1 : cl(+r > 1 ? +r / 100 : isFin(+r) ? +r : 1, 0, 1);
 
   function createHomeRippleController({ rippleCore: rc, isDestroyed: isD, isAllowed, isGlowAllowed, isConvAllowed, getConvLevel, isConvRunning, isDarkTheme, motionReduced: mRed, getMinFrameGapMs, getAmbientIntensity, getAccentTone, setAttrIfChanged: sa, onPointerPressMascot }) {
-  let rm = null, cHost = null, rRaf = 0, recT = 0, recRaf = 0, rzT = 0, upgT = 0, mAt = 0, tideAt = 0, ro = null, unWin = null, syncMFn = null, strChk = null, refLv = null;
+  let rm = null, cHost = null, rRaf = 0, recT = 0, recRaf = 0, rzT = 0, mAt = 0, tideAt = 0, ro = null, unWin = null, syncMFn = null, strChk = null, refLv = null;
   const html = () => docOf()?.documentElement || null, rw = () => G.__agPrismRippleWorker || null, gH = (k) => ga(html(), k);
   const fAll = () => !!isAllowed(), gAll = () => (isF(isGlowAllowed) ? !!isGlowAllowed() : fAll());
   const pMode = () => String(html()?.dataset?.agCsPerfMode || gH(PMA) || '').trim().toLowerCase();
@@ -49,10 +49,8 @@
   function resolveTarget() {
     const d = docOf();
     if (!d || isWpOn()) return null;
-    const chatHome = d.querySelector('.ag-prism-chat-home[data-visible="1"]');
-    if (chatHome) { const wf = fAll(); return wf ? { mode: 'home', root: chatHome, level: 'off', wf, wg: false } : null; }
-    const home = d.querySelector('.agy-home');
-    if (home) { const wf = fAll(), wg = gAll(); return wf || wg ? { mode: 'home', root: home, level: 'off', wf, wg } : null; }
+    const ch = d.querySelector('.ag-prism-chat-home[data-visible="1"]'), home = ch || d.querySelector('.agy-home');
+    if (home) { const wf = fAll(), wg = !ch && gAll(); return wf || wg ? { mode: 'home', root: home, level: 'off', wf, wg } : null; }
     const lv = convLv();
     if (lv === 'off' || isCB(true) || !isF(d.querySelectorAll)) return null;
     const vs = Array.from(d.querySelectorAll('[data-testid="conversation-view"]')).filter((v) => !v.hidden && v.style?.display !== 'none' && v.style?.visibility !== 'hidden' && !v.closest?.('[data-testid="subagent-tab-conversation"]'));
@@ -104,7 +102,7 @@
   const stopT = (m) => { m.rafId = cAF(m.rafId); rRaf = cAF(rRaf); };
   const clrRec = () => { recT = cT(recT); recRaf = cAF(recRaf); };
   const detR = (m) => { if (m?.root) { bindR(m.root, m, false); m.root = null; } };
-  const stopM = (m) => { stopT(m); clrRec(); rzT = cT(rzT); upgT = cT(upgT); ro?.disconnect(); };
+  const stopM = (m) => { stopT(m); clrRec(); rzT = cT(rzT); ro?.disconnect(); };
 
   function parkRipple() {
     hAt = -1; setCS(false, null);
@@ -229,11 +227,7 @@
           getCanvas: () => cv, swapCanvas: () => { swF(); setCvSz(cols, rows, 0); return cv; },
           cols, rows, dpr: st.dpr || rDpr(), waves: wv, rippleCore: rc, doc: d, prefer2D: false, allowWorker: !fWFail, onContextLost: lostF,
           onFallbackDone: () => { fWFail = true; if (dead()) return null; T(() => fl?.dispose?.()); return remountF(); },
-          onUpgradeReady: () => {
-            const run = () => { upgT = 0; if (!dead() && !fWFail && mOf(fl) === 'webgl2' && hasDim()) { T(() => fl.dispose?.()); remountF(); } };
-            upgT = cT(upgT);
-            if (isST()) upgT = ST(run, 120); else run();
-          },
+          onUpgradeReady: () => { if (!dead() && !fWFail && mOf(fl) === 'webgl2' && hasDim()) { T(() => fl.dispose?.()); remountF(); } },
         });
         if (f && !isW(f)) setCvSz(cols, rows, 0);
       } else {

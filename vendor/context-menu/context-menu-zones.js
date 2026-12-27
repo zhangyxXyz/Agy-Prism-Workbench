@@ -18,6 +18,8 @@
   const TURN_SEL = '[data-turn-index], [data-step-index], [data-message-id], [data-testid="user-message-bubble"], [data-testid="assistant-message"], [data-testid="planner-response-text"], .ag-prism-codex-turn';
 
   const str = (v) => (typeof v === 'string' ? v.trim() : '');
+  const ga = (e, k) => str(e?.getAttribute?.(k));
+  const REVIEW_SEL = '[data-testid="diff-view"],[data-testid="file-diff-accordion-toggle"],[data-testid="changes-view"],[data-testid="review-panel"],[data-testid*="review-changes" i],[data-testid*="diff-editor" i],.monaco-diff-editor';
   const getDoc = (el, env) => env?.doc || el?.ownerDocument || G.document || null;
   const getWin = (doc, env) => env?.win || doc?.defaultView || (typeof window !== 'undefined' ? window : G);
   const getBridge = (win, env) => env?.bridge || win?.__agPrismHostLsBridge || G.__agPrismHostLsBridge || null;
@@ -25,16 +27,8 @@
   const getShare = (win, env) => env?.share || win?.__agPrismContextMenuShareCard || win?.__agPrismContextMenuShare || G.__agPrismContextMenuShareCard || G.__agPrismContextMenuShare || null;
   const getDraftDom = (win, env) => env?.draftDom || win?.__agPrismComposerDraftsDom || G.__agPrismComposerDraftsDom || null;
   const getStrictFocus = (win, env) => env?.strictFocus || win?.__agPrismStrictInputFocus || G.__agPrismStrictInputFocus || null;
-
-  const txt = (lang, key, vars, env, win) => {
-    const mod = getI18n(win, env);
-    return mod?.t ? mod.t(lang, key, vars) : key;
-  };
-
-  function resolveLang(doc, win, env) {
-    const mod = getI18n(win, env);
-    return mod?.resolveLang ? mod.resolveLang(doc, win, env?.cfg) : 'en';
-  }
+  const txt = (lang, key, vars, env, win) => { const mod = getI18n(win, env); return mod?.t ? mod.t(lang, key, vars) : key; };
+  const resolveLang = (doc, win, env) => { const mod = getI18n(win, env); return mod?.resolveLang ? mod.resolveLang(doc, win, env?.cfg) : 'en'; };
 
   const YIELD_TARGET_SEL = '[data-ag-prism-ctx-menu="1"], .ag-ov-ctx-menu, #ag-prism-wb-ov-tip, [data-ag-ov-ctx="1"], .ag-prism-share-backdrop, .ag-pe-root, [data-ag-prism-pe-owned="1"], .ces-ag-effort-row, [data-ces-panel-shell="1"], [data-ag-ext-plugin="1"], iframe, webview, [data-ag-vtabs-hole="1"], [data-browser-hole]:not([data-browser-hole="false"])';
 
@@ -44,15 +38,13 @@
     if (tag === 'iframe' || tag === 'webview' || tag === 'object' || tag === 'embed') return true;
     if (node.matches?.(YIELD_TARGET_SEL) || node.closest(YIELD_TARGET_SEL)) return true;
     for (let cur = node; cur; cur = cur.parentElement || cur.parentNode) {
-      if (typeof cur.getAttribute === 'function' && str(cur.getAttribute('data-testid')).startsWith('prism-prompt-enhancer-')) return true;
+      if (ga(cur, 'data-testid').startsWith('prism-prompt-enhancer-')) return true;
     }
     if (doc && node.ownerDocument && node.ownerDocument !== doc) {
-      const fe = node.ownerDocument?.defaultView?.frameElement;
-      const src = str(fe?.getAttribute?.('src'));
-      if (!fe || /^plugin:\/\//i.test(src) || /^https?:\/\//i.test(src) || fe.hasAttribute?.('data-cross-origin')) return true;
+      const fe = node.ownerDocument?.defaultView?.frameElement, src = ga(fe, 'src');
+      if (!fe || /^https?:\/\/|^plugin:\/\//i.test(src) || fe.hasAttribute?.('data-cross-origin')) return true;
     }
-    const bodyHole = doc?.body?.getAttribute?.('data-has-browser-hole') === 'true';
-    if (bodyHole && node.closest(AUX_BODY) && !node.closest(AUX_STRIP)) return true;
+    if (ga(doc?.body, 'data-has-browser-hole') === 'true' && node.closest(AUX_BODY) && !node.closest(AUX_STRIP)) return true;
     return false;
   }
 
@@ -70,94 +62,89 @@
 
   function readSelectionText(selection, target, win, doc) {
     if (typeof selection === 'string') return selection.trim();
-    if (selection && typeof selection.toString === 'function') {
-      const s = String(selection.toString() || '').trim();
-      if (s) return s;
-    }
+    if (selection && typeof selection.toString === 'function') { const s = String(selection.toString() || '').trim(); if (s) return s; }
     try {
       if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') && typeof target.selectionStart === 'number') {
         const sub = String(target.value || '').slice(target.selectionStart, target.selectionEnd || 0).trim();
         if (sub) return sub;
       }
-      const s = String(win?.getSelection?.()?.toString?.() || doc?.getSelection?.()?.toString?.() || '').trim();
-      if (s) return s;
+      return String(win?.getSelection?.()?.toString?.() || doc?.getSelection?.()?.toString?.() || '').trim();
     } catch {}
     return '';
   }
 
+  function isLikelyFilePath(v) {
+    if (!v || /[\r\n]/.test(v) || /^https?:\/\//i.test(v)) return false;
+    if (/^(?:file|vscode-file|antigravity-ide):/i.test(v)) return true;
+    if (/^[A-Za-z]:[\\/][^\s].*/.test(v) && !/\s\/\s/.test(v)) return true;
+    if (/^\/(?:[^/\s]+\/)+[^/\s]+$/.test(v)) return true;
+    return /^(?:\.{1,2}[\\/])?(?:[\w.@+-]+[\\/])+[\w.@+-]+\.[A-Za-z0-9]{1,10}(?::\d+(?::\d+)?)?$/.test(v);
+  }
+
   function readFileRef(el) {
     if (!el || typeof el.getAttribute !== 'function') return '';
-    for (const a of ['data-omni-file', 'data-omni-path', 'data-ag-diff-uri', 'data-uri', 'data-file-path', 'data-path', 'data-href', 'href', 'title']) {
-      const v = str(el.getAttribute(a));
-      if (v && (a === 'data-omni-file' || a === 'data-omni-path' || /^(?:file|vscode-file|antigravity-ide):/i.test(v) || v.includes('/') || v.includes('\\'))) return v;
+    for (const a of ['data-omni-file', 'data-omni-path', 'data-ag-diff-uri', 'data-uri', 'data-file-path', 'data-path']) {
+      const v = ga(el, a);
+      if (v && (a === 'data-omni-file' || a === 'data-omni-path' || isLikelyFilePath(v) || (!/^https?:\/\//i.test(v) && !/\s\/\s/.test(v) && (v.includes('/') || v.includes('\\'))))) return v;
+    }
+    for (const a of ['data-href', 'href', 'title']) {
+      const v = ga(el, a);
+      if (v && isLikelyFilePath(v)) return v;
     }
     return '';
   }
 
+  function isActiveTabNativeReview(auxBody, doc) {
+    const stripEl = auxBody?.parentElement?.querySelector?.(AUX_STRIP) || doc?.querySelector?.(AUX_STRIP);
+    if (!stripEl) return false;
+    const actId = ga(stripEl, 'data-active-tab-id');
+    const actTab = (actId && stripEl.querySelector?.(`[data-tab-id="${actId}"]`)) || stripEl.querySelector?.('[aria-selected="true"],[data-active="1"]');
+    if (!actTab) return false;
+    const lbl = `${ga(actTab, 'data-tab-id')} ${ga(actTab, 'aria-label') || ga(actTab, 'title') || str(actTab.textContent)}`;
+    if (/\.(?:md|mdx|txt|html|htm|svg|png|jpe?g|webp|pdf)\b/i.test(lbl)) return false;
+    return /\b(?:review|changes|diff)\b|审查|审阅|评审|变更|更改|改动|差异/i.test(lbl);
+  }
+
   function collectTurnTurns(target, doc) {
-    const turns = [];
-    const scope = target?.closest?.(CONV_BOX) || doc;
+    const turns = [], scope = target?.closest?.(CONV_BOX) || doc;
     if (!scope?.querySelectorAll) return turns;
-    const nodes = scope.querySelectorAll('[data-testid="user-message-bubble"], [data-testid="user-message"], [data-testid="assistant-message"], [data-testid="planner-response-text"]');
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i];
-      const testId = str(n.getAttribute?.('data-testid'));
-      const role = testId.includes('user') ? 'user' : 'assistant';
+    for (const n of scope.querySelectorAll('[data-testid="user-message-bubble"],[data-testid="user-message"],[data-testid="assistant-message"],[data-testid="planner-response-text"]')) {
       const text = str(n.textContent);
-      if (text) turns.push({ role, text, el: n });
+      if (text) turns.push({ role: ga(n, 'data-testid').includes('user') ? 'user' : 'assistant', text, el: n });
     }
     return turns;
   }
 
   function extractBaseMeta(target, doc, win, env) {
-    const bridge = getBridge(win, env);
-    const stepMeta = bridge?.readStepMeta?.(target) || null;
-    const turnEl = target?.closest?.(TURN_SEL) || null;
-    const turnMeta = bridge?.readTurnMeta?.(turnEl || target) || null;
-    let cascadeId = stepMeta?.cascadeId || turnMeta?.cascadeId || '';
-    if (!cascadeId && bridge?.readCascadeId) cascadeId = str(bridge.readCascadeId(target));
-    if (!cascadeId) {
-      const ce = target?.closest?.('[data-cascade-id]');
-      cascadeId = str(ce?.getAttribute?.('data-cascade-id'));
-    }
+    const bridge = getBridge(win, env), stepMeta = bridge?.readStepMeta?.(target) || null;
+    const turnEl = target?.closest?.(TURN_SEL) || null, turnMeta = bridge?.readTurnMeta?.(turnEl || target) || null;
+    let cascadeId = stepMeta?.cascadeId || turnMeta?.cascadeId || (bridge?.readCascadeId ? str(bridge.readCascadeId(target)) : '') || ga(target?.closest?.('[data-cascade-id]'), 'data-cascade-id');
     const rawStep = target?.closest?.('[data-step-index]')?.getAttribute?.('data-step-index');
-    const stepIndex = Number.isFinite(stepMeta?.stepIndex) ? stepMeta.stepIndex
-      : Number.isFinite(turnMeta?.stepIndex) ? turnMeta.stepIndex
-        : (rawStep !== null && rawStep !== undefined && rawStep !== '' && Number.isFinite(Number(rawStep)) ? Number(rawStep) : null);
+    const stepIndex = Number.isFinite(stepMeta?.stepIndex) ? stepMeta.stepIndex : Number.isFinite(turnMeta?.stepIndex) ? turnMeta.stepIndex : (rawStep != null && rawStep !== '' && Number.isFinite(Number(rawStep)) ? Number(rawStep) : null);
     return { cascadeId: cascadeId || null, stepIndex, turnEl, stepMeta, turnMeta };
   }
 
   function detectContextZone(target, selection, env = {}) {
-    const doc = getDoc(target, env);
-    const win = getWin(doc, env);
+    const doc = getDoc(target, env), win = getWin(doc, env);
     if (!target || isBrowserHoleTarget(target, doc, env)) return null;
     const selectedText = readSelectionText(selection, target, win, doc);
     const meta = extractBaseMeta(target, doc, win, env);
 
-    // Zone 3: Composer / Lexical input box
     const ce = target.closest?.(COMP_CE) || (target.matches?.(COMP_BOX) ? target.querySelector?.('[contenteditable], textarea') : null);
     if (ce) {
       const draftDom = getDraftDom(win, env);
       const rawVal = (ce.tagName === 'TEXTAREA' || ce.tagName === 'INPUT') ? ce.value : ce.textContent;
-      const val = draftDom?.readEditorPlainText ? draftDom.readEditorPlainText(ce) : String(rawVal ?? '').trim();
-      return {
-        zone: 'composer', kind: 'composer', target, editor: ce,
-        isLexical: ce.getAttribute?.('contenteditable') === 'true',
-        selectedText, hasSelection: Boolean(selectedText), hasText: Boolean(val),
-        savedRange: env.savedRange || null,
-        ...meta,
-      };
+      const cln = (s) => String(s ?? '').replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim();
+      const val = draftDom?.readEditorPlainText ? draftDom.readEditorPlainText(ce) : cln(rawVal);
+      return { zone: 'composer', kind: 'composer', target, editor: ce, isLexical: ga(ce, 'contenteditable') === 'true', selectedText, hasSelection: Boolean(selectedText), hasText: Boolean(cln(val) || cln(rawVal)), savedRange: env.savedRange || null, ...meta };
     }
 
-    // Zone 2: Left conversation sidebar — yield completely to host native menus/kebab
     if (target.closest?.(SIDEBAR_BOX)) return null;
 
-    // Zone 4 (Tabs): Right aux tab strip
     const strip = target.closest?.(AUX_STRIP);
     if (strip) {
-      const tab = target.closest?.(AUX_TAB);
-      const actMod = win?.__agPrismContextMenuActions || G.__agPrismContextMenuActions;
-      const tabCtx = { zone: 'aux', kind: tab ? 'aux-tab' : 'aux-strip', target, stripEl: strip, tabEl: tab || null, tabId: str(tab?.getAttribute?.('data-tab-id') || tab?.getAttribute?.('id')), tabTitle: str(tab?.getAttribute?.('title') || tab?.getAttribute?.('aria-label') || tab?.textContent), filePath: readFileRef(tab) || '', selectedText, ...meta };
+      const tab = target.closest?.(AUX_TAB), actMod = win?.__agPrismContextMenuActions || G.__agPrismContextMenuActions;
+      const tabCtx = { zone: 'aux', kind: tab ? 'aux-tab' : 'aux-strip', target, stripEl: strip, tabEl: tab || null, tabId: ga(tab, 'data-tab-id') || ga(tab, 'id'), tabTitle: ga(tab, 'title') || ga(tab, 'aria-label') || str(tab?.textContent), filePath: readFileRef(tab) || '', selectedText, ...meta };
       if (tab && actMod?.resolveLocalPath) tabCtx.filePath = actMod.resolveLocalPath(tabCtx, win, doc) || tabCtx.filePath;
       return tabCtx;
     }
@@ -165,41 +152,40 @@
     const auxBody = target.closest?.(AUX_BODY);
     if (auxBody && !target.closest?.(CONV_BOX)) {
       const isArtifact = Boolean(auxBody.closest?.('[data-testid="artifact-view"]') || auxBody.querySelector?.('[data-testid="artifact-view"]'));
-      const linkEl = target.closest?.('a[href]'), href = str(linkEl?.getAttribute?.('href'));
+      const isOmniWorkbench = Boolean(target.closest?.('.ag-omni-aux-layer') || auxBody.querySelector?.('.ag-omni-aux-layer[data-active-mode="workbench"]'));
+      const isNativeReview = !isArtifact && !isOmniWorkbench && Boolean(target.closest?.(REVIEW_SEL) || auxBody.closest?.(REVIEW_SEL) || auxBody.querySelector?.(REVIEW_SEL) || isActiveTabNativeReview(auxBody, doc));
+      const linkEl = target.closest?.('a[href]'), href = ga(linkEl, 'href');
       const imgEl = !linkEl ? (target.tagName === 'IMG' ? target : target.closest?.('img')) : null;
       if (imgEl && !imgEl.closest?.(AUX_STRIP)) {
-        return { zone: 'aux', kind: 'aux-image', target, node: imgEl, bodyEl: auxBody, isArtifact, src: str(imgEl.getAttribute?.('src') || imgEl.src || imgEl.currentSrc), alt: str(imgEl.getAttribute?.('alt') || imgEl.alt), selectedText, ...meta };
+        return { zone: 'aux', kind: 'aux-image', target, node: imgEl, bodyEl: auxBody, isArtifact, isNativeReview, isOmniWorkbench, src: ga(imgEl, 'src') || str(imgEl.src || imgEl.currentSrc), alt: ga(imgEl, 'alt') || str(imgEl.alt), selectedText, ...meta };
       }
       const codeEl = !linkEl ? target.closest?.('pre code, pre, [data-testid="code-block"]') : null;
       const langCls = codeEl ? String(codeEl.className || '').match(/\blanguage-([a-z0-9_+-]+)/i) : null;
       const codeText = codeEl ? String(codeEl.textContent || '') : '';
-      const filePath = readFileRef(target) || readFileRef(auxBody);
+      const filePath = isNativeReview ? '' : (readFileRef(target) || readFileRef(auxBody));
       return {
         zone: 'aux', kind: href ? 'aux-link' : codeEl ? 'aux-code' : 'aux-preview',
-        target, bodyEl: auxBody, isArtifact, isWorkspaceFile: Boolean(filePath && !isArtifact),
+        target, bodyEl: auxBody, isArtifact, isNativeReview, isOmniWorkbench,
+        isWorkspaceFile: Boolean(filePath && !isArtifact && !isNativeReview),
         filePath, href, codeText, codeLang: langCls ? langCls[1].toLowerCase() : '',
         previewText: str(selectedText || auxBody.textContent), selectedText, ...meta,
       };
     }
 
-    // Zone 1: Conversation stream (deep-first: diff-chip > file-chip > image > code-block > message-bubble)
     const diffEl = target.closest?.(DIFF_SEL);
-    if (diffEl) return { zone: 'conversation', kind: 'diff-chip', target, node: diffEl, selectedText, uri: readFileRef(diffEl) || meta.stepMeta?.uri || '', rawUri: str(diffEl.getAttribute?.('data-uri') || diffEl.getAttribute?.('data-ag-diff-uri')), isExpanded: diffEl.getAttribute?.('data-ag-inline-diff-open') === '1', ...meta };
+    if (diffEl) return { zone: 'conversation', kind: 'diff-chip', target, node: diffEl, selectedText, uri: readFileRef(diffEl) || meta.stepMeta?.uri || '', rawUri: ga(diffEl, 'data-uri') || ga(diffEl, 'data-ag-diff-uri'), isExpanded: ga(diffEl, 'data-ag-inline-diff-open') === '1', ...meta };
     const fileEl = target.closest?.(FILE_SEL);
-    if (fileEl) return { zone: 'conversation', kind: 'file-chip', target, node: fileEl, selectedText, uri: readFileRef(fileEl) || meta.stepMeta?.uri || '', rawUri: str(fileEl.getAttribute?.('data-uri') || fileEl.getAttribute?.('href')), label: str(fileEl.textContent), ...meta };
+    if (fileEl) return { zone: 'conversation', kind: 'file-chip', target, node: fileEl, selectedText, uri: readFileRef(fileEl) || meta.stepMeta?.uri || '', rawUri: ga(fileEl, 'data-uri') || ga(fileEl, 'href'), label: str(fileEl.textContent), ...meta };
     const linkEl = target.closest?.(LINK_SEL);
     if (linkEl) {
-      const actMod = win?.__agPrismContextMenuActions || G.__agPrismContextMenuActions;
-      const rawUrl = str(linkEl.getAttribute?.('data-omni-url') || linkEl.getAttribute?.('href'));
+      const actMod = win?.__agPrismContextMenuActions || G.__agPrismContextMenuActions, rawUrl = ga(linkEl, 'data-omni-url') || ga(linkEl, 'href');
       const okUrl = actMod?.safeHttpUrl ? actMod.safeHttpUrl(rawUrl) : (/^https?:\/\/\S/i.test(rawUrl) ? rawUrl : '');
       if (okUrl) return { zone: 'conversation', kind: 'link', target, node: linkEl, selectedText, href: okUrl, label: str(linkEl.textContent), ...meta };
     }
     if (Number.isFinite(env.clientX) && Number.isFinite(env.clientY)) {
       const omni = env.omni || win?.__agPrismOmni || G.__agPrismOmni;
       const hit = typeof omni?.hitTestAtPoint === 'function' ? omni.hitTestAtPoint(env.clientX, env.clientY) : null;
-      if (hit?.kind === 'file' && hit.filePath) {
-        return { zone: 'conversation', kind: 'file-chip', target, node: target, selectedText, uri: hit.filePath + (hit.lineStart ? ':' + hit.lineStart : ''), rawUri: '', label: hit.rawText || hit.filePath, ...meta };
-      }
+      if (hit?.kind === 'file' && hit.filePath) return { zone: 'conversation', kind: 'file-chip', target, node: target, selectedText, uri: hit.filePath + (hit.lineStart ? ':' + hit.lineStart : ''), rawUri: '', label: hit.rawText || hit.filePath, ...meta };
       if (hit?.kind === 'url' && hit.url) {
         const actMod = win?.__agPrismContextMenuActions || G.__agPrismContextMenuActions;
         const okUrl = actMod?.safeHttpUrl ? actMod.safeHttpUrl(hit.url) : (/^https?:\/\/\S/i.test(hit.url) ? hit.url : '');
@@ -211,10 +197,10 @@
     if (imgEl && !imgEl.closest?.('[data-side-panel-strip]')) {
       return {
         zone: 'conversation', kind: 'image', target, node: imgEl, thumbNode: thumbEl || null, selectedText,
-        src: str(imgEl.getAttribute?.('src') || imgEl.src || imgEl.currentSrc),
-        alt: str(imgEl.getAttribute?.('alt') || imgEl.alt || thumbEl?.getAttribute?.('aria-label') || thumbEl?.getAttribute?.('title')),
-        mediaId: str(imgEl.getAttribute?.('data-ag-cf-media-id') || thumbEl?.getAttribute?.('data-ag-cf-media-id')),
-        fullSrc: str(imgEl.getAttribute?.('data-ag-cf-full') || thumbEl?.getAttribute?.('data-ag-cf-full')),
+        src: ga(imgEl, 'src') || str(imgEl.src || imgEl.currentSrc),
+        alt: ga(imgEl, 'alt') || str(imgEl.alt) || ga(thumbEl, 'aria-label') || ga(thumbEl, 'title'),
+        mediaId: ga(imgEl, 'data-ag-cf-media-id') || ga(thumbEl, 'data-ag-cf-media-id'),
+        fullSrc: ga(imgEl, 'data-ag-cf-full') || ga(thumbEl, 'data-ag-cf-full'),
         ...meta,
       };
     }
@@ -255,13 +241,17 @@
     return null;
   }
 
+  function fireInputEv(ed, win, data) {
+    const Ev = win?.InputEvent || win?.Event || (typeof Event === 'function' ? Event : null);
+    if (Ev && typeof ed?.dispatchEvent === 'function') ed.dispatchEvent(new Ev('input', data !== undefined ? { bubbles: true, data } : { bubbles: true }));
+  }
+
   function setFieldVal(win, ed, nv, pos) {
     const pr = ed.tagName === 'TEXTAREA' ? win?.HTMLTextAreaElement?.prototype : win?.HTMLInputElement?.prototype;
     const desc = pr ? Object.getOwnPropertyDescriptor(pr, 'value') : null;
     if (desc && typeof desc.set === 'function') desc.set.call(ed, nv); else ed.value = nv;
     try { if (typeof ed.setSelectionRange === 'function') ed.setSelectionRange(pos, pos); } catch {}
-    const Ev = win?.InputEvent || win?.Event || (typeof Event === 'function' ? Event : null);
-    if (Ev && typeof ed.dispatchEvent === 'function') ed.dispatchEvent(new Ev('input', { bubbles: true, data: nv }));
+    fireInputEv(ed, win, nv);
   }
 
   function dispatchLexPaste(win, ed, fillFn) {
@@ -273,7 +263,25 @@
     const ev = new CE('paste', { bubbles: true, cancelable: true, clipboardData: dt });
     if (!ev.clipboardData) { try { Object.defineProperty(ev, 'clipboardData', { value: dt, configurable: true }); } catch {} }
     ed.dispatchEvent?.(ev);
-    return Boolean(ev.defaultPrevented || ed.getAttribute?.('data-lexical-editor') === 'true');
+    return Boolean(ev.defaultPrevented);
+  }
+
+  // DOM Ranges are live. Snapshot their endpoints before awaiting clipboard permission or data.
+  function capturePasteTarget(ed, doc, win) {
+    const field = typeof ed?.value === 'string';
+    const position = () => {
+      if (field) return [ed.value, ed.selectionStart, ed.selectionEnd];
+      const sel = doc?.getSelection?.() || win?.getSelection?.();
+      const r = sel?.rangeCount ? sel.getRangeAt?.(0) : null;
+      return r ? [ed.textContent, r.startContainer, r.startOffset, r.endContainer, r.endOffset]
+        : [ed.textContent, sel?.anchorNode, sel?.anchorOffset, sel?.focusNode, sel?.focusOffset];
+    };
+    const before = position(), active = doc?.activeElement;
+    return () => {
+      if (ed.isConnected === false || (doc?.activeElement !== active && doc?.activeElement !== ed)) return false;
+      const after = position();
+      return before.every((value, i) => value === after[i]);
+    };
   }
 
   function pastePlainIntoComposer(editor, text, env = {}, savedRange = null) {
@@ -300,8 +308,7 @@
       const b = typeof editor.selectionEnd === 'number' ? editor.selectionEnd : a;
       if (typeof editor.setRangeText === 'function') {
         editor.setRangeText(s, a, b, 'end');
-        const Ev = win?.InputEvent || win?.Event || (typeof Event === 'function' ? Event : null);
-        if (Ev && typeof editor.dispatchEvent === 'function') editor.dispatchEvent(new Ev('input', { bubbles: true }));
+        fireInputEv(editor, win);
       } else {
         const cur = String(editor.value || '');
         setFieldVal(win, editor, cur.slice(0, a) + s + cur.slice(b), a + s.length);
@@ -320,8 +327,7 @@
     if (dispatchLexPaste(win, editor, (dt) => dt.setData?.('text/plain', s))) return true;
     try { if (typeof doc?.execCommand === 'function' && doc.execCommand('insertText', false, s)) return true; } catch {}
     editor.textContent = String(editor.textContent || '') + s;
-    const Ev = win?.InputEvent || win?.Event || (typeof Event === 'function' ? Event : null);
-    if (Ev && typeof editor.dispatchEvent === 'function') editor.dispatchEvent(new Ev('input', { bubbles: true, data: s }));
+    fireInputEv(editor, win, s);
     return true;
   }
 
@@ -363,7 +369,14 @@
     return pastePlainIntoComposer(ed, quote, env);
   }
 
-  async function writeClipboard(win, text) { try { await win?.navigator?.clipboard?.writeText?.(String(text || '')); return true; } catch { return false; } }
+  async function writeClipboard(win, text) {
+    try {
+      const cb = win?.navigator?.clipboard;
+      if (typeof cb?.writeText !== 'function') return false;
+      await cb.writeText(String(text || ''));
+      return true;
+    } catch { return false; }
+  }
   async function copyWithToast(win, text, env, okMsg, failMsg) {
     const val = String(text || '');
     if (!val) { env?.onToast?.(failMsg || 'Empty', 'warn'); return false; }
@@ -383,7 +396,8 @@
     const btwTrigger = env.triggerBtw || win?.__agPrismContextMenuBtw?.triggerBtw || (() => {});
     const artApi = win?.__agPrismArtifactPolish || G.__agPrismArtifactPolish || null;
     const actMod = win?.__agPrismContextMenuActions || G.__agPrismContextMenuActions || null;
-    const actDeps = { doc, win, env, t, copyWithToast, quoteToComposer, openTurnAllDiffs, draftDom: getDraftDom(win, env), strictFocus: getStrictFocus(win, env) };
+    const copyToast = (text, okKey = 'copied') => copyWithToast(win, text, env, t(okKey), t('copyFailedToast'));
+    const actDeps = { doc, win, env, t, copyWithToast, writeClipboard, quoteToComposer, openTurnAllDiffs, draftDom: getDraftDom(win, env), strictFocus: getStrictFocus(win, env) };
     const copyPayload = ctx.selectedText || ctx.codeText || ctx.uri || ctx.filePath || ctx.href || ctx.messageText || ctx.tabTitle || ctx.title || ctx.previewText || '';
     const qa = [];
     const items = [];
@@ -391,25 +405,25 @@
 
     if (ctx.zone === 'conversation') {
       if (ctx.kind !== 'image' && !isFlatKind) {
-        qa.push({ id: 'copy', icon: 'copy', label: t('railCopy'), run: () => copyWithToast(win, copyPayload, env, t('copied'), t('copyFailedToast')) });
+        qa.push({ id: 'copy', icon: 'copy', label: t('railCopy'), run: () => copyToast(copyPayload) });
       }
       if (ctx.kind === 'diff-chip') {
         items.push(...(actMod?.buildDiffChipFlatMenu ? actMod.buildDiffChipFlatMenu(ctx, actDeps) : [
           { id: 'openTurnDiff', label: t('openTurnDiff'), run: () => openTurnAllDiffs(ctx, env) },
           { id: 'toggleDiff', label: ctx.isExpanded ? t('collapseDiff') : t('expandDiff'), run: () => ctx.node?.click?.() },
-          { id: 'copyFilePath', label: t('copyFilePath'), run: () => copyWithToast(win, ctx.uri, env, t('copied'), t('copyFailedToast')) },
+          { id: 'copyFilePath', label: t('copyFilePath'), run: () => copyToast(ctx.uri) },
           { id: 'quote', icon: 'quote', label: t('quoteReply'), run: () => quoteToComposer(copyPayload, env, doc) },
         ]));
       } else if (ctx.kind === 'file-chip') {
         items.push(...(actMod?.buildFileChipFlatMenu ? actMod.buildFileChipFlatMenu(ctx, actDeps) : [
           { id: 'openInSidebar', label: t('openInSidebar'), run: () => ctx.node?.click?.() },
-          { id: 'copyFilePath', label: t('copyFilePath'), run: () => copyWithToast(win, ctx.uri, env, t('copied'), t('copyFailedToast')) },
+          { id: 'copyFilePath', label: t('copyFilePath'), run: () => copyToast(ctx.uri) },
           { id: 'quote', icon: 'quote', label: t('quoteReply'), run: () => quoteToComposer(copyPayload, env, doc) },
           { id: 'askBtw', icon: 'btw', label: t('railAskBtw'), run: () => btwTrigger(copyPayload, ctx.target) },
         ]));
       } else if (ctx.kind === 'link') {
         const safeL = actMod?.safeHttpUrl ? actMod.safeHttpUrl(ctx.href) : (/^https?:\/\//i.test(str(ctx.href)) ? str(ctx.href) : '');
-        if (safeL) items.push(...(actMod?.buildWebLinkFlatMenu ? actMod.buildWebLinkFlatMenu(ctx, actDeps) : [{ id: 'openLink', icon: 'openExternal', label: t('openLink'), run: () => win?.open?.(safeL, '_blank', 'noopener,noreferrer') }, { id: 'copyLink', icon: 'copy', label: t('copyLink'), run: () => copyWithToast(win, safeL, env, t('copied'), t('copyFailedToast')) }]));
+        if (safeL) items.push(...(actMod?.buildWebLinkFlatMenu ? actMod.buildWebLinkFlatMenu(ctx, actDeps) : [{ id: 'openLink', icon: 'openExternal', label: t('openLink'), run: () => win?.open?.(safeL, '_blank', 'noopener,noreferrer') }, { id: 'copyLink', icon: 'copy', label: t('copyLink'), run: () => copyToast(safeL) }]));
       } else if (ctx.kind === 'image') {
         items.push(
           { id: 'copyImage', icon: 'copy', label: t('copyImage'), run: () => share?.copyImageToClipboard?.(ctx.node, ctx.src, { doc, win, lang, onToast: env.onToast }) },
@@ -442,7 +456,7 @@
             id: 'shareCard', label: t('shareCard'),
             submenu: [
               { id: 'openShareCard', label: t('shareCard'), run: () => share?.openShareCardModal?.({ doc, win, portal, turns: ctx.turns, lang, onToast: env.onToast }) },
-              { id: 'exportMarkdown', label: t('exportMarkdown'), run: () => copyWithToast(win, share?.exportTurnsToMarkdown?.(ctx.turns, { lang }) || copyPayload, env, t('exportedMdToast'), t('copyFailedToast')) },
+              { id: 'exportMarkdown', label: t('exportMarkdown'), run: () => copyToast(share?.exportTurnsToMarkdown?.(ctx.turns, { lang }) || copyPayload, 'exportedMdToast') },
             ],
           });
         }
@@ -452,6 +466,8 @@
     } else if (ctx.zone === 'composer') {
       const ed = ctx.editor;
       const pasteFromClip = async () => {
+        if (!ed || ed.isConnected === false) return false;
+        const unchanged = capturePasteTarget(ed, doc, win);
         const cb = win?.navigator?.clipboard;
         const dd = getDraftDom(win, env);
         let handled = false;
@@ -463,6 +479,7 @@
               if (imgTp && typeof item.getType === 'function') {
                 const blob = await item.getType(imgTp);
                 if (blob) {
+                  if (!unchanged()) return false;
                   const ext = (imgTp.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
                   const FileCtor = win?.File || (typeof File === 'function' ? File : null);
                   const file = FileCtor ? new FileCtor([blob], 'paste.' + ext, { type: imgTp }) : blob;
@@ -476,13 +493,13 @@
               if (item?.types?.includes?.('text/plain') && typeof item.getType === 'function') {
                 const tb = await item.getType('text/plain');
                 const s = typeof tb?.text === 'function' ? await tb.text() : '';
-                if (s) return pastePlainIntoComposer(ed, s, env, ctx.savedRange);
+                if (s) return unchanged() && pastePlainIntoComposer(ed, s, env, ctx.savedRange);
               }
             }
           } catch {}
         }
         const s = await cb?.readText?.().catch(() => '');
-        if (s) return pastePlainIntoComposer(ed, s, env, ctx.savedRange);
+        if (s) return unchanged() && pastePlainIntoComposer(ed, s, env, ctx.savedRange);
         env?.onToast?.(t('diffEmptyClipboard'), 'warn');
         return false;
       };
@@ -496,32 +513,48 @@
         {
           id: 'clearComposer', label: t('clearComposer'), disabled: !ctx.hasText,
           run: () => {
+            if (ed) { try { getStrictFocus(win, env)?.allowReturnFocus?.(doc, ed, 280); ed.focus?.({ preventScroll: true }); } catch {} }
             const dd = getDraftDom(win, env);
-            if (typeof dd?.writeEditorPlainText === 'function') return Boolean(dd.writeEditorPlainText(win, doc, ed, ''));
+            if (typeof dd?.writeEditorPlainText === 'function') return Boolean(dd.writeEditorPlainText(win, doc, ed, '', { user: true }));
             if (ed) {
               if (ed.tagName === 'TEXTAREA' || ed.tagName === 'INPUT') { setFieldVal(win, ed, '', 0); return true; }
+              const isEmp = () => !String(ed.__lexicalTextContent || ed.textContent || '').replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim();
               const lex = ed.__lexicalEditor;
-              const selCmd = findLexCmd(lex, 'SELECT_ALL_COMMAND'), insCmd = findLexCmd(lex, 'CONTROLLED_TEXT_INSERTION_COMMAND');
-              if (lex && typeof lex.dispatchCommand === 'function' && selCmd && insCmd && lex.dispatchCommand(selCmd, null) && lex.dispatchCommand(insCmd, '')) return true;
+              if (lex && typeof lex.dispatchCommand === 'function') {
+                const run = () => {
+                  const cc = findLexCmd(lex, 'CLEAR_EDITOR_COMMAND');
+                  if (cc) lex.dispatchCommand(cc, undefined);
+                  if (!isEmp()) {
+                    const sc = findLexCmd(lex, 'SELECT_ALL_COMMAND'), rc = findLexCmd(lex, 'REMOVE_TEXT_COMMAND'), ic = findLexCmd(lex, 'CONTROLLED_TEXT_INSERTION_COMMAND');
+                    if (sc) lex.dispatchCommand(sc, null);
+                    if (rc) lex.dispatchCommand(rc, undefined);
+                    if (!isEmp() && ic) lex.dispatchCommand(ic, '');
+                  }
+                };
+                try { if (typeof lex.update === 'function') lex.update(run, { discrete: true }); else run(); } catch {}
+                if (isEmp()) return true;
+              }
               try {
                 if (typeof doc?.execCommand === 'function') {
                   if (typeof doc?.createRange === 'function' && typeof win?.getSelection === 'function') {
                     const r = doc.createRange(); r.selectNodeContents?.(ed);
                     const sel = win.getSelection(); sel?.removeAllRanges?.(); sel?.addRange?.(r);
                   }
-                  if (doc.execCommand('delete')) return true;
+                  try { doc.execCommand('selectAll', false); } catch {}
+                  doc.execCommand('delete');
+                  if (isEmp()) return true;
                 }
               } catch {}
+              if (lex) return false;
               ed.textContent = '';
-              const Ev = win?.InputEvent || win?.Event || (typeof Event === 'function' ? Event : null);
-              if (Ev && typeof ed.dispatchEvent === 'function') ed.dispatchEvent(new Ev('input', { bubbles: true, data: '' }));
+              fireInputEv(ed, win, '');
             }
             return true;
           },
         }
       );
     } else if (ctx.zone === 'aux') {
-      actMod?.buildAuxZoneMenu?.(ctx, qa, items, { ...actDeps, share, portal, btwTrigger, artApi, copyPayload, writeClipboard, lang });
+      actMod?.buildAuxZoneMenu?.(ctx, qa, items, { ...actDeps, share, portal, btwTrigger, artApi, copyPayload, lang });
     }
 
     const quickActions = qa.slice(0, 4), qaSet = new Set(quickActions.map((q) => q.id)), maxItems = isFlatKind && !quickActions.length ? 8 : (ctx.kind === 'aux-image' ? 6 : 5);

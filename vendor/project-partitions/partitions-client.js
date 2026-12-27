@@ -22,6 +22,7 @@
   } = UI;
   const { normalizeUriKey, parseTsMs, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge } = HOST;
   const makeId = () => 'part-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  const ROOT_SEL = '.ag-prism-partitions-root';
   const hasOwn = Object.prototype.hasOwnProperty;
   const FORBIDDEN_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const isStr = (v) => typeof v === 'string';
@@ -474,7 +475,7 @@
       const listChanged = obsList !== listEl; obsList = listEl;
       ensureProjectsHeaderAddBtn(listEl);
 
-      const existingRoot = qs(listEl, '.ag-prism-partitions-root');
+      const existingRoot = qs(listEl, ROOT_SEL);
       if (!enabled || state.partitions.length === 0) {
         lastSig = ''; rmNode(existingRoot); syncProjectsHeaderPeer(doc, listEl, -1); host.syncScrollMargin(null, null); syncHideStyleSheet(); return;
       }
@@ -541,20 +542,40 @@
       lastSig = renderSig; host.syncScrollMargin(listEl, rootEl); syncHideStyleSheet();
     }
 
+    let renderRafIsTimer = false, vtResumeOff = null;
+    function clearVtWait() { if (vtResumeOff) { safe(vtResumeOff); vtResumeOff = null; } }
     function cancelPendingRaf() {
+      clearVtWait();
       if (!renderRaf) return;
-      const id = renderRaf; renderRaf = 0;
-      safe(() => (isFn(win?.cancelAnimationFrame) ? win.cancelAnimationFrame(id) : cancelAnimationFrame(id)));
+      const id = renderRaf, isT = renderRafIsTimer; renderRaf = 0; renderRafIsTimer = false;
+      if (isT) safe(() => clearTimeout(id));
+      else safe(() => (isFn(win?.cancelAnimationFrame) ? win.cancelAnimationFrame(id) : cancelAnimationFrame(id)));
     }
-
+    const isVtBusy = () => { const h = doc?.documentElement; return Boolean(h?.classList?.contains?.('ag-th-sw') || ga(h, 'data-ag-br-vt-freeze') === '1'); };
     function scheduleRender(immediate = false) {
       if (destroyed) return;
       if (immediate) { cancelPendingRaf(); safe(renderPartitions); return; }
+      const bus = win?.__agPrismDomBus || G.__agPrismDomBus;
+      if (isVtBusy() || bus?.isTransitionGuarded?.()) {
+        if (renderRaf) return;
+        const vt = isVtBusy();
+        const wake = () => { cancelPendingRaf(); if (!destroyed) scheduleRender(false); };
+        if (vt && isFn(doc?.addEventListener)) {
+          const onR = () => wake();
+          doc.addEventListener('ag-br:vt-resume', onR, { once: true });
+          vtResumeOff = () => doc.removeEventListener?.('ag-br:vt-resume', onR);
+        }
+        renderRafIsTimer = true;
+        renderRaf = setTimeout(wake, vt ? 900 : 200);
+        renderRaf?.unref?.();
+        return;
+      }
       if (renderRaf) return;
       let ran = 0;
       const raf = win?.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
-      renderRaf = raf(() => { ran = 1; renderRaf = 0; if (!destroyed) safe(renderPartitions); });
-      if (ran) renderRaf = 0;
+      renderRafIsTimer = !win?.requestAnimationFrame;
+      renderRaf = raf(() => { ran = 1; renderRaf = 0; renderRafIsTimer = false; if (!destroyed) safe(renderPartitions); });
+      if (ran) { renderRaf = 0; renderRafIsTimer = false; }
     }
 
     function recordProjectTriggerFromEvent(target) {
@@ -568,6 +589,7 @@
     }
 
     const isWantMenu = () => Boolean(trig && Date.now() - trig.ts < 2000);
+    const missRoot = (m) => obsList && m?.target === obsList && state.partitions.length > 0 && !qs(obsList, ROOT_SEL);
     function scanAddedNodes(added, wantMenu, inject) {
       let needSidebar = false;
       for (const n of added || []) {
@@ -589,7 +611,7 @@
       if (natEl && natEl.isConnected === false) { natEl = null; closeSubmenu(); }
       let needSidebarCheck = false;
       const wantMenu = isWantMenu();
-      for (const m of mutations || []) { if (m?.type === 'childList' && scanAddedNodes(m.addedNodes, wantMenu, true)) needSidebarCheck = true; }
+      for (const m of mutations || []) { if (m?.type === 'childList' && (scanAddedNodes(m.addedNodes, wantMenu, true) || missRoot(m))) needSidebarCheck = true; }
       if (needSidebarCheck) scheduleRender(false);
     }
 
@@ -598,9 +620,9 @@
     const stopPoll = () => { if (pollTm) { if (isFn(win?.clearInterval)) win.clearInterval(pollTm); else clearInterval(pollTm); pollTm = 0; } };
     function runPartitionPollTick() {
       if (isPartitionPollPaused()) { stopPoll(); return; }
-      if (obsList?.isConnected && (state.partitions.length === 0 || qs(obsList, '.ag-prism-partitions-root'))) return;
+      if (obsList?.isConnected && (state.partitions.length === 0 || qs(obsList, ROOT_SEL))) return;
       const listEl = qs(doc, '[data-testid="conversation-list-sidebar"]');
-      if (listEl && (obsList !== listEl || (state.partitions.length > 0 && !qs(listEl, '.ag-prism-partitions-root')))) scheduleRender(false);
+      if (listEl && (obsList !== listEl || (state.partitions.length > 0 && !qs(listEl, ROOT_SEL)))) scheduleRender(false);
     }
     function startPoll() {
       if (isPartitionPollPaused()) { stopPoll(); return; }
@@ -656,7 +678,7 @@
       if (domBus && isFn(domBus.subscribe)) {
         domBusUnsub = domBus.subscribe('project-partitions', handleDomMutations, {
           doc, win, priority: 'normal', observeOptions: { childList: true, subtree: true },
-          filter: (m) => !destroyed && enabled && m?.type === 'childList' && ((natEl && natEl.isConnected === false) || scanAddedNodes(m.addedNodes, isWantMenu(), false)),
+          filter: (m) => !destroyed && enabled && m?.type === 'childList' && ((natEl && natEl.isConnected === false) || missRoot(m) || scanAddedNodes(m.addedNodes, isWantMenu(), false)),
         });
       } else {
         const MO = win.MutationObserver || G.MutationObserver;

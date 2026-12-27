@@ -83,6 +83,8 @@ function createChannelRegistry({ builders, readConfig, teardownMap = null }) {
     bindEntry('codexFlow', builders.shouldEnableCodexFlow, builders.buildCodexFlowChannel),
     bindEntry('sideStage', builders.shouldEnableSideStage, builders.buildSideStageChannel),
     bindEntry('nativeSkin', builders.shouldEnableNativeSkin, builders.buildNativeSkinChannel),
+    bindEntry('themePack', builders.shouldEnableThemePack, builders.buildThemePackChannel),
+    bindEntry('convReorder', builders.shouldEnableConvReorder, builders.buildConvReorderExpression),
     bindEntry('wbStream', builders.shouldEnableWbStream, builders.buildWbStreamExpression, (cfg, opts) => builders.buildWbStreamExpression({ ...(cfg || {}), wbStream: 'on' }, opts)),
     bindEntry('wbSidebarFooter', builders.shouldEnableWbSidebarFooter, builders.buildWbSidebarFooterExpression, (cfg, opts) => builders.buildWbSidebarFooterExpression({ ...(cfg || {}), wbSidebarFooter: 'on' }, opts)),
     bindEntry('wbOverview', builders.shouldEnableWbOverview, builders.buildWbOverviewExpression, (cfg, opts) => builders.buildWbOverviewExpression({ ...(cfg || {}), wbOverviewPanel: 'on' }, opts)),

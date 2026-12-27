@@ -13,6 +13,8 @@ const {
   gExpr,
   stdProbe,
 } = require('./channel-specs-assets.cjs');
+const { THEME_PACK_SPECS } = require('./channel-specs-theme-pack.cjs');
+const { ADDON_CHANNEL_SPECS } = require('./channel-specs-addons.cjs');
 
 // 静态元数据清单（全部 26 条延迟/按需通道 Ch2~Ch26 唯一真相源）
 const CHANNEL_STATIC_SPECS = Object.freeze([
@@ -212,25 +214,25 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   }),
   defineSpec({
     id: 'mascot', channelNumber: 10, order: 100, tier: 'addon',
-    label: 'Dual Mascot Rig', configKeys: ['mascot'], files: ['src/runtime/mascot-hop-transition.js', 'src/runtime/mascot-winter-decor.js', 'dual-mascot-rig.js'],
+    label: 'Dual Mascot Rig', configKeys: ['mascot', 'themeId'], files: ['src/runtime/mascot-hop-transition.js', 'src/runtime/mascot-winter-decor.js', 'dual-mascot-rig.js'],
     mountGlobal: '__agDualMascotRig', budgetBytes: 144 * 1024,
     probeLines: stdProbe('hasMascot', 'mascotCodeHash', '__agDualMascotRig'),
     fieldOverrides: {
       cdpShouldFn: 'shouldEnableMascot', cdpBuildFn: 'buildMascotChannelExpression',
       cdpRemoveConst: 'MASCOT_REMOVE_EXPRESSION',
     },
-    defaultShouldEnable: (cfg) => cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
-    cfgSig: (cfg) => (cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
+    defaultShouldEnable: (cfg) => cfg?.themeId !== 'borealis' && cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
+    cfgSig: (cfg) => (cfg?.themeId === 'borealis' || cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
   }),
   defineSpec({
     id: 'mascotBond', channelNumber: 10.5, order: 105, tier: 'addon', topLevelPack: true,
-    label: 'Mascot Bond & Codex UI', configKeys: ['mascot'],
+    label: 'Mascot Bond & Codex UI', configKeys: ['mascot', 'themeId'],
     files: ['src/runtime/mascot-bond-core.js', 'src/runtime/mascot-bond-i18n.js', 'src/runtime/mascot-codex-ui.js'],
     mountGlobal: '__agPrismMascotBond', budgetBytes: 64 * 1024,
     probeLines: stdProbe('hasMascotBond', 'mascotBondCodeHash', '__agPrismMascotBond'),
     fieldOverrides: { cdpShouldFn: 'shouldEnableMascotBond', cdpBuildFn: 'buildMascotBondChannelExpression', cdpRemoveConst: 'MASCOT_BOND_REMOVE_EXPRESSION' },
-    defaultShouldEnable: (cfg) => cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
-    cfgSig: (cfg) => (cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
+    defaultShouldEnable: (cfg) => cfg?.themeId !== 'borealis' && cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
+    cfgSig: (cfg) => (cfg?.themeId === 'borealis' || cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
   }),
   defineSpec({
     id: 'suggester', channelNumber: 11, order: 110, tier: 'addon', topLevelPack: true,
@@ -280,7 +282,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       'vendor/pulse-dashboard/side-question-cid.js', 'pulse-vial-bridge.js',
       'vendor/pulse-dashboard/inline-fallback.js',
     ],
-    mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 144 * 1024,
+    mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 148 * 1024,
     probeLines: stdProbe('hasTelemetry', 'telemetryCodeHash', '__agPrismTelemetry', `${gExpr('__agVialCore')} && ${gExpr('__agCsPulseVialBridge')}`),
     defaultShouldEnable: (cfg) => cfg?.telemetryModule !== 'off' && cfg?.telemetryModule !== false,
     cfgSig: (cfg) => (cfg?.telemetryModule === 'off' || cfg?.telemetryModule === false ? 'off' : String(cfg?.telemetryModule || 'auto')),
@@ -416,6 +418,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       'vendor/prism-dock/dock-ui-kit.js',
       'vendor/prism-dock/dock-specimen.js',
       'vendor/prism-dock/dock-tab-appearance.js',
+      'vendor/prism-dock/dock-tab-themes.js',
       'vendor/prism-dock/dock-tab-wallpaper-optics.js',
       'vendor/prism-dock/dock-tab-wallpaper.js',
       'vendor/prism-dock/dock-tab-workspace.js',
@@ -555,6 +558,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     defaultShouldEnable: (cfg) => cfg?.nativeSkin !== 'off' && cfg?.nativeSkin !== false,
     cfgSig: (cfg) => (cfg?.nativeSkin === 'off' || cfg?.nativeSkin === false ? 'off' : `on:${String(cfg?.palette || 'obsidian')}:${String(cfg?.themeOverride || 'auto')}:${String(cfg?.lightPreset || 'crystal')}:${String(cfg?.accentTone || 'follow')}:${String(cfg?.cornerStyle || 'balanced')}`),
   }),
+  ...THEME_PACK_SPECS,
+  ...ADDON_CHANNEL_SPECS,
   defineSpec({
     id: 'wbStream', cacheFormat: 'minCode', channelNumber: 100, order: 1000, tier: 'addon', topLevelPack: true,
     label: 'Workbench Text & Process Stream',

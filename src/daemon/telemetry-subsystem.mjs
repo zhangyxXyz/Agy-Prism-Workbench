@@ -69,6 +69,7 @@ export class TelemetrySubsystem {
     this._usageDiskCache = null;
     this._lastFlushedUsageJson = '';
     this._usageCacheDirty = false;
+    this._usageCacheFailures = 0;
     this._usageCacheTimer = null;
     this._usageCacheFlushPromise = null;
     this._usageCacheFlushEpoch = 0;

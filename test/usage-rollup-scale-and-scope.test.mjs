@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 import { PrismDaemon } from '../sidecars/daemon/main.mjs';
-import { buildRendererRpcExpression } from '../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs';
+import { buildRendererRpcExpression, normalizeRendererSummaries } from '../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs';
 import { buildUsageDiskCacheSerialized, ensureMetricsCollector } from '../src/daemon/telemetry-cache.mjs';
 import { hasAnyLocalConversationFile } from '../src/daemon/telemetry-service.mjs';
 import { RPC_ROUTE_STORAGE } from '../src/daemon/constants.mjs';
@@ -276,11 +276,47 @@ test('renderer-rpc-adapter preserves older main sessions ahead of massive subage
   };
   const resRedux = await vm.runInNewContext(exprDirect, makeCtx(lsRedux, reduxStore));
   assert.equal(resRedux.ok, true);
+  // Antigravity 2.41.1 can return search results on an empty home page.
+  const search = async (fn, store) => {
+    const res = await vm.runInNewContext(exprMax4096, makeCtx({ ...lsRedux, searchConversations: fn }, store));
+    assert.equal(res.ok, true);
+    return normalizeRendererSummaries(res.data);
+  };
+  const valid = await search(async () => ({ results: [{ cascadeId: mainIds[0] }] }));
+  assert.ok(valid.trajectorySummaries[mainIds[0]]);
+  assert.ok(!valid.truncated);
+  assert.equal((await search(async () => ({}))).truncated, true);
+  assert.equal((await search(async () => ({ results: [], hasMore: true }))).truncated, true);
+  const failedMerge = await search(async () => { throw new Error('offline'); }, reduxStore);
+  assert.equal(failedMerge.truncated, true);
+  assert.ok(failedMerge.trajectorySummaries[mainIds[0]]);
+  assert.equal(normalizeRendererSummaries(resDirect.data).truncated, true);
+  assert.ok(!normalizeRendererSummaries(resMax4096.data).truncated);
   const reduxKeys = Object.keys(resRedux.data.trajectorySummaries);
   assert.equal(reduxKeys.length, 1024);
   for (const id of mainIds) {
     assert.ok(resRedux.data.trajectorySummaries[id], `Merged Redux path must keep main session ${id} ahead of subagent flood`);
   }
+});
+
+test('usage caches retain 4000 records per scope and 8000 overall within storage budgets', () => {
+  const records = new Map();
+  for (let i = 0; i <= 4000; i += 1) {
+    records.set(mkGuid(i), { lastModifiedSec: i + 1, days: { '2026-12-06': { calls: 1, total: 10 } } });
+  }
+  const payload = homeStorage.buildTieredLocalPayload(records);
+  assert.equal(payload.fullEntries.length, 4000);
+  assert.deepEqual(payload.evictedIds, [mkGuid(0)]);
+  assert.ok(payload.json.length <= homeStorage.LS_CHAR_BUDGET);
+
+  const bucket = new Map([...records].map(([id, record]) => [id, { lastModifiedSec: record.lastModifiedSec, record }]));
+  const scopes = new Map([['local', bucket], ['ssh:one', bucket], ['ssh:two', new Map([[mkGuid(0), bucket.get(mkGuid(0))]])]]);
+  const serialized = buildUsageDiskCacheSerialized({ _usageDiskCache: scopes });
+  assert.ok(Buffer.byteLength(serialized) <= 4 * 1024 * 1024);
+  const saved = JSON.parse(serialized).scopes;
+  assert.equal(Object.keys(saved.local).length, 4000);
+  assert.equal(Object.keys(saved['ssh:one']).length, 4000);
+  assert.equal(saved['ssh:two'], undefined);
 });
 
 test('home-studio-storage and disk cache prioritize main sessions over subagent floods under record caps (with self-parent guard)', () => {
@@ -315,7 +351,7 @@ test('home-studio-storage and disk cache prioritize main sessions over subagent 
   assert.equal(recovered.sessions, 10, 'All 10 main sessions must remain counted');
   assert.equal(recovered.tokens, expectedKept.tokens, 'Hot + cold folded payload must preserve 100% of kept tokens');
 
-  // 2) Backend disk cache trimming preserves older main sessions (including self-parented legacy record) ahead of 1250 newer subagents
+  // 2) Backend disk cache trimming preserves older main sessions (including self-parented legacy record) ahead of newer subagents
   const diskBucket = new Map();
   for (const id of mainIds) {
     const rec = inputMap.get(id);
@@ -331,7 +367,7 @@ test('home-studio-storage and disk cache prioritize main sessions over subagent 
     day: '2026-11-10',
   });
   diskBucket.set(selfPoisonId, { stepCount: selfPoisonRec.stepCount, lastModifiedSec: selfPoisonRec.lastModifiedSec, record: selfPoisonRec });
-  for (let i = 0; i < 1250; i += 1) {
+  for (let i = 0; i < 4050; i += 1) {
     const id = mkGuid(9000 + i);
     const rec = makeRec(id, { total: 4000, calls: 1, lastModifiedSec: baseSec - i, subagent: true, parentId: mainIds[0], day: '2026-12-06' });
     diskBucket.set(id, { stepCount: rec.stepCount, lastModifiedSec: rec.lastModifiedSec, record: rec });
@@ -341,9 +377,9 @@ test('home-studio-storage and disk cache prioritize main sessions over subagent 
   assert.ok(serialized, 'Serialized disk cache must fit within 4MB budget');
   const parsed = JSON.parse(serialized);
   const savedLocal = parsed.scopes.local;
-  assert.equal(Object.keys(savedLocal).length, 1200, 'Per-scope disk cache cap remains 1200');
+  assert.equal(Object.keys(savedLocal).length, 4000);
   for (const id of mainIds) {
-    assert.ok(savedLocal[id], `Disk cache trim must preserve older main session ${id} ahead of 1250 newer subagents`);
+    assert.ok(savedLocal[id], `Disk cache trim must preserve older main session ${id} ahead of newer subagents`);
   }
   assert.ok(savedLocal[selfPoisonId], 'Self-parented record must be treated as main session rather than evicted as subagent');
 });

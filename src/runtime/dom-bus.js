@@ -14,19 +14,10 @@
   const PERF_CHANGE_EVENT = 'ag-prism-perf-mode-change', CV_EV = 'contentvisibilityautostatechange', BM_EV = 'beforematch';
   const PASSIVE_CAP = F({ capture: true, passive: true }), PASSIVE_OPT = F({ passive: true });
   const OFF_P = 'html[data-ag-cs-style][data-ag-cs-motion="off"] :is(';
-  const OFF_PS = [
-    '[data-testid="status-loading-spinner"],[data-testid="input-cancel-button"],[data-ag-cs-row-running="1"],[data-ag-sub-running="1"],[data-ag-overview-running="1"]',
-    '[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp],[data-ag-cs-thought-streaming="1"],.ag-cs-sidebar-glide-pill,.agy-scroll-bottom',
-  ].join(',');
-  const OFF_BASE = [
-    'button,[role="button"],[role="menuitem"],[role="option"],[role="tab"],[role="switch"],div[role="dialog"],.agy-overlay,.agy-overlay-item,.agy-fastpick,.agy-selection-pill,.agy-toast',
-    '.surface-composer-card,.agy-composer-footer,.ag-cs-home-panel,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-model-glyph,.ag-cs-thinking-spark,.ag-cs-smooth-caret,.ag-cs-stream-chunk',
-    '.ag-cs-thought-chunk,.ag-cs-code-scan,.ag-prism-thought-chunk,.ag-cs-liftoff-veil,.ag-cs-liftoff-ring,[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"]',
-    '[data-testid="step-plan"],[data-testid="step-plan-item"],[data-testid="queued-messages-card"],[data-testid="interaction-takeover-card"],[data-ag-cs-overview-shell="1"],[data-ag-row-stagger="1"],[data-ag-cs-sonar="1"]',
-    OFF_PS,
-  ].join(',');
+  const OFF_PS = '[data-testid="status-loading-spinner"],[data-testid="input-cancel-button"],[data-ag-cs-row-running="1"],[data-ag-sub-running="1"],[data-ag-overview-running="1"],[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp],[data-ag-cs-thought-streaming="1"],.ag-cs-sidebar-glide-pill,.agy-scroll-bottom';
   const MOTION_OFF_SCOPED_CSS =
-    `${OFF_P}${OFF_BASE}),${OFF_P}${OFF_PS})::before,${OFF_P}${OFF_PS})::after{animation:none!important;transition:none!important}`;
+    OFF_P + 'button,[role="button"],[role="menuitem"],[role="option"],[role="tab"],[role="switch"],div[role="dialog"],.agy-overlay,.agy-overlay-item,.agy-fastpick,.agy-selection-pill,.agy-toast,.surface-composer-card,.agy-composer-footer,.ag-cs-home-panel,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-model-glyph,.ag-cs-thinking-spark,.ag-cs-smooth-caret,.ag-cs-stream-chunk,.ag-cs-thought-chunk,.ag-cs-code-scan,.ag-prism-thought-chunk,.ag-cs-liftoff-veil,.ag-cs-liftoff-ring,[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"],[data-testid="step-plan"],[data-testid="step-plan-item"],[data-testid="queued-messages-card"],[data-testid="interaction-takeover-card"],[data-ag-cs-overview-shell="1"],[data-ag-row-stagger="1"],[data-ag-cs-sonar="1"],' + OFF_PS + '),' +
+    OFF_P + OFF_PS + ')::before,' + OFF_P + OFF_PS + ')::after{animation:none!important;transition:none!important}';
   const mkCap = (mode, maxFps, minFrameGapMs, maxDpr, disableHeavyBlur, lowPriorityThrottleMs, chunkBudgetMs) =>
     F({ mode, maxFps, minFrameGapMs, maxDpr, disableHeavyBlur, lowPriorityThrottleMs, chunkBudgetMs });
   const PERF_CAPS_TABLE = F({
@@ -87,6 +78,7 @@
     let szRo = null, dvOn = false, dvTgt = null, lastVEv = null;
     let bSeq = 0, tSeq = 0, bSched = false, bRaf = 0, bTmr = 0, bFlush = false;
     let scBusy = false, stBusy = false, lsOn = false, curPerf = '', chkEp = 0, mc = null, lastPruneAt = 0;
+    let trUntil = 0, dragOn = false, dragTmr = 0;
     const mcQ = [];
 
     const getDoc = (o) => o || bDoc || (typeof document !== 'undefined' ? document : null);
@@ -111,6 +103,11 @@
       return [bump, () => { t = clrT(t); u = 0; }, () => u > nowMs()];
     };
     const _wSc = mkWin(true), bumpSc = _wSc[0], clrSc = _wSc[1], _wB = mkWin(false), bumpB = _wB[0], clrMb = _wB[1], isMb = _wB[2];
+    const beginRt = (ms) => { const d = isN(ms) && ms > 0 ? M.min(ms, 2000) : 240, nu = nowMs() + d; if (nu > trUntil) trUntil = nu; };
+    const isRt = () => trUntil > nowMs();
+    const setDrag = (on) => { dragOn = !!on; dragTmr = clrT(dragTmr); if (dragOn) dragTmr = setTimeout(() => { dragTmr = 0; dragOn = false; }, 5000); };
+    const isDrag = () => dragOn;
+    const isGuard = () => dragOn || trUntil > nowMs();
     const onScroll = () => bumpSc(200);
     function toggleLs(on, dO, wO) {
       if (on) { if (dO) bDoc = dO; if (wO) bWin = wO; }
@@ -143,7 +140,7 @@
       if (cd) m.characterData = true;
       return m;
     }
-    function matchRec(s, m, isProse) {
+    function matchRec(s, m) {
       if (!m) return false;
       const t = m.type;
       if (t === 'childList' ? !s.wC : t === 'characterData' ? !s.wD : t === 'attributes' && (!s.wA || (s.aS && m.attributeName && !s.aS.has(m.attributeName)))) return false;
@@ -151,18 +148,15 @@
         const rt = s.t || (s.ra ? slots[1].t : slots[0].t), bt = s.wB && (slots[2].t || getDoc()?.body);
         if (rt && m.target !== rt && (!bt || m.target !== bt)) return false;
       }
-      if (s.skP && isProse(m.target)) return false;
-      if (s.aSel) {
-        const an = m.addedNodes;
-        if (!an?.length) return false;
-        let ok = false;
-        for (const n of an) if (n && (n.nodeType === 1 || isS(n.tagName)) && (n.matches?.(s.aSel) || n.querySelector?.(s.aSel) || n.closest?.(s.aSel))) { ok = true; break; }
-        if (!ok) return false;
-      }
+      if (s.skP && m.target?.closest?.('[data-markdown-root]')) return false;
       return s.f ? !!s.f(m) : true;
     }
-    function flushSub(s) {
+    function clrSubSched(s) {
       s.tm = clrT(s.tm);
+      if (s.rf) { T(() => gFn('cancelAnimationFrame')?.(s.rf)); s.rf = 0; }
+    }
+    function flushSub(s) {
+      clrSubSched(s);
       if (!s.q.length) return;
       const b = s.q.splice(0, s.q.length);
       s.at = nowMs();
@@ -223,18 +217,27 @@
     }
     const isEdTarget = (t, memo) => !!findEdRoot(t, memo);
     const isEdMutSkip = (m, memo) => !!(m && m.type === 'childList' && isEdTarget(m.target, memo) && !hasEdCtl(m.addedNodes) && !hasEdCtl(m.removedNodes));
-    function dispatchMo(muts, isRa) {
+    function dedupeReplayRecs(muts) {
+      if (!isA(muts) || muts.length <= 1) return muts;
+      const out = [], seenAttr = new Map();
+      for (let i = 0; i < muts.length; i++) {
+        const m = muts[i];
+        if (!m) continue;
+        if (m.type === 'attributes' && m.target && m.attributeName) {
+          let s = seenAttr.get(m.target);
+          if (!s) seenAttr.set(m.target, s = new Set());
+          if (s.has(m.attributeName)) continue;
+          s.add(m.attributeName);
+        }
+        out.push(m);
+      }
+      return out;
+    }
+    function dispatchMo(muts, isRa, fromReplay = false) {
       if (!muts?.length || !subs.size) return;
-      let hm = 0, nCd = null, wCd = null, cdMemo = null, noEd = null, noEdNCd = null, noEdWCd = null, edMemo = null, proseMap = null;
+      if (fromReplay) muts = dedupeReplayRecs(muts);
+      let hm = 0, nCd = null, wCd = null, cdMemo = null, noEd = null, noEdNCd = null, noEdWCd = null, edMemo = null;
       for (const m of muts) { const t = m?.type; hm |= t === 'childList' ? 1 : t === 'attributes' ? 2 : t === 'characterData' ? 4 : 0; }
-      const isProse = (tg) => {
-        if (!tg || tg.nodeType !== 1 || !isF(tg.closest)) return false;
-        const pm = (proseMap ||= new WeakMap());
-        if (pm.has(tg)) return pm.get(tg);
-        const hit = !!tg.closest('[data-markdown-root]');
-        pm.set(tg, hit);
-        return hit;
-      };
       const hi = isStr() || scBusy, caps = gCaps(), now = nowMs();
       const fCd = (k) => muts.filter((m) => m && (m.type !== 'characterData' || (k && !isCdSkip(m, cdMemo || (cdMemo = new Map())))));
       const fEd = (arr) => arr.filter((m) => m && !isEdMutSkip(m, edMemo || (edMemo = new Map())));
@@ -246,15 +249,21 @@
         }
         if (!src.length) continue;
         let hit = null;
-        if (s.pa || (!s.f && !s.rO && !s.skP && !s.aSel && (!(hm & 1) || s.wC) && (!(hm & 2) || (s.wA && !s.aS)))) hit = src;
-        else for (const m of src) if (matchRec(s, m, isProse)) (hit || (hit = [])).push(m);
+        if (s.pa || (!s.f && !s.rO && !s.skP && (!(hm & 1) || s.wC) && (!(hm & 2) || (s.wA && !s.aS)))) hit = src;
+        else for (const m of src) if (matchRec(s, m)) (hit || (hit = [])).push(m);
         if (!hit?.length) continue;
         if (s.p === 'low' && (hi || s.th > 0)) {
           const wMs = hi ? M.max(s.th, caps.lowPriorityThrottleMs || 180) : s.th;
           pA(s.q, hit);
           const el = now - s.at;
-          if (el >= wMs && !s.tm) flushSub(s);
-          else if (!s.tm) s.tm = setTimeout(() => flushSub(s), M.max(16, wMs - el));
+          if (!fromReplay && el >= wMs && !s.tm && !s.rf) flushSub(s);
+          else if (!s.tm && !s.rf) {
+            if (fromReplay && el >= wMs) {
+              const raf = gFn('requestAnimationFrame');
+              if (raf) s.rf = raf(() => { s.rf = 0; flushSub(s); });
+              else s.tm = setTimeout(() => flushSub(s), 16);
+            } else s.tm = setTimeout(() => flushSub(s), M.max(16, wMs - el));
+          }
         } else if (s.q.length) { pA(s.q, hit); flushSub(s); }
         else { s.at = now; T(() => s.h(hit)); }
       }
@@ -294,7 +303,7 @@
       if (o.doc) bDoc = o.doc;
       if (o.win) bWin = o.win;
       const pv = subs.get(id);
-      if (pv) pv.tm = clrT(pv.tm);
+      if (pv) clrSubSched(pv);
       const mo = isO(o.observeOptions) ? o.observeOptions : { childList: true, subtree: true, attributes: !!o.attributes, attributeFilter: o.attributeFilter };
       const wC = mo.childList !== false, wD = !!mo.characterData, wA = !!mo.attributes, wM = wC | (wA * 2) | (wD * 4);
       const aS = wA && isA(mo.attributeFilter) && mo.attributeFilter.length ? new Set(mo.attributeFilter) : null;
@@ -303,11 +312,10 @@
       const p = o.priority === 'high' || o.priority === 'low' ? o.priority : 'normal';
       const iE = o.ignoreEditor !== undefined ? !!o.ignoreEditor : o.includeEditorChildList !== undefined ? !o.includeEditorChildList : p !== 'high';
       const skP = !!o.skipProse;
-      const aSel = isS(o.addedSelector) && o.addedSelector ? o.addedSelector : '';
-      const en = { id, h, p, f, skP, aSel, th: isN(o.throttleMs) && o.throttleMs > 0 ? o.throttleMs : 0, o: mo, wC, wD, wA, wM, aS, rO, ra, wB, t, iE, pa: !f && !rO && !iE && !skP && !aSel && wC && wD && wA && !aS, q: [], tm: 0, at: 0 };
+      const en = { id, h, p, f, skP, th: isN(o.throttleMs) && o.throttleMs > 0 ? o.throttleMs : 0, o: mo, wC, wD, wA, wM, aS, rO, ra, wB, t, iE, pa: !f && !rO && !iE && !skP && wC && wD && wA && !aS, q: [], tm: 0, rf: 0, at: 0 };
       subs.set(id, en);
       att(); reconcileMo();
-      return () => { const c = subs.get(id); if (c !== en) return; c.tm = clrT(c.tm); c.q.length = 0; subs.delete(id); reconcileMo(); };
+      return () => { const c = subs.get(id); if (c !== en) return; clrSubSched(c); c.q.length = 0; subs.delete(id); reconcileMo(); };
     }
 
     function flushBatch() {
@@ -444,13 +452,7 @@
       const RO = gFn('ResizeObserver');
       return RO ? (szRo = T(() => new RO((es) => {
         for (const en of es || []) {
-          const el = en?.target;
-          if (!el) continue;
-          if (el.isConnected === false) {
-            dropSzEl(el);
-            continue;
-          }
-          const sz = rdBox(en);
+          const el = en?.target, sz = el ? rdBox(en) : null;
           if (!sz) continue;
           szCache.set(el, sz);
           const st = szCbs.get(el);
@@ -542,7 +544,6 @@
           for (const en of es || []) {
             const t = en?.target;
             if (!t) continue;
-            if (t.isConnected === false) { const r = vMap.get(t); if (r) dropVisEl(t, r); continue; }
             if (!ioRoot) { if (en.isIntersecting) ioSkEls.delete(t); else ioSkEls.add(t); }
             emitVis(t, !!en.isIntersecting && !skEls.has(t), 'io', en);
           }
@@ -630,7 +631,7 @@
     function dispose(dO, wO) {
       chkEp++;
       for (const k of [...tasks.keys()]) cTask(k);
-      for (const s of subs.values()) { s.tm = clrT(s.tm); s.q.length = 0; }
+      for (const s of subs.values()) { clrSubSched(s); s.q.length = 0; }
       for (const sl of slots) dropSl(sl);
       if (szRo) { T(() => szRo.disconnect()); szRo = null; }
       for (const r of vMap.values()) { if (r.u) T(r.u); if (r.pl) { T(() => r.pl.io.disconnect()); r.pl.els.clear(); } }
@@ -638,7 +639,7 @@
       szCache = new WeakMap(); edCache = new WeakMap(); scopedIoPools = new WeakMap();
       skEls = new WeakSet(); ioSkEls = new WeakSet(); lastVEv = null;
       cancelBRaf(wO);
-      bTmr = clrT(bTmr); clrSc(); clrMb();
+      bTmr = clrT(bTmr); clrSc(); clrMb(); dragTmr = clrT(dragTmr); trUntil = 0; dragOn = false;
       bSched = scBusy = stBusy = false; lastPruneAt = 0; curPerf = '';
       toggleLs(false); toggleDv(false);
       while (mcQ.length) T(mcQ.shift());
@@ -649,11 +650,12 @@
 
     return {
       BUSY_ATTR, PERF_MODE_ATTR, STREAM_ATTR, MOTION_OFF_SCOPED_CSS, PERF_CAPS_TABLE,
-      attach: att, subscribe: sub, isEditorChildListTarget: (t) => isEdTarget(t), drainMutations: () => takeAll(1), discardMutations: () => takeAll(0, 1), replayRecords: (r) => isA(r) && dispatchMo(r, false),
+      attach: att, subscribe: sub, isEditorChildListTarget: (t) => isEdTarget(t), drainMutations: () => takeAll(1), discardMutations: () => takeAll(0, 1), replayRecords: (r) => isA(r) && dispatchMo(r, false, true),
       measure: (k, f) => enq(mQ, '__m_', k, f), mutate: (k, f) => enq(wQ, '__w_', k, f), flushNow: () => { cancelBRaf(); bTmr = clrT(bTmr); flushBatch(); },
       scheduleTask: schTask, cancelTask: cTask, cancelGroup: cGrp, reprioritizeTask: repriTask, yieldSlice: ySlice, runChunked: runChk,
       observeSize: obsSz, getSize: (el) => (el ? szCache.get(el) || null : null), readBoxSize: rdBox, observeVisibility: obsVis, observeViewportVisibility: obsVpVis, isSkipped: isSk, pruneOffUnsubs,
       setStreaming: (a) => { stBusy = !!a; }, bumpBusy: bumpB, bumpScrollBusy: bumpSc, isBusy: isBsy, isPerfBusy: isBsy, isStreaming: isStr,
+      beginRouteTransition: beginRt, isRouteTransitioning: isRt, setDragResizing: setDrag, isDragResizing: isDrag, isTransitionGuarded: isGuard,
       detectLowEndHardware: isLowEnd, resolveEffectivePerformanceMode: resEffPm, resolveAutoBootPerfMode: resAutoPm, getAdaptiveDprCap: gDprCap,
       normalizePerformanceMode: normPm, applyPerformanceMode: applyPm, getPerfCaps: gCaps,
       getDebugState: () => ({

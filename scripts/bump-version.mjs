@@ -283,6 +283,27 @@ function buildAnchorSpecs(parsed) {
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },
     {
+      rel: 'vendor/prism-dock/dock-tab-system-modules.js',
+      label: 'dock-tab-system-modules.js status header version fallback',
+      pattern: /(G\.__agPrismVersion\|\|b\?\.version\|\|')([^']+)(')/,
+      expected: version,
+      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
+    },
+    {
+      rel: 'vendor/prism-dock/dock-tab-system-modules.js',
+      label: 'dock-tab-system-modules.js status header meta fallback',
+      pattern: /(meta:`v\$\{ver\|\|')([^']+)('\}`)/,
+      expected: version,
+      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
+    },
+    {
+      rel: 'vendor/prism-dock/dock-tab-system-about.js',
+      label: 'dock-tab-system-about.js version fallback',
+      pattern: /(gR\('__agPrism'\)\?\.version\|\|')([^']+)(')/,
+      expected: version,
+      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
+    },
+    {
       rel: 'workbench/app.js',
       label: 'workbench/app.js about preview title',
       pattern: /(Obsidian Prism v)([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/,
@@ -526,12 +547,16 @@ export function bumpVersion(newVersionRaw, { rootDir = DEFAULT_ROOT, dryRun = fa
 function runCli(argv) {
   const args = argv.slice(2);
   if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
-    console.log('Usage:\n  node scripts/bump-version.mjs --check\n  node scripts/bump-version.mjs <newVersion> [--dry-run]');
+    console.log('Usage:\n  node scripts/bump-version.mjs --check [--tag vX.Y.Z]\n  node scripts/bump-version.mjs <newVersion> [--dry-run]');
     process.exit(0);
   }
   if (args.includes('--check')) {
     const res = checkVersionSync(DEFAULT_ROOT);
-    if (!res.ok) {
+    const tagIndex = args.indexOf('--tag');
+    if (tagIndex >= 0 && args[tagIndex + 1] !== 'v' + res.version) {
+      res.errors.push('[tag] Release tag must match package.json version v' + res.version);
+    }
+    if (res.errors.length > 0) {
       console.error(`Version sync check FAILED (SSOT=${res.version}, win4=${res.windows4}):`);
       for (const err of res.errors) console.error(`  - ${err}`);
       process.exit(1);

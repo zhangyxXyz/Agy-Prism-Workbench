@@ -156,8 +156,8 @@ function createCh1Compiler({
           const totalOrig = list.reduce((s, x) => s + x.origBytes, 0);
           const length = Buffer.byteLength(strVal);
           const cost = list.reduce((s, x) => s + (x.kind === 'str' ? 2 : 4), 4);
-          if ((list.length > 1 && totalOrig > cost + Math.ceil(length * 0.36) + 2) ||
-              (length >= 10 && list.some(x => x.kind === 'str') && !strVal.startsWith('^]t'))) {
+          if ((list.length > 1 && totalOrig > cost + Math.ceil(length * 0.22) + 2) ||
+              (length >= 8 && list.some(x => x.kind === 'str') && !strVal.startsWith('^]t'))) {
             selected.push({ strVal, list, totalOrig });
           }
         }

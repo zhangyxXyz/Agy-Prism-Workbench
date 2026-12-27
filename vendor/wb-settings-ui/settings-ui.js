@@ -591,7 +591,7 @@
         priority: 'low',
         throttleMs: 250,
         skipProse: true,
-        addedSelector: '#ag-cs-settings-sec, .ag-cs-subtabs',
+        filter: (m) => [...(m?.addedNodes || [])].some((n) => n && (n.nodeType === 1 || typeof n.tagName === 'string') && (n.matches?.('#ag-cs-settings-sec, .ag-cs-subtabs') || n.querySelector?.('#ag-cs-settings-sec, .ag-cs-subtabs') || n.closest?.('#ag-cs-settings-sec, .ag-cs-subtabs'))),
       });
     } else if (typeof MutationObserver === 'function') {
       settingsMo = new MutationObserver(onSettingsMut);

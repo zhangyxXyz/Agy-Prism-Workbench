@@ -4,37 +4,13 @@
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
   if (!G) return;
 
-  const LOGICAL_WIDTH = 780;
-  const DPR = 2;
-  const MAX_LOGICAL_HEIGHT = 8000;
-  const PORTAL_ID = 'ag-prism-overlay-portal';
-  const STYLE_ID = 'ag-prism-share-card-css';
-  const NO_TR_ATTRS = [
-    ['translate', 'no'], ['data-no-translate', 'true'], ['data-ag-localization-skip', 'true'],
-    ['data-agy-no-translate', 'true'], ['data-antigravity-zh-skip', '1'],
-    ['data-ag-no-i18n', ''], ['data-agi18n-ignore', 'true'], ['data-ag-owned', '1'],
-  ];
-
+  const LW = 780, DPR = 2, MH = 8000, PORTAL_ID = 'ag-prism-overlay-portal', STYLE_ID = 'ag-prism-share-card-css';
+  const NO_TR_ATTRS = 'translate:no,data-no-translate:true,data-ag-localization-skip:true,data-agy-no-translate:true,data-antigravity-zh-skip:1,data-ag-no-i18n:,data-agi18n-ignore:true,data-ag-owned:1'.split(',').map((s) => s.split(':'));
   const SHARE_THEMES = Object.freeze({
-    obsidian: Object.freeze({
-      outerBg: '#0E0E11', cardBg: '#141418', cardBorder: 'rgba(255,255,255,0.09)',
-      headerText: '#F4F4F6', bodyText: '#D6D7DE', mutedText: '#8B8E9B',
-      userPillBg: 'rgba(255,255,255,0.06)', codeBg: '#0A0A0D', codeBorder: 'rgba(255,255,255,0.07)',
-      divider: 'rgba(255,255,255,0.07)', kw: '#C4B5FD', str: '#86EFAC', num: '#FCD34D', cmt: '#6B7280',
-    }),
-    porcelain: Object.freeze({
-      outerBg: '#F6F8FC', cardBg: '#FFFFFF', cardBorder: 'rgba(15,23,42,0.08)',
-      headerText: '#0F172A', bodyText: '#334155', mutedText: '#64748B',
-      userPillBg: '#EEF2F7', codeBg: '#F1F5F9', codeBorder: 'rgba(15,23,42,0.08)',
-      divider: 'rgba(15,23,42,0.07)', kw: '#6D28D9', str: '#15803D', num: '#B45309', cmt: '#94A3B8',
-    }),
+    obsidian: Object.freeze({ outerBg: '#0E0E11', cardBg: '#141418', cardBorder: 'rgba(255,255,255,0.09)', headerText: '#F4F4F6', bodyText: '#D6D7DE', mutedText: '#8B8E9B', userPillBg: 'rgba(255,255,255,0.06)', codeBg: '#0A0A0D', codeBorder: 'rgba(255,255,255,0.07)', divider: 'rgba(255,255,255,0.07)', kw: '#C4B5FD', str: '#86EFAC', num: '#FCD34D', cmt: '#6B7280' }),
+    porcelain: Object.freeze({ outerBg: '#F6F8FC', cardBg: '#FFFFFF', cardBorder: 'rgba(15,23,42,0.08)', headerText: '#0F172A', bodyText: '#334155', mutedText: '#64748B', userPillBg: '#EEF2F7', codeBg: '#F1F5F9', codeBorder: 'rgba(15,23,42,0.08)', divider: 'rgba(15,23,42,0.07)', kw: '#6D28D9', str: '#15803D', num: '#B45309', cmt: '#94A3B8' }),
   });
-
-  const KEYWORDS = new Set([
-    'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'import', 'from', 'export',
-    'default', 'class', 'extends', 'async', 'await', 'try', 'catch', 'finally', 'throw', 'new', 'true', 'false',
-    'null', 'undefined', 'def', 'fn', 'pub', 'struct', 'impl', 'match', 'type', 'interface',
-  ]);
+  const KEYWORDS = new Set('const,let,var,function,return,if,else,for,while,import,from,export,default,class,extends,async,await,try,catch,finally,throw,new,true,false,null,undefined,def,fn,pub,struct,impl,match,type,interface'.split(','));
 
   const SHARE_CSS = [
     '.ag-prism-share-backdrop{position:fixed;inset:0;z-index:9994;display:flex;align-items:center;justify-content:center;padding:24px;background:color-mix(in srgb,var(--ag-prism-bg-canvas,#0e0e11) 62%,transparent);backdrop-filter:blur(10px);pointer-events:auto;}',
@@ -217,136 +193,134 @@
   }
 
   function renderShareCardCanvas(turns, opts = {}) {
-    const doc = opts.doc || G.document;
-    const themeName = opts.theme === 'porcelain' ? 'porcelain' : 'obsidian';
-    const pal = SHARE_THEMES[themeName];
-    const lang = opts.lang || 'en';
-    const list = Array.isArray(turns) ? turns : [];
-    const padOuter = 28, padCard = 28, contentW = LOGICAL_WIDTH - (padOuter + padCard) * 2;
-    const probeCtx = doc?.createElement?.('canvas')?.getContext?.('2d') || null;
-    const layout = [];
-    let y = padOuter + padCard, truncated = false;
-
-    for (let ti = 0; ti < list.length && !truncated; ti += 1) {
-      const turn = list[ti];
-      if (!turn) continue;
-      if (ti > 0) { layout.push({ kind: 'divider', y: y + 6 }); y += 22; }
-      const role = turn.role === 'user' ? t(lang, 'userRole') : t(lang, 'assistantRole');
-      layout.push({ kind: 'role', y, role, title: turn.title || '' });
+    const doc = opts.doc || G.document, tn = opts.theme === 'porcelain' ? 'porcelain' : 'obsidian', pal = SHARE_THEMES[tn], lang = opts.lang || 'en', list = Array.isArray(turns) ? turns : [];
+    const pO = 28, pC = 28, cW = LW - (pO + pC) * 2, pCtx = doc?.createElement?.('canvas')?.getContext?.('2d') || null, lay = [];
+    let y = pO + pC, trunc = false;
+    for (let ti = 0; ti < list.length && !trunc; ti += 1) {
+      const turn = list[ti]; if (!turn) continue;
+      if (ti > 0) { lay.push({ k: 'div', y: y + 6 }); y += 22; }
+      lay.push({ k: 'role', y, role: turn.role === 'user' ? t(lang, 'userRole') : t(lang, 'assistantRole'), title: turn.title || '' });
       y += 30;
       for (const blk of parseTurnBlocks(turn)) {
-        if (y > MAX_LOGICAL_HEIGHT - 120) { truncated = true; break; }
+        if (y > MH - 120) { trunc = true; break; }
         if (blk.kind === 'text') {
-          if (probeCtx) probeCtx.font = '14px system-ui, -apple-system, sans-serif';
-          for (const rawLine of blk.lines) {
-            for (const wl of wrapLine(probeCtx, rawLine, contentW)) {
-              if (y > MAX_LOGICAL_HEIGHT - 100) { truncated = true; break; }
-              layout.push({ kind: 'textLine', y, text: wl });
-              y += 22;
-            }
-            if (truncated) break;
-          }
+          if (pCtx) pCtx.font = '14px system-ui,-apple-system,sans-serif';
+          for (const rl of blk.lines) { for (const wl of wrapLine(pCtx, rl, cW)) { if (y > MH - 100) { trunc = true; break; } lay.push({ k: 'txt', y, text: wl }); y += 22; } if (trunc) break; }
           y += 6;
         } else {
-          const codeLines = [];
-          if (probeCtx) probeCtx.font = '12.5px ui-monospace, Consolas, monospace';
-          for (const cl of blk.lines.slice(0, 80)) for (const wl of wrapLine(probeCtx, cl, contentW - 24)) codeLines.push(wl);
-          const boxH = 20 + codeLines.length * 19;
-          if (y + boxH > MAX_LOGICAL_HEIGHT - 80) { truncated = true; break; }
-          layout.push({ kind: 'codeBox', y, h: boxH, lines: codeLines });
-          y += boxH + 12;
+          const cl = []; if (pCtx) pCtx.font = '12.5px ui-monospace,Consolas,monospace';
+          for (const l of blk.lines.slice(0, 80)) for (const wl of wrapLine(pCtx, l, cW - 24)) cl.push(wl);
+          const bH = 20 + cl.length * 19;
+          if (y + bH > MH - 80) { trunc = true; break; }
+          lay.push({ k: 'code', y, h: bH, lines: cl }); y += bH + 12;
         }
       }
       const imgs = Array.isArray(turn.images) ? turn.images.filter((im) => im && (im.bitmap || im.canvas || im.img)) : [];
-      if (!truncated && imgs.length > 0 && y + 116 <= MAX_LOGICAL_HEIGHT - 80) {
-        layout.push({ kind: 'thumbs', y, imgs: imgs.slice(0, 6) });
-        y += 108;
-      }
+      if (!trunc && imgs.length && y + 116 <= MH - 80) { lay.push({ k: 'thm', y, imgs: imgs.slice(0, 6) }); y += 108; }
     }
-
-    const logicalH = Math.min(MAX_LOGICAL_HEIGHT, Math.max(180, y + 22 + padOuter));
-    const canvas = doc.createElement('canvas');
-    canvas.width = LOGICAL_WIDTH * DPR;
-    canvas.height = logicalH * DPR;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return { canvas, logicalWidth: LOGICAL_WIDTH, logicalHeight: logicalH, truncated };
-
-    ctx.scale(DPR, DPR);
-    ctx.fillStyle = pal.outerBg;
-    ctx.fillRect(0, 0, LOGICAL_WIDTH, logicalH);
-    drawRoundedRect(ctx, padOuter, padOuter, LOGICAL_WIDTH - padOuter * 2, logicalH - padOuter * 2, 16);
-    ctx.fillStyle = pal.cardBg; ctx.fill();
-    ctx.strokeStyle = pal.cardBorder; ctx.lineWidth = 1; ctx.stroke();
-
-    const baseX = padOuter + padCard;
-    for (const item of layout) {
-      if (item.kind === 'divider') {
-        ctx.fillStyle = pal.divider;
-        ctx.fillRect(baseX, item.y, contentW, 1);
-      } else if (item.kind === 'role') {
-        ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-        const label = item.title ? `${item.role} - ${item.title}` : item.role;
-        const w = Math.min(contentW, (ctx.measureText ? ctx.measureText(label).width : label.length * 8) + 18);
-        drawRoundedRect(ctx, baseX, item.y, w, 22, 6);
-        ctx.fillStyle = pal.userPillBg; ctx.fill();
-        ctx.fillStyle = pal.headerText; ctx.fillText(label, baseX + 9, item.y + 15);
-      } else if (item.kind === 'textLine') {
-        ctx.font = '14px system-ui, -apple-system, sans-serif';
-        ctx.fillStyle = pal.bodyText; ctx.fillText(item.text, baseX, item.y + 15);
-      } else if (item.kind === 'codeBox') {
-        drawRoundedRect(ctx, baseX, item.y, contentW, item.h, 10);
-        ctx.fillStyle = pal.codeBg; ctx.fill();
-        ctx.strokeStyle = pal.codeBorder; ctx.stroke();
-        ctx.font = '12.5px ui-monospace, Consolas, monospace';
-        for (let li = 0; li < item.lines.length; li += 1) {
-          let tx = baseX + 12;
-          const ty = item.y + 22 + li * 19;
-          for (const tk of tokenizeCodeLine(item.lines[li])) {
-            ctx.fillStyle = pal[tk.kind] || pal.bodyText;
-            ctx.fillText(tk.text, tx, ty);
-            tx += ctx.measureText ? ctx.measureText(tk.text).width : tk.text.length * 7.2;
-          }
+    const lH = Math.min(MH, Math.max(180, y + 22 + pO)), cv = doc.createElement('canvas');
+    cv.width = LW * DPR; cv.height = lH * DPR;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return { canvas: cv, logicalWidth: LW, logicalHeight: lH, truncated: trunc };
+    ctx.scale(DPR, DPR); ctx.fillStyle = pal.outerBg; ctx.fillRect(0, 0, LW, lH);
+    drawRoundedRect(ctx, pO, pO, LW - pO * 2, lH - pO * 2, 16);
+    ctx.fillStyle = pal.cardBg; ctx.fill(); ctx.strokeStyle = pal.cardBorder; ctx.lineWidth = 1; ctx.stroke();
+    const bX = pO + pC;
+    for (const it of lay) {
+      if (it.k === 'div') { ctx.fillStyle = pal.divider; ctx.fillRect(bX, it.y, cW, 1); }
+      else if (it.k === 'role') {
+        ctx.font = '600 12px system-ui,-apple-system,sans-serif';
+        const lbl = it.title ? `${it.role} - ${it.title}` : it.role, w = Math.min(cW, (ctx.measureText ? ctx.measureText(lbl).width : lbl.length * 8) + 18);
+        drawRoundedRect(ctx, bX, it.y, w, 22, 6); ctx.fillStyle = pal.userPillBg; ctx.fill(); ctx.fillStyle = pal.headerText; ctx.fillText(lbl, bX + 9, it.y + 15);
+      } else if (it.k === 'txt') { ctx.font = '14px system-ui,-apple-system,sans-serif'; ctx.fillStyle = pal.bodyText; ctx.fillText(it.text, bX, it.y + 15); }
+      else if (it.k === 'code') {
+        drawRoundedRect(ctx, bX, it.y, cW, it.h, 10); ctx.fillStyle = pal.codeBg; ctx.fill(); ctx.strokeStyle = pal.codeBorder; ctx.stroke();
+        ctx.font = '12.5px ui-monospace,Consolas,monospace';
+        for (let li = 0; li < it.lines.length; li++) {
+          let tx = bX + 12, ty = it.y + 22 + li * 19;
+          for (const tk of tokenizeCodeLine(it.lines[li])) { ctx.fillStyle = pal[tk.kind] || pal.bodyText; ctx.fillText(tk.text, tx, ty); tx += ctx.measureText ? ctx.measureText(tk.text).width : tk.text.length * 7.2; }
         }
-      } else if (item.kind === 'thumbs') {
-        for (let ii = 0; ii < item.imgs.length; ii += 1) {
-          const src = item.imgs[ii].bitmap || item.imgs[ii].canvas || item.imgs[ii].img;
-          const tx = baseX + ii * 100;
-          ctx.save();
-          drawRoundedRect(ctx, tx, item.y, 92, 92, 10);
-          ctx.clip();
-          try { ctx.drawImage(src, tx, item.y, 92, 92); } catch {}
-          ctx.restore();
+      } else if (it.k === 'thm') {
+        for (let ii = 0; ii < it.imgs.length; ii++) {
+          const src = it.imgs[ii].bitmap || it.imgs[ii].canvas || it.imgs[ii].img, tx = bX + ii * 100;
+          ctx.save(); drawRoundedRect(ctx, tx, it.y, 92, 92, 10); ctx.clip(); try { ctx.drawImage(src, tx, it.y, 92, 92); } catch {} ctx.restore();
         }
       }
     }
-
-    if (truncated) { ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = pal.mutedText; ctx.fillText('...', baseX, logicalH - padOuter - 28); }
-    return { canvas, logicalWidth: LOGICAL_WIDTH, logicalHeight: logicalH, truncated, theme: themeName };
+    if (trunc) { ctx.font = '12px system-ui,sans-serif'; ctx.fillStyle = pal.mutedText; ctx.fillText('...', bX, lH - pO - 28); }
+    return { canvas: cv, logicalWidth: LW, logicalHeight: lH, truncated: trunc, theme: tn };
   }
 
   function computeClipboardLineDiff(blockText, clipText) {
     const split = (s) => { const a = String(s ?? '').replace(/\r\n?/g, '\n').split('\n'); if (a.length === 1 && a[0] === '') a.pop(); return a; };
-    const a = split(blockText), b = split(clipText), m = a.length, n = b.length, rows = [];
-    let added = 0, removed = 0;
+    const a = split(blockText), b = split(clipText), rows = [];
+    let added = 0, removed = 0, i = 0, j = 0;
+    const push = (type, line, text) => rows.push({ type, line, text });
+    const match = () => { push('ctx', j + 1, a[i]); i++; j++; };
+    const remove = () => { push('del', i + 1, a[i]); i++; removed++; };
+    const insert = () => { push('add', j + 1, b[j]); j++; added++; };
+
+    // Only the unmatched middle needs an LCS matrix. Keep original indices for both sides.
+    while (i < a.length && j < b.length && a[i] === b[j]) match();
+    const start = i;
+    let endA = a.length, endB = b.length;
+    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+    const m = endA - start, n = endB - start;
     if (m * n <= 120000 && m > 0 && n > 0) {
       const cols = n + 1, dp = new Int32Array((m + 1) * cols);
-      for (let i = m - 1; i >= 0; i -= 1) {
-        const r = i * cols, nr = (i + 1) * cols;
-        for (let j = n - 1; j >= 0; j -= 1) dp[r + j] = a[i] === b[j] ? dp[nr + j + 1] + 1 : Math.max(dp[nr + j], dp[r + j + 1]);
+      for (let x = m - 1; x >= 0; x--) {
+        const r = x * cols, nr = r + cols;
+        for (let y = n - 1; y >= 0; y--) {
+          dp[r + y] = a[start + x] === b[start + y] ? dp[nr + y + 1] + 1 : Math.max(dp[nr + y], dp[r + y + 1]);
+        }
       }
-      let i = 0, j = 0;
-      while (i < m && j < n) {
-        if (a[i] === b[j]) { rows.push({ type: 'ctx', line: j + 1, text: a[i] }); i += 1; j += 1; }
-        else if (dp[(i + 1) * cols + j] >= dp[i * cols + j + 1]) { rows.push({ type: 'del', line: i + 1, text: a[i++] }); removed += 1; }
-        else { rows.push({ type: 'add', line: j + 1, text: b[j++] }); added += 1; }
+      while (i < endA && j < endB) {
+        const cell = (i - start) * cols + (j - start);
+        if (a[i] === b[j]) match();
+        else if (dp[cell + cols] >= dp[cell + 1]) remove();
+        else insert();
       }
-      while (i < m) { rows.push({ type: 'del', line: i + 1, text: a[i++] }); removed += 1; }
-      while (j < n) { rows.push({ type: 'add', line: j + 1, text: b[j++] }); added += 1; }
     } else {
-      for (let i = 0; i < m; i += 1) { rows.push({ type: 'del', line: i + 1, text: a[i] }); removed += 1; }
-      for (let j = 0; j < n; j += 1) { rows.push({ type: 'add', line: j + 1, text: b[j] }); added += 1; }
+      // Linear fallback: preserve aligned matches even for widely separated edits.
+      while (i < endA && j < endB) {
+        if (a[i] === b[j]) match();
+        else { remove(); insert(); }
+      }
     }
+    while (i < endA) remove();
+    while (j < endB) insert();
+    while (i < a.length) match();
     return { rows, stats: { added, removed }, identical: added === 0 && removed === 0 };
+  }
+
+  function clipboardPreviewRows({ rows, identical }) {
+    const limit = 600;
+    if (rows.length <= limit || identical) return rows.slice(0, limit);
+    const preview = [], gap = { type: 'ctx', line: '…', text: '…' };
+    let next = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].type === 'ctx') continue;
+      // Collapse long unchanged runs, keeping three lines around each change.
+      if (next < i - 3) { preview.push(gap); next = i - 3; }
+      while (next < rows.length && next <= i + 3) {
+        if (preview.length >= limit - 1) return [...preview.slice(0, limit - 1), gap];
+        preview.push(rows[next++]);
+      }
+    }
+    if (next < rows.length) preview.push(gap);
+    return preview;
+  }
+
+  function triggerDownload(doc, href, filename, revokeApi, revokeMs = 1500, parent = doc.body, hidden = false) {
+    const a = markOwned(doc.createElement('a'));
+    a.href = href;
+    a.download = filename;
+    if (hidden && a.style) a.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    parent?.appendChild?.(a);
+    try { a.click?.(); } finally {
+      try { a.remove?.(); } catch {}
+      if (revokeApi) setTimeout(() => { try { revokeApi.revokeObjectURL(href); } catch {} }, revokeMs);
+    }
   }
 
   async function saveCodeBlockToFile(codeText, opts = {}) {
@@ -365,10 +339,7 @@
     }
     if (!doc?.createElement || typeof Blob === 'undefined' || typeof URL?.createObjectURL !== 'function') return { ok: false, error: 'download_unavailable' };
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-    const a = markOwned(doc.createElement('a'));
-    a.href = url; a.download = filename;
-    doc.body?.appendChild?.(a); a.click?.(); a.remove?.();
-    setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1500);
+    triggerDownload(doc, url, filename, URL);
     return { ok: true, method: 'download', filename };
   }
 
@@ -383,21 +354,14 @@
 
   function saveShareCardPng(canvas, doc, filename = 'obsidian-prism-share.png') {
     if (!canvas || !doc?.createElement) return { ok: false, error: 'download_unavailable' };
-    const trigger = (href) => {
-      const a = markOwned(doc.createElement('a'));
-      a.href = href; a.download = filename;
-      doc.body?.appendChild?.(a); a.click?.(); a.remove?.();
-    };
     if (typeof canvas.toBlob === 'function' && typeof URL?.createObjectURL === 'function') {
       canvas.toBlob((blob) => {
         if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        trigger(url);
-        setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1500);
+        triggerDownload(doc, URL.createObjectURL(blob), filename, URL);
       }, 'image/png');
       return { ok: true };
     }
-    trigger(canvas.toDataURL('image/png'));
+    triggerDownload(doc, canvas.toDataURL('image/png'), filename);
     return { ok: true };
   }
 
@@ -452,13 +416,7 @@
     const U = win?.URL || (typeof URL !== 'undefined' ? URL : null);
     const href = blob && U?.createObjectURL ? U.createObjectURL(blob) : src;
     if (!href) { onToast?.(t(lang, 'copyFailedToast'), 'warn'); return { ok: false }; }
-    const a = markOwned(doc.createElement('a'));
-    a.href = href; a.download = filename; a.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
-    (doc.body || doc.documentElement)?.appendChild?.(a);
-    try { a.click?.(); } finally {
-      try { a.remove?.(); } catch {}
-      if (blob && U?.revokeObjectURL && href !== src) setTimeout(() => { try { U.revokeObjectURL(href); } catch {} }, 4000);
-    }
+    triggerDownload(doc, href, filename, blob && U?.revokeObjectURL && href !== src ? U : null, 4000, doc.body || doc.documentElement, true);
     onToast?.(t(lang, 'savedFileToast'), 'ok');
     return { ok: true, filename };
   }
@@ -481,15 +439,20 @@
     return { destroy };
   }
 
+  function mkBtn(doc, cls, label, onClick) {
+    const b = mk(doc, 'button', cls, label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
   function makeModalShell(doc, titleText, subText, closeText) {
     const bd = markOwned(mk(doc, 'div', 'ag-prism-share-backdrop'));
     const dlg = markOwned(mk(doc, 'div', 'ag-prism-share-dialog'));
     dlg.setAttribute('data-ag-cs-prism-box', '1');
     dlg.setAttribute('data-ag-cs-prism-reflect', 'bottom');
     const destroy = () => bd.remove?.();
-    const closeBtn = mk(doc, 'button', 'ag-prism-share-btn', closeText);
-    closeBtn.type = 'button';
-    closeBtn.addEventListener('click', destroy);
+    const closeBtn = mkBtn(doc, 'ag-prism-share-btn', closeText, destroy);
     bd.addEventListener('click', (e) => { if (e.target === bd) destroy(); });
     const head = mk(doc, 'div', 'ag-prism-share-head', null,
       mk(doc, 'div', '', null, mk(doc, 'div', 'ag-prism-share-title', titleText), subText ? mk(doc, 'div', 'ag-prism-share-sub', subText) : null),
@@ -508,7 +471,7 @@
     const sub = res.identical ? t(lang, 'diffNoChanges') : t(lang, 'diffStatsLabel', { a: res.stats.added, r: res.stats.removed });
     const { bd, dlg, destroy } = makeModalShell(doc, t(lang, 'diffModalTitle'), sub, t(lang, 'close'));
     const list = mk(doc, 'div', 'ag-prism-diff-modal-list');
-    for (const r of res.rows.slice(0, 600)) {
+    for (const r of clipboardPreviewRows(res)) {
       const row = mk(doc, 'div', 'ag-prism-diff-modal-row', null,
         mk(doc, 'span', '', String(r.line)),
         mk(doc, 'span', '', r.type === 'add' ? '+' : r.type === 'del' ? '-' : ' '),
@@ -532,8 +495,10 @@
     let lastCanvas = null;
 
     const { bd, dlg, destroy } = makeModalShell(doc, t(lang, 'shareTitle'), '', t(lang, 'close'));
-    const btnObs = mk(doc, 'button', 'ag-prism-share-btn', t(lang, 'themeObsidian')); btnObs.type = 'button';
-    const btnPor = mk(doc, 'button', 'ag-prism-share-btn', t(lang, 'themePorcelain')); btnPor.type = 'button';
+    const btnCls = 'ag-prism-share-btn';
+    const button = (cls, label, onClick) => mkBtn(doc, cls, label, onClick);
+    const btnObs = button(btnCls, t(lang, 'themeObsidian'), () => { curTheme = 'obsidian'; rerender(); });
+    const btnPor = button(btnCls, t(lang, 'themePorcelain'), () => { curTheme = 'porcelain'; rerender(); });
     const side = mk(doc, 'div', 'ag-prism-share-side', null,
       mk(doc, 'div', 'ag-prism-share-seg', null, btnObs, btnPor)
     );
@@ -559,31 +524,24 @@
       preview.appendChild(rendered.canvas);
     };
 
-    btnObs.addEventListener('click', () => { curTheme = 'obsidian'; rerender(); });
-    btnPor.addEventListener('click', () => { curTheme = 'porcelain'; rerender(); });
     for (const item of turnCbs) item.cb.addEventListener('change', () => { if (item.cb.checked) selected.add(item.i); else selected.delete(item.i); rerender(); });
 
     dlg.appendChild(mk(doc, 'div', 'ag-prism-share-body', null, side, preview));
 
-    const mkBtn = (cls, label, onClick) => {
-      const b = mk(doc, 'button', cls, label); b.type = 'button';
-      b.addEventListener('click', onClick);
-      return b;
-    };
-    const btnAll = mkBtn('ag-prism-share-btn', t(lang, 'selectAllTurns'), () => { for (const it of turnCbs) { selected.add(it.i); it.cb.checked = true; } rerender(); });
-    const btnNone = mkBtn('ag-prism-share-btn', t(lang, 'deselectAllTurns'), () => { selected.clear(); for (const it of turnCbs) it.cb.checked = false; rerender(); });
-    const btnMd = mkBtn('ag-prism-share-btn', t(lang, 'exportMdBtn'), async () => {
+    const btnAll = button(btnCls, t(lang, 'selectAllTurns'), () => { for (const it of turnCbs) { selected.add(it.i); it.cb.checked = true; } rerender(); });
+    const btnNone = button(btnCls, t(lang, 'deselectAllTurns'), () => { selected.clear(); for (const it of turnCbs) it.cb.checked = false; rerender(); });
+    const btnMd = button(btnCls, t(lang, 'exportMdBtn'), async () => {
       const picked = list.filter((_, i) => selected.has(i));
       if (!picked.length) { onToast?.(t(lang, 'noTurnsToast'), 'warn'); return; }
       try { await win?.navigator?.clipboard?.writeText?.(exportTurnsToMarkdown(picked, { lang })); onToast?.(t(lang, 'exportedMdToast'), 'info'); }
       catch { onToast?.(t(lang, 'copyFailedToast'), 'warn'); }
     });
-    const btnSave = mkBtn('ag-prism-share-btn', t(lang, 'savePngBtn'), () => {
+    const btnSave = button(btnCls, t(lang, 'savePngBtn'), () => {
       if (!lastCanvas) { onToast?.(t(lang, 'noTurnsToast'), 'warn'); return; }
       saveShareCardPng(lastCanvas, doc);
       onToast?.(t(lang, 'savedPngToast'), 'info');
     });
-    const btnCopy = mkBtn('ag-prism-share-btn ag-prism-share-btn-primary', t(lang, 'copyImageBtn'), async () => {
+    const btnCopy = button(btnCls + ' ag-prism-share-btn-primary', t(lang, 'copyImageBtn'), async () => {
       if (!lastCanvas) { onToast?.(t(lang, 'noTurnsToast'), 'warn'); return; }
       const r = await copyShareCardToClipboard(lastCanvas, { win });
       onToast?.(r.ok ? t(lang, 'copiedImageToast') : t(lang, 'copyFailedToast'), r.ok ? 'info' : 'warn');
@@ -599,7 +557,7 @@
   }
 
   const api = {
-    SHARE_THEMES, LOGICAL_WIDTH, DPR, MAX_LOGICAL_HEIGHT,
+    SHARE_THEMES, LOGICAL_WIDTH: LW, DPR, MAX_LOGICAL_HEIGHT: MH,
     cleanExportText, exportTurnsToMarkdown, tokenizeCodeLine, renderShareCardCanvas,
     computeClipboardLineDiff, saveCodeBlockToFile, copyShareCardToClipboard, saveShareCardPng,
     copyImageToClipboard, saveImageToFile, openImageLightboxFallback,
